@@ -32,6 +32,20 @@ FALLBACKS = {
 # (statement's display is 900, editorial's 300, statement's body Archivo 400).
 WEIGHTS = {"Big Shoulders Display": 900, "Fraunces": 300, "Archivo": 400}
 
+# Fonts the design only ever sets in capitals (statement's display: h1-h3, marks, prices). Their widths
+# are measured on capitals: a condensed display font's capitals compare very differently with Arial's
+# than its lower case does (Big Shoulders: 70 % instead of 90 %).
+UPPERCASE = {"Big Shoulders Display"}
+
+# Rendered width of the sample in Chrome, stand-in / web font, measured with the values this script
+# gave before (scratchpad fallback-widths.mjs). The font files' advance widths leave out kerning, so
+# each size-adjust is divided by its own ratio; a ratio above 1 means the stand-in ran wider and
+# made a header name wrap that fits in the web font.
+# Young Serif is the café's header name as well as its headings: names heavy in capitals ran 2.5 %
+# wider in its stand-in and wrapped onto a second line (a shift of the whole page), so it is set by
+# that, not by the sample's 1.005 (checked: nothing moves from 360 to 1440 px).
+RENDERED_RATIO = {"Young Serif": 1.0255, "Figtree": 0.986, "Fraunces": 1.002, "Instrument Sans": 1.002, "Work Sans": 1.002}
+
 FAMILIES = [
     # family, file, kind
     ("Fraunces", "fraunces-display-normal.woff2", "serif"),
@@ -47,15 +61,15 @@ FAMILIES = [
 ]
 
 
-def metrics(path, weight=None):
+def metrics(path, weight=None, sample=SAMPLE):
     font = TTFont(path)
     if weight and "fvar" in font:
         font = instancer.instantiateVariableFont(font, {"wght": weight})
     upm = font["head"].unitsPerEm
     cmap = font.getBestCmap()
     hmtx = font["hmtx"].metrics
-    widths = [hmtx[cmap[ord(ch)]][0] for ch in SAMPLE if ord(ch) in cmap]
-    missing = [ch for ch in SAMPLE if ord(ch) not in cmap]
+    widths = [hmtx[cmap[ord(ch)]][0] for ch in sample if ord(ch) in cmap]
+    missing = [ch for ch in sample if ord(ch) not in cmap]
     os2 = font["OS/2"]
     use_typo = bool(os2.fsSelection & (1 << 7))
     if use_typo:
@@ -71,11 +85,12 @@ def pct(value):
 
 
 def main(fonts_dir):
-    base = {kind: metrics(path) for kind, (path, _) in FALLBACKS.items()}
     rules = []
     for family, file, kind in FAMILIES:
-        m = metrics(Path(fonts_dir) / file, WEIGHTS.get(family))
-        size_adjust = m["avg"] / base[kind]["avg"]
+        sample = SAMPLE.upper() if family in UPPERCASE else SAMPLE
+        base = metrics(FALLBACKS[kind][0], sample=sample)
+        m = metrics(Path(fonts_dir) / file, WEIGHTS.get(family), sample)
+        size_adjust = m["avg"] / base["avg"] / RENDERED_RATIO.get(family, 1)
         upm = m["upm"]
         ascent = m["ascent"] / (upm * size_adjust)
         descent = abs(m["descent"]) / (upm * size_adjust)
