@@ -18,16 +18,16 @@ const FONTS = `
 @font-face{font-family:"Cormorant Garamond";src:url(fonts/cormorant-garamond-latin-wght-italic.woff2) format("woff2");font-weight:300 700;font-style:italic;font-display:swap}
 @font-face{font-family:"Work Sans";src:url(fonts/work-sans-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 /* Each web font's stand-in while it loads: a local font scaled to the same width and line metrics, so text keeps its place when the web font arrives. Computed from the font files by scripts/font-fallbacks.py. */
-@font-face{font-family:"Fraunces Fallback";src:local("Times New Roman"),local("Times"),local("Liberation Serif"),local("Tinos");size-adjust:89.75%;ascent-override:108.97%;descent-override:28.41%;line-gap-override:0.00%}
-@font-face{font-family:"Instrument Sans Fallback";src:local("Arial"),local("Helvetica"),local("Liberation Sans"),local("Arimo");size-adjust:101.87%;ascent-override:95.22%;descent-override:24.54%;line-gap-override:0.00%}
+@font-face{font-family:"Fraunces Fallback";src:local("Times New Roman"),local("Times"),local("Liberation Serif"),local("Tinos");size-adjust:89.57%;ascent-override:109.18%;descent-override:28.47%;line-gap-override:0.00%}
+@font-face{font-family:"Instrument Sans Fallback";src:local("Arial"),local("Helvetica"),local("Liberation Sans"),local("Arimo");size-adjust:101.66%;ascent-override:95.41%;descent-override:24.59%;line-gap-override:0.00%}
 @font-face{font-family:"Bodoni Moda Fallback";src:local("Times New Roman"),local("Times"),local("Liberation Serif"),local("Tinos");size-adjust:114.44%;ascent-override:98.31%;descent-override:34.95%;line-gap-override:0.00%}
 @font-face{font-family:"Hanken Grotesk Fallback";src:local("Arial"),local("Helvetica"),local("Liberation Sans"),local("Arimo");size-adjust:100.69%;ascent-override:99.31%;descent-override:30.09%;line-gap-override:0.00%}
-@font-face{font-family:"Big Shoulders Display Fallback";src:local("Arial"),local("Helvetica"),local("Liberation Sans"),local("Arimo");size-adjust:89.71%;ascent-override:109.69%;descent-override:23.74%;line-gap-override:0.00%}
+@font-face{font-family:"Big Shoulders Display Fallback";src:local("Arial"),local("Helvetica"),local("Liberation Sans"),local("Arimo");size-adjust:72.14%;ascent-override:136.40%;descent-override:29.53%;line-gap-override:0.00%}
 @font-face{font-family:"Archivo Fallback";src:local("Arial"),local("Helvetica"),local("Liberation Sans"),local("Arimo");size-adjust:98.73%;ascent-override:88.93%;descent-override:21.27%;line-gap-override:0.00%}
-@font-face{font-family:"Young Serif Fallback";src:local("Times New Roman"),local("Times"),local("Liberation Serif"),local("Tinos");size-adjust:125.93%;ascent-override:83.06%;descent-override:29.06%;line-gap-override:0.00%}
-@font-face{font-family:"Figtree Fallback";src:local("Arial"),local("Helvetica"),local("Liberation Sans"),local("Arimo");size-adjust:98.16%;ascent-override:96.78%;descent-override:25.47%;line-gap-override:0.00%}
+@font-face{font-family:"Young Serif Fallback";src:local("Times New Roman"),local("Times"),local("Liberation Serif"),local("Tinos");size-adjust:122.80%;ascent-override:85.18%;descent-override:29.80%;line-gap-override:0.00%}
+@font-face{font-family:"Figtree Fallback";src:local("Arial"),local("Helvetica"),local("Liberation Sans"),local("Arimo");size-adjust:99.55%;ascent-override:95.43%;descent-override:25.11%;line-gap-override:0.00%}
 @font-face{font-family:"Cormorant Garamond Fallback";src:local("Times New Roman"),local("Times"),local("Liberation Serif"),local("Tinos");size-adjust:95.85%;ascent-override:96.40%;descent-override:29.94%;line-gap-override:0.00%}
-@font-face{font-family:"Work Sans Fallback";src:local("Arial"),local("Helvetica"),local("Liberation Sans"),local("Arimo");size-adjust:111.41%;ascent-override:83.47%;descent-override:21.81%;line-gap-override:0.00%}
+@font-face{font-family:"Work Sans Fallback";src:local("Arial"),local("Helvetica"),local("Liberation Sans"),local("Arimo");size-adjust:111.19%;ascent-override:83.64%;descent-override:21.85%;line-gap-override:0.00%}
 `;
 
 const PALETTES = `
