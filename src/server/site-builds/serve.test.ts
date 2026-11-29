@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filePath, serveBuild, underPrefix, withBase } from "./serve";
+import { SPECULATION_TAG } from "../../../design-systems/navigation";
 
 const token = "a".repeat(32);
 const now = new Date("2026-11-17T10:00:00Z");
@@ -64,6 +65,8 @@ describe("serving a build behind its link", () => {
     expect(filePath(["dokument", "stadgar.pdf"])).toBe("dokument/stadgar.pdf");
     expect(filePath([".."])).toBeNull();
     expect(underPrefix('<a href="//cdn.example">', "/s/x")).toBe('<a href="//cdn.example">');
+    // The head's speculation rules match addresses on the page's own origin: they hold under the prefix as they are.
+    expect(underPrefix(SPECULATION_TAG, "/s/x")).toBe(SPECULATION_TAG);
   });
 
   it("moves every file of a srcset under the link, and leaves full addresses alone", () => {

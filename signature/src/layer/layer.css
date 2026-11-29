@@ -17,6 +17,19 @@
 @import "../engine/parts/stack.css";
 @import "../engine/parts/cta.css";
 
+/*
+ * Page changes stay as they have always been on a Signature site. The base
+ * site's stylesheet asks for a cross-fade between pages (`navigation: auto`);
+ * this file loads after it, and the last rule decides, so there is none: the
+ * layer's arrivals would otherwise play on top of the fade. Top level on
+ * purpose, not behind `html.sgl`: an at-rule cannot be scoped to a class.
+ * The layer can adopt transitions of its own later, as the engine has
+ * (`../engine/engine.css`).
+ */
+@view-transition {
+  navigation: none;
+}
+
 /* Text for screen readers only (a counting figure says its value once from here). */
 .sg-sr {
   position: absolute;

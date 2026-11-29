@@ -1,6 +1,6 @@
 {
-  "version": "0c942d3df7",
-  "source": "5b6ae35609371d4c433670cda60abe2fbd00781cfd2f6f10f10ba6196fbfa6a0",
+  "version": "7507108096",
+  "source": "2cf34f1215d906cff44ee8a0daa4b5f2d6f108c66e3742c3bab3f93ff5672a5e",
   "inputs": [
     "src/engine/heading.ts",
     "src/engine/motion.ts",
@@ -27,9 +27,9 @@
     },
     {
       "name": "layer.css",
-      "bytes": 5444,
-      "gzip": 1513,
-      "sha256": "bc593a440ed5529cb68af73622c3c8be883eebf49c233b9eb61d37cec1e17bbb"
+      "bytes": 5477,
+      "gzip": 1526,
+      "sha256": "6871a13d1670636c6b56ed8428a5caf66b08cd23188146ef1d8749bd582d0d0b"
     },
     {
       "name": "layer.js",

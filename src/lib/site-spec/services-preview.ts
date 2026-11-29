@@ -3,6 +3,7 @@
  * sandboxed preview frame: stylesheet inline, images through the given links.
  * Fonts fall back to the system's, as in every preview.
  */
+import { withoutSpeculationRules } from "../../../design-systems/navigation";
 import { build, stylesheet } from "../../../design-systems/services";
 import type { RenderImageFile } from "@/lib/site-render/model";
 import type { SiteSpec } from "./schema";
@@ -21,5 +22,5 @@ export function servicesPreview(spec: SiteSpec, imageFiles: Record<string, Rende
   const path = `${site.folder}${site.pages[pageId] ?? "index.html"}`;
   const html = files.find((file) => file.path === path)?.text ?? files.find((file) => file.path === `${site.folder}index.html`)!.text;
   const css = stylesheet(site).replace(/@font-face\{[^}]*\}/g, "");
-  return { html: html.replace(/<link rel="stylesheet" href="[^"]*site\.css">/, `<style>${css}</style>`) };
+  return { html: withoutSpeculationRules(html).replace(/<link rel="stylesheet" href="[^"]*site\.css">/, `<style>${css}</style>`) };
 }

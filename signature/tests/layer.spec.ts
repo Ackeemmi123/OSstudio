@@ -525,6 +525,20 @@ test.describe("Signature layer, the enhancer", () => {
     expect(site).toContain('{"when":"body.d-cafe","preset":"warm"}');
   });
 
+  test("page changes stay as they were: a base site's speculation rules come out of the head, and the stylesheet turns its cross-fade off", () => {
+    const rules = '<script type="speculationrules">{"prerender":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>';
+    const plain = page("index.html");
+    const withRules = { path: "index.html", text: plain.text.replace("</head>", `${rules}\n</head>`) };
+    // In the body it is not the layer's to touch.
+    const inBody = { path: "meista/index.html", text: page("meista/index.html").text.replace("<h1>", `${rules}<h1>`) };
+    const result = enhanceSite([withRules, inBody], { map: "services", preset: "calm" });
+    expect(result.files[0].text).not.toContain("speculationrules");
+    expect(result.files[0].text).toBe(enhanceSite([plain], { map: "services", preset: "calm" }).files[0].text);
+    expect(result.files[1].text).toContain(`<body class="d-cafe">${rules}<h1>`);
+    const css = result.assets.find((asset) => asset.path === "signature/layer.css")!.text;
+    expect(css.match(/@view-transition\s*\{[^}]*\}/g)).toEqual(["@view-transition{navigation:none}"]);
+  });
+
   test("a given root is used for every page, a second run replaces the first, and a fixed preset needs no table", () => {
     const once = enhanceSite([page("index.html"), page("meista/index.html")], { map: "services", preset: "calm", root: "/asiakas/lyyti", dir: "_sig" });
     expect(once.files[1].text).toContain('src="/asiakas/lyyti/_sig/site.js"');

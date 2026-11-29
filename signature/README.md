@@ -112,6 +112,14 @@ what it added:
 <!-- /signature-layer -->
 ```
 
+Page changes stay as they were. A base site asks the browser for a short
+cross-fade between its pages and lets it get the next page ready in advance
+(`design-systems/navigation.ts`). With the layer both are off: `layer.css` loads
+after the site's stylesheet and has the last word (`@view-transition { navigation: none }`),
+and the enhancer takes the head's `<script type="speculationrules">` block
+out, so an arrival never plays over a fade or before anyone is looking. The
+layer can adopt transitions of its own later, as the engine has.
+
 The addresses use each page's own way to the site's top (`./`, `../`), as
 Website Factory writes its `site.css` link; `--root /` (or `root` below)
 gives absolute ones. `site.js` is one line: the site's map and preset, handed

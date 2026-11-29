@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { build, eventsOf, parseWhen, previewPage, richText } from "./index";
 import { siteSpecSchema } from "@/lib/site-spec/schema";
+import { enhanceSite } from "../../signature/layer/enhance.mjs";
+import { SPECULATION_RULES, SPECULATION_TAG, withoutSpeculationRules } from "../navigation";
+import { elementsWith, pageTransitions, speculationRulesOf, topLevelRules, transitionNames } from "../navigation-checks";
 
 /** An invented association, so the tests carry no real person or client. */
 function spec() {
@@ -58,7 +61,8 @@ describe("association design system", () => {
     expect(files.map((file) => file.path).sort()).toEqual(["404.html", "bli-medlem/index.html", "dokument/index.html", "evenemang/index.html", "index.html", "kontakt/index.html", "not-sent/index.html", "robots.txt", "sent/index.html", "site.css"]);
     for (const file of files.filter((entry) => entry.path.endsWith(".html"))) {
       expect(file.text.match(/<h1[ >]/g)).toHaveLength(1);
-      expect(file.text).not.toMatch(/<script/i);
+      // The head's speculation rules are data the browser reads, not a script it runs.
+      expect(file.text.replace(SPECULATION_TAG, "")).not.toMatch(/<script/i);
     }
   });
 
@@ -403,5 +407,50 @@ describe("association design system", () => {
     const css = page(files, "site.css");
     expect(css).toContain(".brand>*+span{display:none}");
     expect(css).not.toContain(".brand span{display:none}");
+  });
+});
+
+describe("page changes in the association design", () => {
+  const files = build(spec(), options);
+  const pages = files.filter((file) => file.path.endsWith(".html"));
+  const css = files.find((file) => file.path === "site.css")!.text;
+
+  it("asks for a short cross-fade only where a visitor has not asked for less motion", () => {
+    const { inside, outside } = pageTransitions(css);
+    expect(outside).toBe("");
+    expect(inside.match(/@view-transition\{navigation:auto\}/g)).toHaveLength(1);
+    expect(inside).toContain("::view-transition-group(*){animation-duration:.22s}");
+    expect(inside).not.toMatch(/@keyframes|translate|transform|scale|rotate/);
+  });
+
+  it("names the header and the footer, each once on every page", () => {
+    const names = transitionNames(css);
+    expect(names).toEqual({ "site-header": ["top"], "site-footer": ["foot"] });
+    expect(pages.length).toBeGreaterThan(5);
+    for (const file of pages) {
+      for (const classes of Object.values(names)) expect(elementsWith(file.text, classes), file.path).toBe(1);
+    }
+  });
+
+  it("writes the speculation rules once in the head of every page, and none in a preview", () => {
+    for (const file of pages) expect(speculationRulesOf(file.text), file.path).toEqual(SPECULATION_RULES);
+    // A document to download is a file: the rules leave it alone, by its address.
+    expect(page(files, "dokument/index.html")).toContain('href="/dokument/mote-1.pdf"');
+    expect(previewPage(spec(), { files: {}, today: options.today }).html).not.toMatch(/<script/i);
+  });
+
+  it("with Axivo Signature, changes pages as before: no cross-fade and nothing got ready in advance", () => {
+    const enhanced = enhanceSite(pages, { map: "association", preset: "calm" });
+    expect(enhanced.files).toHaveLength(pages.length);
+    for (const file of enhanced.files) {
+      expect(file.text, file.path).not.toContain("speculationrules");
+      expect(file.text.indexOf("signature/layer.css"), file.path).toBeGreaterThan(file.text.indexOf("/site.css"));
+      const original = withoutSpeculationRules(page(files, file.path));
+      expect(original.split("\n").filter((line) => !file.text.split("\n").includes(line)), file.path).toEqual([]);
+    }
+    const layer = enhanced.assets.find((asset) => asset.path === "signature/layer.css")!.text;
+    expect(topLevelRules(layer).filter((rule) => rule.prelude === "@view-transition").map((rule) => rule.body.replace(/\s/g, ""))).toEqual(["navigation:none"]);
+    const inOrder = [...`${css}\n${layer}`.matchAll(/@view-transition\s*\{\s*navigation:\s*(\w+)/g)].map((match) => match[1]);
+    expect(inOrder).toEqual(["auto", "none"]);
   });
 });

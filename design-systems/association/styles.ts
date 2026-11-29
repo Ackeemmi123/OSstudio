@@ -116,5 +116,14 @@ blockquote{margin:0 0 24px;font-size:20px}blockquote footer{font-size:15px;color
 .foot ul{list-style:none;margin:0;padding:0}.foot li{margin:0 0 6px}.foot .details dt{font-size:13px;font-weight:400}
 .fine{border-top:1px solid rgba(255,255,255,.3);margin-top:32px;padding-top:16px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 @media (max-width:760px){.foot-grid{grid-template-columns:1fr}}
+/* Between pages: the browser fades the old page into the new one, briefly, while the header and footer stand still.
+   Only for visitors who have not asked for less motion; a browser that does not know this shows the pages as before.
+   Each name may be on a page once: a second header or footer with the same name would cancel the whole fade. */
+@media (prefers-reduced-motion:no-preference){
+@view-transition{navigation:auto}
+::view-transition-group(*){animation-duration:.22s}
+.top{view-transition-name:site-header}.foot{view-transition-name:site-footer}
+::view-transition-group(site-header),::view-transition-group(site-footer){animation-name:none}
+}
 `.trim() + "\n";
 }
