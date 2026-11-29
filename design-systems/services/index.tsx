@@ -33,8 +33,14 @@ function escapeHtml(value: string) {
 
 type Render = (node: ReactElement) => string;
 
+/** A site's public address without its last slash, or "" when it is not a plain https address. */
+function originOf(siteUrl: string | undefined): string {
+  const origin = (siteUrl ?? "").trim().replace(/\/+$/, "");
+  return /^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?$/i.test(origin) ? origin : "";
+}
+
 /** `top` is the way from the page to the site's top, where the stylesheet is: the page's own `root`, unless its language has a folder of its own. */
-function document(site: Site, top: string, seo: SiteContent["home"]["seo"], body: ReactElement, render: Render): string {
+function document(site: Site, top: string, seo: SiteContent["home"]["seo"], body: ReactElement, render: Render, alternates: string[] = []): string {
   const { content, design } = site;
   return [
     "<!doctype html>",
@@ -46,6 +52,7 @@ function document(site: Site, top: string, seo: SiteContent["home"]["seo"], body
     `<title>${escapeHtml(seo.title)}</title>`,
     `<meta name="description" content="${escapeHtml(seo.description)}">`,
     `<link rel="stylesheet" href="${top}site.css">`,
+    ...alternates,
     `<meta name="generator" content="${design.system}">`,
     "</head>",
     `<body class="d-${design.direction} p-${design.palette}${design.motif ? ` m-${design.motif}` : ""}${design.type ? ` t-${design.type}` : ""}${design.feel ? ` f-${design.feel}` : ""}${design.motion === "lively" ? " mo-lively" : ""}${content.promise.action.by === "phone" && content.business.phone ? " has-call-bar" : ""}${design.direction === "clinic" && content.promise.action.by === "booking" && content.business.booking ? " has-book-bar" : ""}">${render(body)}</body>`,
@@ -166,6 +173,19 @@ export function build(site: Site, render: Render = renderStatic): BuiltFile[] {
     ...(entry.index === undefined ? {} : entry.page === "project" ? { project: entry.index } : { service: entry.index }),
     ...(languages ? { mainLanguage: languages.main, languages: languages.others.map((other) => ({ language: other.language, href: `${top(root)}${folderOf(other.language)}${other.pages?.[entry.key] ?? ""}` })) } : {}),
   });
+  // For search engines: the page's address in each language that has it, and the main language's as the one for everyone else.
+  // Only when the site's public address is known; the addresses are the ones the language links use. The pages after a form have none.
+  const origin = languages ? originOf(site.siteUrl) : "";
+  const alternates = (entry: PageEntry): string[] => {
+    if (!languages || !origin || entry.page === "notFound") return [];
+    const versions = [
+      { language: content.language, path: `${folder}${entry.folder}` },
+      ...languages.others.flatMap((other) => (other.pages?.[entry.key] === undefined ? [] : [{ language: other.language, path: `${folderOf(other.language)}${other.pages[entry.key]}` }])),
+    ].sort((a, b) => Number(b.language === languages.main) - Number(a.language === languages.main));
+    if (versions.length < 2) return [];
+    const link = (code: string, path: string) => `<link rel="alternate" hreflang="${code}" href="${escapeHtml(`${origin}/${path}`)}">`;
+    return [...versions.map((version) => link(version.language, version.path)), ...versions.filter((version) => version.language === languages.main).map((version) => link("x-default", version.path))];
+  };
   const body = (entry: PageEntry, root: string): ReactElement => {
     const page = context(entry, root);
     switch (entry.key.split(":")[0]) {
@@ -193,7 +213,7 @@ export function build(site: Site, render: Render = renderStatic): BuiltFile[] {
   };
   const pages = entries.map((entry) => {
     const root = entry.folder ? "../" : "./";
-    return { path: `${folder}${entry.folder}index.html`, text: document(parsed, top(root), entry.seo, body(entry, root), render) };
+    return { path: `${folder}${entry.folder}index.html`, text: document(parsed, top(root), entry.seo, body(entry, root), render, alternates(entry)) };
   });
   // One language's pages, for the folder its code names: the stylesheet, 404 page and robots.txt are the main language's.
   if (folder) return pages;

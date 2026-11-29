@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     const [{ data: client }, { data: builds }, { data: earlier }] = await Promise.all([
       asUser.from("clients").select("name, email").eq("id", record.client_id).maybeSingle(),
       asUser.from("site_builds").select("id, created_at, site_approvals(id, approver_name, created_at)").eq("spec_id", record.id).eq("spec_version", record.version).order("created_at", { ascending: false }),
-      asUser.from("site_publications").select("form_key").eq("project_id", record.project_id).order("created_at", { ascending: false }).limit(1),
+      asUser.from("site_publications").select("form_key, domain, deployment_url").eq("project_id", record.project_id).order("created_at", { ascending: false }).limit(1),
     ]);
     // Only a build made after the spec was approved shows the content that will be published.
     const approvedAt = record.approved_at ? Date.parse(record.approved_at) : Infinity;
@@ -40,6 +40,7 @@ export async function POST(request: Request) {
         return row?.approver_name ? { name: String(row.approver_name), on: String(row.created_at ?? "").slice(0, 10) } : null;
       })(),
       formKey: (earlier?.[0]?.form_key as string | undefined) ?? null,
+      address: earlier?.[0]?.domain ? `https://${earlier[0].domain}` : ((earlier?.[0]?.deployment_url as string | undefined) ?? null),
       siteName: Object.values(spec.seo?.siteName ?? {}).find(Boolean) ?? String(client?.name ?? "Website"),
     };
   };
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
       { specId: body.specId, domain, origin: new URL(request.url).origin, actor, studioId },
       {
         load,
-        build: (context, formAction) => buildSite({ studioId, specVersion: context.spec.version, spec: context.spec.spec, production: { formAction, approvedBy: context.approval?.name, approvedOn: context.approval?.on } }, buildDeps(asUser, asServer, studioId, context.spec.clientId)),
+        build: (context, formAction, siteUrl) => buildSite({ studioId, specVersion: context.spec.version, spec: context.spec.spec, production: { formAction, siteUrl, approvedBy: context.approval?.name, approvedOn: context.approval?.on } }, buildDeps(asUser, asServer, studioId, context.spec.clientId)),
         hosting,
         record: async (publication) => {
           const { error } = await asServer.rpc("record_site_publication", { p_publication: publication });

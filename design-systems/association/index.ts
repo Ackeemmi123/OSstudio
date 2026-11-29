@@ -40,6 +40,12 @@ export interface AssociationOptions {
   today: Date;
   /** Where a published site's forms send to: an absolute https address on the server that mails the client. Default /api/contact. */
   formAction?: string;
+  /**
+   * The published site's public address ("https://example.com"). With it, each page of a site in several
+   * languages names its other language versions for search engines (hreflang needs whole addresses).
+   * Left out for previews, review links and prototypes, whose address is not the site's.
+   */
+  siteUrl?: string;
   /** The agency named on a prototype ("Prototyp av …"). Default Axivo. */
   madeBy?: string;
   /** A preview draws an image without a file as a labelled box; a build refuses it. */
@@ -234,6 +240,27 @@ function pagePath(page: SiteSpecPage, locale: Locale, root = "/"): string {
   return slug ? `${root}${slug}/` : root;
 }
 
+/** A site's public address without its last slash, or "" when it is not a plain https address. */
+function originOf(siteUrl: string | undefined): string {
+  const origin = (siteUrl ?? "").trim().replace(/\/+$/, "");
+  return /^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?$/i.test(origin) ? origin : "";
+}
+
+/**
+ * For search engines: the page's address in each language of the site, and the main language's as the one
+ * for everyone else. Only for a site in several languages whose public address is known, and only on the
+ * spec's own pages; the addresses are the ones the language links use.
+ */
+function alternates(site: Site, page: SiteSpecPage | null): string[] {
+  const { spec, options } = site;
+  const main = spec.locales.default;
+  const all = [main, ...spec.locales.available.filter((locale) => locale !== main)];
+  const origin = all.length > 1 && !options.language ? originOf(options.siteUrl) : "";
+  if (!page || !origin) return [];
+  const link = (code: string, locale: Locale) => `<link rel="alternate" hreflang="${code}" href="${escapeHtml(origin + pagePath(page, locale, rootOf(spec, locale)))}">`;
+  return [...all.map((locale) => link(locale, locale)), link("x-default", main)];
+}
+
 const isHomePage = (page: SiteSpecPage, locale: Locale) => (page.slug[locale] ?? "") === "";
 
 function href(site: Site, pageId: string): string {
@@ -414,6 +441,7 @@ function document(site: Site, page: SiteSpecPage | null, title: string, descript
     `<meta name="description" content="${escapeHtml(description)}">`,
     smallLogo && options.files[smallLogo] ? `<link rel="icon" href="${escapeHtml(fileUrl(options.icon ?? options.files[smallLogo]))}">` : "",
     '<link rel="stylesheet" href="/site.css">',
+    ...alternates(site, page),
     '<meta name="generator" content="association@0.1">',
     "</head>",
     "<body>",
