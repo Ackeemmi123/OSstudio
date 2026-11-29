@@ -2,7 +2,8 @@
  * The clinic direction's home page: a calm reception. The words and a soft
  * photo come first, with a card at the desk that says when the place is open
  * and how to book. Treatments read as a price list with their length, then
- * how a visit goes. On a phone the way to book stays at hand. Everything
+ * how a visit goes. On a phone the photo comes first, the words under it, and
+ * the way to book stays at hand. Everything
  * comes from the content; nothing is drawn when it is missing.
  */
 import type { SiteContent } from "./content";

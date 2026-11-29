@@ -1,7 +1,8 @@
 /**
  * The atelier direction's home page: quiet, light and led by the work. One
  * sentence in a large light serif, the rooms themselves in an uneven gallery,
- * then how working together goes, set with thin rules. With no gallery, the
+ * then how working together goes, set with thin rules. On a phone the first
+ * photo stands above the sentence. With no gallery, the
  * services take its place, so the page never shows an empty frame.
  */
 import type { SiteContent } from "./content";
