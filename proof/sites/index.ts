@@ -1,20 +1,24 @@
 /**
- * The proof's three invented firms. Everything here is made up, including the
+ * The proof's invented firms. Everything here is made up, including the
  * people and quotes, and the published page says so. Written by hand for Gate 1,
  * so the design is judged before any AI drafting exists. The photos are stock,
  * for internal review only: a real client's would be their own.
+ *
+ * The first three are here; the café, the interior studio and the clinic each have
+ * a file of their own, so every direction is shown by a firm of its own trade.
+ * Each firm has more pictures than its direction's least (./pictures.test.ts).
  */
 import type { Site } from "../../design-systems/services/content";
 import { siteContent, siteDesign } from "../../design-systems/services/content";
 import { briefs, type Brief } from "./briefs";
 
-const w = (text: string) => ({ text, origin: "person" as const });
-
-const STOCK = { source: "Unsplash", licence: "Unsplash licence. Internal review only; check before any client use." };
-const photo = (id: string, unsplash: string, width: number, height: number, alt: string, showsPerson: boolean) => ({ id, src: `https://images.unsplash.com/photo-${unsplash}`, width, height, alt, showsPerson, ...STOCK });
+import { kuura } from "./kuura";
+import { linden } from "./linden";
+import { photo, w } from "./parts";
+import { wikarHolm } from "./wikar-holm";
 
 const lindqvist: Site = {
-  design: { system: "services@0.1", direction: "editorial", palette: "pine" },
+  design: { system: "services@0.1", direction: "editorial", palette: "pine", signature: "everyday" },
   content: {
     invented: true,
     language: "en",
@@ -22,6 +26,11 @@ const lindqvist: Site = {
     assets: [
       photo("anna", "1573496359142-b8d87734a5a2", 2000, 3000, "Anna Lindqvist by an office window, with a laptop on her knee", true),
       photo("documents", "1450101499163-c8848c66ca85", 2000, 1333, "Someone going through printed documents and signing a page", false),
+      photo("mikael", "1770510067230-1059f0776b3a", 3058, 3764, "Mikael Koski by the office windows, in a dark shirt and glasses", true),
+      photo("meeting", "1758691737207-e75821e080cb", 3840, 2160, "Two women talking across a desk in a bright office", true),
+      photo("receipts", "1772588627342-5ec373e236d8", 7008, 4672, "Hands checking a printed form against a calculator, with a cup of coffee beside it", false),
+      photo("papers", "1775163024488-e88e4a71179f", 6000, 4000, "Two people going through printed pages together at a grey table", false),
+      photo("summary", "1511376868136-742c0de8c9a8", 5472, 3648, "Hands typing on a laptop at a wooden desk, with a calculator beside it", false),
     ],
     promise: {
       whoFor: w("Accounting for small companies in Helsinki"),
@@ -75,6 +84,17 @@ const lindqvist: Site = {
       ],
     },
     closing: { heading: w("Let's look at your books together."), text: w("Tell us a little about your company, and we'll suggest a time for a call.") },
+    signature: {
+      everyday: {
+        label: "An ordinary Tuesday",
+        heading: w("A month of bookkeeping, seen from here."),
+        items: [
+          { imageId: "receipts", when: "08.30", text: w("Receipts from the weekend, sorted before coffee.") },
+          { imageId: "papers", when: "11.00", text: w("A client's questions, answered at the table.") },
+          { imageId: "summary", when: "15.00", text: w("The one-page summary goes out.") },
+        ],
+      },
+    },
     about: {
       slug: "about",
       menuLabel: "About",
@@ -85,11 +105,11 @@ const lindqvist: Site = {
         w("Anna Lindqvist started the firm in 2009, after a decade in a large accounting house. She had noticed that small companies got the least attention, and asked the most reasonable questions."),
         w("It stays small so that clients can keep speaking to the person who knows their numbers. Nobody here reads from a script, and nobody passes you on."),
       ],
-      imageId: "documents",
+      imageId: "meeting",
       peopleLabel: "Who you'll deal with",
       people: [
         { name: "Anna Lindqvist", role: w("Founder, authorised accountant"), imageId: "anna", consent: "invented_test_data" },
-        { name: "Mikael Koski", role: w("Senior accountant, payroll"), consent: "invented_test_data" },
+        { name: "Mikael Koski", role: w("Senior accountant, payroll"), imageId: "mikael", consent: "invented_test_data" },
       ],
       seo: { title: "About | Lindqvist Accounting", description: "A small accounting firm in Helsinki, where owner-run companies speak to the person who knows their numbers." },
     },
@@ -124,7 +144,7 @@ const lindqvist: Site = {
 };
 
 const kivela: Site = {
-  design: { system: "services@0.1", direction: "formal", palette: "oxblood", motif: "ripple" },
+  design: { system: "services@0.1", direction: "formal", palette: "oxblood", motif: "ripple", signature: "everyday" },
   content: {
     invented: true,
     language: "fi",
@@ -132,6 +152,10 @@ const kivela: Site = {
     assets: [
       photo("juhani", "1560250097-0b93528c311a", 2000, 3000, "Asianajaja Juhani Kivelä toimiston ikkunan edessä", true),
       photo("toimisto", "1497366216548-37526070297c", 2000, 1333, "Toimiston valoisa käytävä ja neuvotteluhuoneet", false),
+      photo("saara", "1636191284490-fff58f369ec6", 3456, 5184, "Asianajaja Saara Rautio toimiston ikkunan ääressä", true),
+      photo("neuvottelu", "1517048676732-d65bc937f952", 5472, 3648, "Neuvottelupöydän ääressä tehdään muistiinpanoja ikkunan valossa", false),
+      photo("asiakirja", "1695388474402-ed805a890d8d", 5616, 3744, "Sopimusluonnosta luetaan pöydän ääressä", false),
+      photo("kirjat", "1619771699034-fec6b1aabde3", 4050, 6075, "Hyllyllinen sidottuja lakikirjoja", false),
     ],
     promise: {
       whoFor: w("Yritysjuridiikkaa pirkanmaalaisille perheyrityksille"),
@@ -179,6 +203,17 @@ const kivela: Site = {
       ],
     },
     closing: { heading: w("Kerro tilanteestasi."), text: w("Kaikki, mitä kerrot, on luottamuksellista. Vastaamme yhden työpäivän kuluessa.") },
+    signature: {
+      everyday: {
+        label: "Viikko toimistolla",
+        heading: w("Näin toimeksianto etenee meillä."),
+        items: [
+          { imageId: "neuvottelu", when: "Maanantai", text: w("Ensimmäinen tapaaminen. Kuuntelemme ja kirjaamme.") },
+          { imageId: "asiakirja", when: "Keskiviikko", text: w("Luonnos käydään läpi kohta kohdalta, kunnes se on selvä.") },
+          { imageId: "kirjat", when: "Perjantai", text: w("Tarkistamme vielä, mitä laki ja verotus sanovat.") },
+        ],
+      },
+    },
     about: {
       slug: "toimisto",
       menuLabel: "Toimisto",
@@ -193,7 +228,7 @@ const kivela: Site = {
       peopleLabel: "Asianajajat",
       people: [
         { name: "Juhani Kivelä", role: w("Asianajaja, osakas"), imageId: "juhani", consent: "invented_test_data" },
-        { name: "Saara Rautio", role: w("Asianajaja, yrityskaupat"), consent: "invented_test_data" },
+        { name: "Saara Rautio", role: w("Asianajaja, yrityskaupat"), imageId: "saara", consent: "invented_test_data" },
       ],
       seo: { title: "Toimisto | Asianajotoimisto Kivelä", description: "Pieni tamperelainen asianajotoimisto, joka on palvellut perheyrityksiä vuodesta 1998." },
     },
@@ -228,12 +263,18 @@ const kivela: Site = {
 };
 
 const norrsken: Site = {
-  design: { system: "services@0.1", direction: "statement", palette: "signal", motif: "pipe" },
+  design: { system: "services@0.1", direction: "statement", palette: "signal", motif: "pipe", signature: "everyday" },
   content: {
     invented: true,
     language: "sv",
     business: { name: "Norrsken VVS", legalName: "Norrsken VVS Ab", businessId: "0000000-2", address: "Strandgatan 00, 65100 Vasa", phone: "+358 40 000 0002", email: "jour@norrsken.example", hours: "Vardagar 7–16, jour dygnet runt" },
-    assets: [],
+    assets: [
+      photo("henrik", "1676210134188-4c05dd172f89", 5108, 3831, "Henrik Back skruvar på vattenlåset under en diskbänk", true),
+      photo("ventiler", "1676210133055-eab6ef033ce3", 3383, 4459, "En rörmokare byter ventiler i ett köksskåp", false),
+      photo("koppling", "1676210134190-3f2c0d5cf58d", 5108, 3831, "Händer som drar åt en koppling under en diskbänk", false),
+      photo("bilen", "1675428133635-7f363d150e18", 2334, 3500, "Verktyg och maskiner packade i lådorna i en servicebil", false),
+      photo("verktyg", "1580401410158-1f0b0a406762", 5059, 2898, "En rörtång och en polygrip på en handduk bredvid en avloppssil", false),
+    ],
     promise: {
       whoFor: w("Rörmokare i Vasaregionen"),
       headline: w("Läcker det? Vi är hos dig inom två timmar."),
@@ -279,6 +320,18 @@ const norrsken: Site = {
       ],
     },
     closing: { heading: w("Inte bråttom? Be om en offert."), text: w("Berätta vad som behöver göras, så återkommer vi samma dag.") },
+    signature: {
+      everyday: {
+        label: "En vanlig jourdag",
+        heading: w("Så ser jobbet ut."),
+        items: [
+          { imageId: "bilen", when: "06.45", text: w("Bilen packas. Det mesta vi behöver finns redan i lådorna.") },
+          { imageId: "henrik", when: "09.10", text: w("En läcka under en diskbänk i Brändö. Stoppad på tjugo minuter.") },
+          { imageId: "ventiler", when: "13.30", text: w("Nya ventiler i ett kök i Korsholm.") },
+          { imageId: "koppling", when: "15.00", text: w("Sista kopplingen dras åt, och vi provar att det håller tätt.") },
+        ],
+      },
+    },
     about: {
       slug: "om-oss",
       menuLabel: "Om oss",
@@ -286,7 +339,13 @@ const norrsken: Site = {
       heading: w("Tre rörmokare och en bil var."),
       lead: w("Norrsken VVS är ett litet företag i Vasa. Vi har inga säljare och ingen växel."),
       story: [w("Företaget startades 2014 av Henrik Back. Vi tar de jobb vi hinner med, och vi svarar själva i telefonen.")],
-      people: [],
+      imageId: "verktyg",
+      peopleLabel: "Vi som kommer",
+      people: [
+        { name: "Henrik Back", role: w("Grundare, rörmokare"), imageId: "henrik", consent: "invented_test_data" },
+        { name: "Jonas Nyman", role: w("Rörmokare"), consent: "invented_test_data" },
+        { name: "Elin Sved", role: w("Rörmokare, lärling"), consent: "invented_test_data" },
+      ],
       seo: { title: "Om oss | Norrsken VVS", description: "Norrsken VVS är ett litet rörmokarföretag i Vasa, utan säljare och utan växel." },
     },
     contact: {
@@ -323,6 +382,9 @@ export const SITES: Record<string, { site: Site; brief: Brief }> = {
   lindqvist: { site: lindqvist, brief: briefs.lindqvist },
   kivela: { site: kivela, brief: briefs.kivela },
   norrsken: { site: norrsken, brief: briefs.norrsken },
+  kuura: { site: kuura, brief: briefs.kuura },
+  "wikar-holm": { site: wikarHolm, brief: briefs["wikar-holm"] },
+  linden: { site: linden, brief: briefs.linden },
 };
 
 for (const [name, { site }] of Object.entries(SITES)) {
