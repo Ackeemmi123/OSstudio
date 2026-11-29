@@ -611,7 +611,7 @@ export class SupabaseRepository implements StudioRepository {
     return body.report ?? null;
   }
 
-  async previewServices(spec: SiteSpec, images: Readonly<Record<string, RenderImageFile>>, pageId: string): Promise<{ html: string } | { missing: string[] }> {
+  async previewServices(spec: SiteSpec, images: Readonly<Record<string, RenderImageFile>>, pageId: string, locale?: string): Promise<{ html: string } | { missing: string[] }> {
     const { data } = await this.client.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new RepositoryError("Your session has ended. Sign in again to continue.", "session");
@@ -620,7 +620,7 @@ export class SupabaseRepository implements StudioRepository {
       response = await this.fetchImpl("/api/site-preview/services", {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ studioId: this.studioId, spec, images, pageId }),
+        body: JSON.stringify({ studioId: this.studioId, spec, images, pageId, ...(locale ? { locale } : {}) }),
       });
     } catch {
       throw new RepositoryError("Studio OS could not reach the server. Check your connection and try again.", "network");

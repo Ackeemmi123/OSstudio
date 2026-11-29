@@ -1217,3 +1217,63 @@ const CONCEPT = `
 `;
 
 export const STYLES = `${FONTS}${PALETTES}${DIRECTIONS}${BASE}${ROOMS}${CONCEPT}`;
+
+/**
+ * On a narrow phone, or beside a long name, the language link has no room next to the menu's button
+ * without pressing the name into three lines. It then takes a thin line of its own at the top of the
+ * header, across the whole width, and the name and the button keep the row they always had.
+ */
+const languageLine = (header: string) => `
+ .site-header${header}{flex-wrap:wrap;row-gap:var(--language-gap,1rem);padding-top:0}
+ ${header} .mark{flex:1 1 0}
+ ${header} .languages-narrow{order:-1;flex:0 0 calc(100% + 2 * var(--gut));margin:0 calc(var(--gut) * -1);padding:.1rem var(--gut);border-bottom:1px solid color-mix(in srgb,currentColor 16%,transparent)}
+ ${header} .languages{justify-content:flex-end}
+ ${header} .languages-narrow a{min-height:2.25rem}
+ .d-editorial ${header}{grid-template-columns:1fr auto}
+ .d-editorial ${header} .languages-narrow{grid-column:1/-1;grid-row:1}
+ .d-editorial ${header} .mark,.d-editorial ${header} .menu-narrow{grid-row:2}
+ .d-editorial ${header} .menu-narrow{grid-column:2}`;
+
+/**
+ * Only in the stylesheet of a site in several languages: the link from each page to itself in the
+ * others. It is set in each direction's own label type: at the end of the menu, before the button,
+ * and where the menu folds into a button, beside that button. A site in one language never carries
+ * these rules.
+ */
+export const LANGUAGE_STYLES = `
+.menu-tail{display:flex;align-items:center;gap:1.75rem}
+.menu-languages{padding-left:1.75rem;border-left:1px solid color-mix(in srgb,currentColor 24%,transparent)}
+.languages,.menu-wide .languages{display:flex;align-items:center;gap:1.25rem;font-size:.875rem;line-height:1.5rem;white-space:nowrap}
+.languages a{display:block;text-decoration:none}
+.languages-narrow{display:none}
+.d-editorial .languages{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase}
+.d-editorial .menu-tail{grid-column:3;grid-row:1;justify-self:end}
+.d-editorial .menu-languages{padding-left:0;border-left:0}
+.d-editorial .languages-narrow a{background-size:0 1px}
+.d-editorial .site-header--languages{--language-gap:.8rem}
+.d-formal .languages{font-size:.76rem;letter-spacing:.16em;text-transform:uppercase}
+.d-statement .languages{font:600 .8rem/1.5rem "Archivo","Archivo Fallback",sans-serif;font-stretch:115%;letter-spacing:.05em;text-transform:uppercase;gap:.65rem}
+.d-statement .menu-languages{border-left-width:2px}
+.d-statement .site-header--languages{--language-gap:.7rem}
+.d-cafe .languages{font-size:.8rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.d-atelier .languages,.d-atelier .menu-wide .languages{font-size:.76rem;letter-spacing:.14em;text-transform:uppercase;gap:1.25rem}
+.d-atelier .site-header--languages{--language-gap:1.4rem}
+.d-clinic .languages{font-size:.8rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+/* The menu with a language link is wider, so it folds into its button a little earlier than a site in one language does. */
+@media (max-width:1120px){
+ .site-header--languages{gap:1rem}
+ .site-header--languages .mark{min-width:0}
+ .site-header--languages .menu-wide{display:none}
+ .site-header--languages .menu-narrow{display:block}
+ .languages-narrow{display:block;margin-left:auto}
+ .languages-narrow a{display:flex;align-items:center;min-height:44px}
+ .d-editorial .site-header--languages{grid-template-columns:1fr auto auto;column-gap:1rem}
+ .d-editorial .site-header--languages .mark{grid-column:1;text-align:left}
+ .d-editorial .languages-narrow{grid-column:2;grid-row:1}
+ .d-editorial .site-header--languages .menu-narrow{grid-column:3}
+}
+@media (max-width:560px){${languageLine(".site-header--language-line")}
+}
+@media (max-width:359px){${languageLine(".site-header--languages")}
+}
+`;

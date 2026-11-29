@@ -67,3 +67,30 @@ export function companySpec(): SiteSpec {
     }
   return filled;
 }
+
+/** Where the Finnish version of `companySpecInTwoLanguages` keeps each page. */
+const FINNISH_ADDRESSES: Record<string, string> = { "": "", "om-oss": "meista", kontakt: "yhteystiedot", integritet: "tietosuoja", snickeri: "puusepantyot" };
+
+/**
+ * `companySpec` in Swedish (its main language) and Finnish: every text in both, each page with its
+ * own Finnish address, and the first service with a page of its own. A Finnish text is the Swedish
+ * one with "FI " before it, so a test can tell which language a page is in.
+ */
+export function companySpecInTwoLanguages(): SiteSpec {
+  const spec = companySpec();
+  const services = spec.pages.flatMap((page) => page.sections).find((section) => section.kind === "services");
+  if (services?.kind === "services") services.items[0].slug = { sv: "snickeri" };
+  const both = (node: unknown, key = ""): unknown => {
+    if (Array.isArray(node)) return node.map((child) => both(child, key));
+    if (!node || typeof node !== "object") return node;
+    const entries = Object.entries(node as Record<string, unknown>);
+    if (entries.length === 1 && entries[0][0] === "sv" && typeof entries[0][1] === "string") {
+      const sv = entries[0][1];
+      return { sv, fi: key === "slug" ? (FINNISH_ADDRESSES[sv] ?? sv) : sv ? `FI ${sv}` : "" };
+    }
+    return Object.fromEntries(entries.map(([k, child]) => [k, both(child, k)]));
+  };
+  const two = both(spec) as SiteSpec;
+  two.locales = { available: ["sv", "fi"], default: "sv" };
+  return two;
+}

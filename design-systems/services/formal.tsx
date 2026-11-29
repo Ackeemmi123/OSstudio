@@ -82,7 +82,7 @@ export function FormalHome({ context }: { context: PageContext }) {
       <FirstSteps content={content} />
       <Proof content={content} />
       <Questions content={content} />
-      <Closing content={content} formAction={context.formAction} />
+      <Closing content={content} formAction={context.formAction} mainLanguage={context.mainLanguage} />
     </Frame>
   );
 }

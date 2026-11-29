@@ -28,7 +28,14 @@ export interface PageContext {
   project?: number;
   /** Where the forms post on a published client site. */
   formAction?: string;
+  /** On a site in several languages: this page in each of the others, as a link from this page. */
+  languages?: { language: Language; href: string }[];
+  /** On a site in several languages: its main one, which the form's mail to the firm is written in. */
+  mainLanguage?: Language;
 }
+
+/** A link to another language, written in that language. */
+export const IN_LANGUAGE: Record<Language, string> = { sv: "På svenska", fi: "Suomeksi", en: "In English" };
 
 /** Longer headlines and longer words take a smaller display size, so the composition holds whatever the message is. */
 export function displayTier(heading: string): 1 | 2 | 3 {
@@ -200,20 +207,53 @@ function Menu({ context, footer }: { context: PageContext; footer?: boolean }) {
   );
 }
 
+/**
+ * On a phone the language link sits beside the menu's button when the name leaves room for it, and on
+ * a line of its own above them when it does not: a long name, or more than one other language.
+ */
+export function languageLine(name: string, others: number): boolean {
+  return name.length > 16 || others > 1;
+}
+
+/** This page in the site's other languages. Each link is in its own language, and says so to a screen reader and a search engine. */
+function Languages({ context }: { context: PageContext }) {
+  return (
+    <ul className="languages" data-count={context.languages!.length}>
+      {context.languages!.map((other) => (
+        <li key={other.language}>
+          <a href={other.href} hrefLang={other.language} lang={other.language}>{IN_LANGUAGE[other.language]}</a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Frame({ context, children }: { context: PageContext; children: ReactNode }) {
   const { content, design, root } = context;
   const chrome = CHROME[content.language];
   const { business } = content;
+  // Only a site in several languages has these; a site in one is written exactly as before.
+  const languages = context.languages?.length ? context.languages : null;
   return (
     <>
       <a className="skip" href="#main">{chrome.skip}</a>
       {content.client ? null : <p className="test-note">{content.prototype ? chrome.prototypeNote.replace("{madeBy}", content.prototype.madeBy) : content.concept ? chrome.conceptNote : chrome.testNote}</p>}
-      <header className="site-header">
+      <header className={languages ? `site-header site-header--languages${languageLine(business.name, languages.length) ? " site-header--language-line" : ""}` : "site-header"}>
         <a className="mark" href={root}>{business.name}</a>
         <nav className="menu-wide" aria-label={chrome.mainNav}>
           <Menu context={context} />
-          <Action context={context} className="button button--small" />
+          {languages ? (
+            // The language sits with the button, at the end of the menu: set apart from the pages, before the one thing to do.
+            <div className="menu-tail">
+              <div className="menu-languages" role="group" aria-label={chrome.languages}><Languages context={context} /></div>
+              <Action context={context} className="button button--small" />
+            </div>
+          ) : (
+            <Action context={context} className="button button--small" />
+          )}
         </nav>
+        {/* On a phone the language stays in sight, beside the menu's button. */}
+        {languages ? <nav className="languages-narrow" aria-label={chrome.languages}><Languages context={context} /></nav> : null}
         <details className="menu-narrow">
           <summary>{chrome.menu}</summary>
           <nav aria-label={chrome.mainNav}>
@@ -249,7 +289,7 @@ function SectionHead({ label, heading, id }: { label: string; heading: string; i
   );
 }
 
-function ContactForm({ content, formId, formAction }: { content: SiteContent; formId: string; formAction?: string }) {
+function ContactForm({ content, formId, formAction, mainLanguage = content.language }: { content: SiteContent; formId: string; formAction?: string; mainLanguage?: Language }) {
   const { form } = content;
   const chrome = CHROME[content.language];
   const off = Boolean(content.prototype);
@@ -257,8 +297,10 @@ function ContactForm({ content, formId, formAction }: { content: SiteContent; fo
   return (
     <form className="form" method="post" action={action}>
       <input type="hidden" name="form" value={formId} />
-      {/* The mail to the client is written in the site's language. */}
-      <input type="hidden" name="lang" value={content.language} />
+      {/* The mail to the client is written in the site's language: its main one, when it has several. */}
+      <input type="hidden" name="lang" value={mainLanguage} />
+      {/* A visitor reading another language comes back to that language's sent page. */}
+      {mainLanguage !== content.language ? <input type="hidden" name="back" value={content.language} /> : null}
       <div className="field">
         <label htmlFor={`${formId}-name`}>{form.nameLabel}</label>
         <input id={`${formId}-name`} name="name" autoComplete="name" required />
@@ -394,7 +436,7 @@ export function Questions({ content }: { content: SiteContent }) {
   );
 }
 
-export function Closing({ content, formAction }: { content: SiteContent; formAction?: string }) {
+export function Closing({ content, formAction, mainLanguage }: { content: SiteContent; formAction?: string; mainLanguage?: Language }) {
   const { closing } = content;
   return (
     <section className="closing" aria-labelledby="form">
@@ -406,7 +448,7 @@ export function Closing({ content, formAction }: { content: SiteContent; formAct
           {content.business.email ? <p><a href={`mailto:${content.business.email}`}>{content.business.email}</a></p> : null}
         </div>
       </div>
-      <ContactForm content={content} formId="home" formAction={formAction} />
+      <ContactForm content={content} formId="home" formAction={formAction} mainLanguage={mainLanguage} />
     </section>
   );
 }
@@ -591,7 +633,7 @@ export function ContactPage({ context }: { context: PageContext }) {
             {business.openingHours ? <OpeningHours content={content} /> : business.hours ? <p>{business.hours}</p> : null}
           </div>
         </div>
-        <ContactForm content={content} formId="contact" formAction={context.formAction} />
+        <ContactForm content={content} formId="contact" formAction={context.formAction} mainLanguage={context.mainLanguage} />
       </section>
     </Frame>
   );
@@ -773,7 +815,7 @@ export function MenuPage({ context }: { context: PageContext }) {
         ))}
       </div>
       {menu.note ? <p className="menu-note">{menu.note.text}</p> : null}
-      <section className="end-action menu-end" aria-label={content.closing.heading.text}>
+      <section className="end-action menu-tail" aria-label={content.closing.heading.text}>
         <div>
           <h2>{content.closing.heading.text}</h2>
           {hours ? (

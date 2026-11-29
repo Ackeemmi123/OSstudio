@@ -137,7 +137,7 @@ export function StatementHome({ context }: { context: PageContext }) {
       <Proof content={content} />
       <Questions content={content} />
       {piped ? <Pipe side="left" from="paper" to="deep" /> : null}
-      <Closing content={content} formAction={context.formAction} />
+      <Closing content={content} formAction={context.formAction} mainLanguage={context.mainLanguage} />
     </Frame>
   );
 }

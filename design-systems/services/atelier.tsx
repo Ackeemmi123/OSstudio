@@ -90,7 +90,7 @@ export function AtelierHome({ context }: { context: PageContext }) {
       {hasGallery ? <Services content={content} /> : null}
       <Proof content={content} />
       <Questions content={content} />
-      <Closing content={content} formAction={context.formAction} />
+      <Closing content={content} formAction={context.formAction} mainLanguage={context.mainLanguage} />
     </Frame>
   );
 }

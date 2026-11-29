@@ -4,6 +4,7 @@
  * each of these, in every direction.
  */
 import type { Site, SiteDesign } from "../../design-systems/services/content";
+import { pageFolders } from "../../design-systems/services/folders";
 import { SITES } from "./index";
 
 const w = (text: string) => ({ text, origin: "person" as const });
@@ -112,4 +113,28 @@ export const STRESS_SITES: Record<string, Site> = {
     delete c.promise.turn;
     c.business.name = "Lindqvist, Koski & Partners Accounting Services";
   }),
+};
+
+/**
+ * One site in several languages, the main one first, each knowing where the others keep their pages.
+ * The words stay the base site's: these are here for the header's language link, in every direction,
+ * beside the menu's button on a phone (a short name) and on a line of its own (a long name, or three languages).
+ */
+function inLanguages(base: Site, direction: SiteDesign["direction"], palette: SiteDesign["palette"], languages: Site["content"]["language"][], name?: string): Site[] {
+  const sites = languages.map((language) =>
+    variant(base, direction, palette, (c) => {
+      c.language = language;
+      if (name) c.business.name = name;
+    }),
+  );
+  return sites.map((site) => ({ ...site, languages: { main: languages[0], others: sites.filter((other) => other !== site).map((other) => ({ language: other.content.language, pages: pageFolders(other.content) })) } }));
+}
+
+export const LANGUAGE_SITES: Record<string, Site[]> = {
+  "languages-editorial-two": inLanguages(lindqvist.site, "editorial", "pine", ["en", "fi"], "Lindqvist"),
+  "languages-formal-two": inLanguages(kivela.site, "formal", "oxblood", ["fi", "sv"]),
+  "languages-statement-three": inLanguages(norrsken.site, "statement", "signal", ["sv", "fi", "en"]),
+  "languages-cafe-two": inLanguages(lindqvist.site, "cafe", "terracotta", ["en", "sv"], "Lindqvist & Co"),
+  "languages-atelier-three": inLanguages(kivela.site, "atelier", "slate", ["fi", "sv", "en"], "Kivelä"),
+  "languages-clinic-two": inLanguages(lindqvist.site, "clinic", "teal", ["en", "fi"]),
 };

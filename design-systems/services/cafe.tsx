@@ -169,7 +169,7 @@ export function CafeHome({ context }: { context: PageContext }) {
       <Visit content={content} />
       <Proof content={content} />
       <Questions content={content} />
-      <Closing content={content} formAction={context.formAction} />
+      <Closing content={content} formAction={context.formAction} mainLanguage={context.mainLanguage} />
       <Story context={context} />
     </Frame>
   );
