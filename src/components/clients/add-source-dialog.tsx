@@ -164,7 +164,7 @@ function AddWebPageForm({ clientId, onClose, onBusyChange }: { clientId: string;
   return (
     <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
       <ModalBody className="flex flex-col gap-4">
-        <Field id={`${formId}-url`} label="Web address" hint="The client's current public site, for example nomadinterior.fi. One page is read.">
+        <Field id={`${formId}-url`} label="Web address" hint="The client's current public site, for example example.fi. One page is read.">
           <TextInput id={`${formId}-url`} type="url" inputMode="url" autoComplete="off" autoFocus value={url} disabled={submitting} onChange={(e) => setUrl(e.target.value)} />
         </Field>
         {error ? (
