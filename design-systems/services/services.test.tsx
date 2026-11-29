@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { SITES } from "../../proof/sites";
 import { STRESS_SITES } from "../../proof/sites/stress";
 import { siteContent, visibleStrings, type Site } from "./content";
+import { typeset } from "../typeset";
 import { build } from "./index";
 import { foundingYear } from "./formal";
 import { CHROME, displayTier, widerSizes } from "./pages";
@@ -142,7 +143,8 @@ describe("the content contract", () => {
 describe("what the design system adds", () => {
   for (const [name, site] of all) {
     it(`${name}: adds no words of its own beyond its interface`, () => {
-      const allowed = new Set([...visibleStrings(site.content), ...Object.values(CHROME[site.content.language])].flatMap(words));
+      // The pages show the content typeset (../typeset.ts): the same words, with the apostrophes and dashes of the language.
+      const allowed = new Set([...visibleStrings(site.content).map((text) => typeset(text, site.content.language)), ...Object.values(CHROME[site.content.language])].flatMap(words));
       for (const file of htmlOf(site)) {
         const extra = words(visibleText(file.text)).filter((word) => !allowed.has(word));
         expect(extra, file.path).toEqual([]);
@@ -224,7 +226,7 @@ describe("the café and atelier directions", () => {
     expect(page).toContain('class="visit-bar"');
     expect(page).toContain(CHROME.en.hours);
     expect(page).toContain('class="menu-lines"');
-    expect(page).toMatch(/class="pinned"[\s\S]*12 €/);
+    expect(page).toMatch(/class="pinned"[\s\S]*12\u00a0€/);
   });
 
   it("café: draws no note, hours or address that the content does not have", () => {

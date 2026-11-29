@@ -19,6 +19,7 @@
 import { siteSpecSchema, type SiteSpec, type SiteSpecPage, type SiteSpecSection } from "@/lib/site-spec/schema";
 import { missingTranslations, missingTranslationsMessage } from "@/lib/site-spec/translations";
 import { STYLES } from "./styles";
+import { typeset } from "../typeset";
 
 export interface AssociationOptions {
   /** The file each image id shows, relative to the site root. */
@@ -199,8 +200,9 @@ function isEventList(section: SiteSpecSection, locale: Locale): boolean {
   });
 }
 
+/** A text of the spec in one language, set as the page shows it (../typeset.ts). Addresses, phone numbers and links inside it come out as written. */
 function text(value: Text | undefined, locale: Locale): string {
-  return value?.[locale]?.trim() ?? "";
+  return typeset(value?.[locale]?.trim() ?? "", locale);
 }
 
 export function eventsOf(spec: SiteSpec, locale: Locale): { page: SiteSpecPage; events: EventItem[] } | null {
@@ -349,7 +351,7 @@ function section(site: Site, page: SiteSpecPage, entry: SiteSpecSection, first: 
     case "text": {
       const cls = first ? "pagehead" : "sec";
       // Addresses of people the page shows on cards are given on the cards, not twice.
-      const people = new Set(page.sections.flatMap((other) => (other.kind === "team" ? other.items.map((person) => person.name) : [])));
+      const people = new Set(page.sections.flatMap((other) => (other.kind === "team" ? other.items.flatMap((person) => [person.name, typeset(person.name, locale)]) : [])));
       const body = text(entry.body, locale).split(/\n{2,}/).filter((block) => !(people.size && block.split("\n").every((line) => { const match = line.trim().match(/^(.+): \S+@\S+$/); return !!match && people.has(match[1].trim()); }))).join("\n\n");
       return `<section class="${cls}"><div class="wrap narrow">${head}<div class="prose${first ? " prose--lead" : ""}">${richText(body)}</div></div></section>`;
     }
@@ -375,7 +377,7 @@ function section(site: Site, page: SiteSpecPage, entry: SiteSpecSection, first: 
     case "team": {
       const emails = new Map<string, string>();
       for (const other of page.sections) if (other.kind === "text") for (const line of text(other.body, locale).split("\n")) { const match = line.match(/^(.+): (\S+@\S+)$/); if (match) emails.set(match[1].trim(), match[2]); }
-      return `<section class="sec"><div class="wrap">${head}<div class="board">${entry.items.map((person) => { const email = emails.get(person.name); return `<div class="person">${image(site, person.assetId, 'width="240" height="320" loading="lazy"', "person")}<${I}>${escapeHtml(person.name)}</${I}><p class="role">${escapeHtml(text(person.role, locale))}</p>${email ? `<a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>` : ""}</div>`; }).join("")}</div></div></section>`;
+      return `<section class="sec"><div class="wrap">${head}<div class="board">${entry.items.map((person) => { const email = emails.get(person.name) ?? emails.get(typeset(person.name, locale)); return `<div class="person">${image(site, person.assetId, 'width="240" height="320" loading="lazy"', "person")}<${I}>${escapeHtml(person.name)}</${I}><p class="role">${escapeHtml(text(person.role, locale))}</p>${email ? `<a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>` : ""}</div>`; }).join("")}</div></div></section>`;
     }
     case "faq":
       return `<section class="sec"><div class="wrap narrow">${head}<div class="accordion">${entry.items.map((item, i) => `<details${i === 0 ? " open" : ""}><summary>${escapeHtml(text(item.question, locale))}</summary><div class="prose">${richText(text(item.answer, locale))}</div></details>`).join("")}</div></div></section>`;

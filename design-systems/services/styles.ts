@@ -77,6 +77,7 @@ ul,ol{list-style:none}
 h1,h2{font-family:var(--display);font-weight:var(--display-weight);letter-spacing:var(--display-track);line-height:var(--display-lead);hyphens:auto;hyphenate-limit-chars:14 6 6;text-wrap:balance}
 h2{font-size:var(--h2);line-height:calc(var(--display-lead) + .06)}
 h3{font-family:var(--display);font-size:var(--h3);font-weight:var(--h3-weight);line-height:1.12;letter-spacing:calc(var(--display-track) / 3);hyphens:auto;hyphenate-limit-chars:14 6 6}
+p,li,dd{text-wrap:pretty}
 @media (min-width:821px){h1 .turn{white-space:nowrap}}
 [data-tier="1"] h1,h1{font-size:var(--h1-1)}
 [data-tier="2"] h1{font-size:var(--h1-2)}
