@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { formMailConfig, serverSupabase } from "@/server/config";
 import { sendWithResend } from "@/server/publish/forms";
+import { draftBuild } from "@/server/site-reviews/draft";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -39,9 +40,12 @@ export async function POST(request: Request) {
   if (membership.role === "viewer") return error(403, "Viewers cannot send links. Ask an owner for member access.");
 
   // Read as the person, so the database decides what they may see.
-  const { data: build } = await asUser.from("site_builds").select("share_token, expires_at, revoked_at").eq("id", buildId).eq("studio_id", studioId).maybeSingle();
+  const { data: build } = await asUser.from("site_builds").select("share_token, expires_at, revoked_at, created_at, spec_id").eq("id", buildId).eq("studio_id", studioId).maybeSingle();
   if (!build) return error(404, "This link does not exist, or you do not have access to it.");
   if (build.revoked_at || Date.parse(String(build.expires_at)) <= Date.now()) return error(409, "This link is turned off or has expired. Build the site again for a new one.");
+  // The e-mail asks the client to approve, which a draft link cannot take: copy a draft link and send it yourself.
+  const draft = await draftBuild(asUser, { created_at: String(build.created_at), spec_id: String(build.spec_id) }).catch(() => true);
+  if (draft) return error(409, "This is a draft link. Copy it and send it in your own words; the review e-mail asks for an approval, which comes with the approved version.");
 
   const link = `${new URL(request.url).origin}/s/${build.share_token}/`;
   const text = message.includes(link) ? message.trim() : `${message.trim()}\n\n${link}`;
