@@ -289,6 +289,12 @@ export interface Site {
   design: SiteDesign;
   /** Where a published client site's form posts: an https address on Studio OS. Default /api/contact. */
   formAction?: string;
+  /**
+   * The published site's public address ("https://example.com"). With it, each page of a site in several
+   * languages names its other language versions for search engines (hreflang needs whole addresses).
+   * Left out for previews, review links and prototypes, whose address is not the site's.
+   */
+  siteUrl?: string;
   /** Only for a site in several languages. Without it the site is built exactly as a site in one language always was. */
   languages?: SiteLanguages;
 }

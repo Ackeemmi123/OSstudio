@@ -13,10 +13,10 @@ const READY: PublishContext = {
 };
 
 function deps(context: PublishContext | null = READY, hostingFails = false) {
-  const calls: Record<string, unknown[]> = { upload: [], deploy: [], record: [], build: [], domain: [], open: [] };
+  const calls: Record<string, unknown[]> = { upload: [], deploy: [], record: [], build: [], address: [], domain: [], open: [] };
   const d: PublishDeps = {
     load: async () => context,
-    build: async (_c, formAction) => (calls.build.push(formAction), { id: "x", shareToken: "t", storagePrefix: "p", designSystem: "association@0.1", checks: [], quality: { level: "quality", score: 100, verdict: "ready", groups: [] }, expiresAt: new Date(), files: [{ path: "index.html", body: new TextEncoder().encode("<h1>Hej</h1>"), contentType: "text/html" }, { path: "404.html", body: new TextEncoder().encode("404"), contentType: "text/html" }] }),
+    build: async (_c, formAction, siteUrl) => (calls.build.push(formAction), calls.address.push(siteUrl), { id: "x", shareToken: "t", storagePrefix: "p", designSystem: "association@0.1", checks: [], quality: { level: "quality", score: 100, verdict: "ready", groups: [] }, expiresAt: new Date(), files: [{ path: "index.html", body: new TextEncoder().encode("<h1>Hej</h1>"), contentType: "text/html" }, { path: "404.html", body: new TextEncoder().encode("404"), contentType: "text/html" }] }),
     hosting: {
       upload: async (body) => (calls.upload.push(body.byteLength), { sha: `sha${body.byteLength}`, size: body.byteLength }),
       deploy: async (project, files) => {
@@ -61,6 +61,20 @@ describe("publishing", () => {
     expect(calls.build[0]).toBe(`https://studio.example/api/site-forms/${"k".repeat(32)}`);
     expect(calls.record[0]).toMatchObject({ form_key: "k".repeat(32), domain: "", deployment_url: "https://site-x-axivo3.vercel.app" });
     expect(calls.open).toEqual(["prj_1"]);
+  });
+
+  it("tells the build the site's public address: the domain asked for, else where it was published before, else none", async () => {
+    const publish = async (context: PublishContext, domain?: string) => {
+      const { d, calls } = deps(context);
+      await publishSite({ specId: "spec-1", domain, origin: "https://studio.example", actor: ACTOR, studioId: "s1" }, d);
+      return calls.address;
+    };
+    expect(await publish(READY, "https://Example.COM/")).toEqual(["https://example.com"]);
+    expect(await publish({ ...READY, address: "https://earlier.example" }, "www.example.com")).toEqual(["https://www.example.com"]);
+    expect(await publish({ ...READY, address: "https://earlier.example" })).toEqual(["https://earlier.example"]);
+    // A first publication without a domain: the hosting gives the address only after the build.
+    expect(await publish(READY)).toEqual([undefined]);
+    expect(await publish({ ...READY, address: null })).toEqual([undefined]);
   });
 
   it("refuses a domain that is not one, and reports a hosting failure without recording", async () => {

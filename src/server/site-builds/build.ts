@@ -131,10 +131,12 @@ function token(): string {
 
 /**
  * `production`: the site to publish, findable by search engines with its
- * forms sending to `formAction`. Images whose rights are not approved stop
+ * forms sending to `formAction`. With `siteUrl`, the site's public address,
+ * a site in several languages names each page's other versions for search
+ * engines. Images whose rights are not approved stop
  * it, where a preview link only warns.
  */
-export async function buildSite(input: { studioId: string; specVersion: number; spec: unknown; madeBy?: string; production?: { formAction: string; approvedBy?: string; approvedOn?: string } }, deps: BuildDeps): Promise<BuiltSite> {
+export async function buildSite(input: { studioId: string; specVersion: number; spec: unknown; madeBy?: string; production?: { formAction: string; siteUrl?: string; approvedBy?: string; approvedOn?: string } }, deps: BuildDeps): Promise<BuiltSite> {
   const parsed = parseSiteSpec(input.spec);
   if (!parsed.ok) throw new BuildRefused("This version is not a valid website spec. Open it in the editor to see why.");
   const spec: SiteSpec = parsed.spec;
@@ -232,7 +234,7 @@ export async function buildSite(input: { studioId: string; specVersion: number; 
     if (system === "services@0.1") {
       built = servicesFiles(spec, input, stored, imageFiles, pictures, deps, files);
     } else {
-      built = buildAssociation(spec, { files: imageFiles, pictures, icon, documents: documentFiles, status: input.production ? "approved" : "prototype", today: deps.now(), madeBy: input.madeBy, formAction: input.production?.formAction });
+      built = buildAssociation(spec, { files: imageFiles, pictures, icon, documents: documentFiles, status: input.production ? "approved" : "prototype", today: deps.now(), madeBy: input.madeBy, formAction: input.production?.formAction, siteUrl: input.production?.siteUrl });
       // Axivo Signature on an association site: always the calm preset (trust before effect).
       if (spec.brand.concept?.signatureMotion) built = withSignature(built, "association", ASSOCIATION_PRESET, files);
     }
@@ -284,7 +286,7 @@ const RIGHTS: Record<string, string> = { client_owns: "The client's own image", 
 /** The company design: the spec translated to its content in each of its languages, their pages, and its fonts. Pictures, fonts and the stylesheet are the site's, shared by every language. */
 function servicesFiles(
   spec: SiteSpec,
-  input: { madeBy?: string; production?: { formAction: string; approvedBy?: string; approvedOn?: string } },
+  input: { madeBy?: string; production?: { formAction: string; siteUrl?: string; approvedBy?: string; approvedOn?: string } },
   stored: Map<string, StoredImage>,
   imageFiles: Record<string, string>,
   pictures: Record<string, BuiltPicture>,
@@ -313,7 +315,7 @@ function servicesFiles(
   // Every language the spec has: the main one where a site in one language is, each other under its code.
   const result = servicesSites(spec, images, mode);
   if (!result.ok) throw new BuildRefused("The company design needs more before it can build this spec.", result.missing.map((message) => ({ level: "error" as const, message })));
-  const pages = result.sites.flatMap((site) => buildServices({ content: site.content, design: site.design, formAction: input.production?.formAction, ...(site.languages ? { languages: site.languages } : {}) }));
+  const pages = result.sites.flatMap((site) => buildServices({ content: site.content, design: site.design, formAction: input.production?.formAction, siteUrl: input.production?.siteUrl, ...(site.languages ? { languages: site.languages } : {}) }));
   if (deps.font) {
     for (const name of FONT_FILES) files.push({ path: `fonts/${name}`, body: deps.font(name), contentType: name.endsWith(".woff2") ? "font/woff2" : "text/plain; charset=utf-8" });
   }

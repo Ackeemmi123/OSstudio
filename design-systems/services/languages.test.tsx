@@ -187,6 +187,66 @@ describe("a company site in several languages", () => {
     expect(header(page(alone, "about/index.html"))).toContain('<a href="../fi/" hreflang="fi" lang="fi">Suomeksi</a>');
   });
 
+  describe("for search engines, when the site's public address is known", () => {
+    const at = (sites: Site[], siteUrl = "https://example.com") => sites.map((site) => ({ ...site, siteUrl }));
+    const alternates = (html: string) => html.slice(0, html.indexOf("</head>")).match(/<link rel="alternate"[^>]*>/g) ?? [];
+
+    it("names each page's address in both languages, and the main language's for everyone else", () => {
+      const files = buildAll(at([english(), finnish()]));
+      const home = ['<link rel="alternate" hreflang="en" href="https://example.com/">', '<link rel="alternate" hreflang="fi" href="https://example.com/fi/">', '<link rel="alternate" hreflang="x-default" href="https://example.com/">'];
+      const about = ['<link rel="alternate" hreflang="en" href="https://example.com/about/">', '<link rel="alternate" hreflang="fi" href="https://example.com/fi/meista/">', '<link rel="alternate" hreflang="x-default" href="https://example.com/about/">'];
+      // Both versions of a page say the same, so each confirms the other.
+      expect(alternates(page(files, "index.html"))).toEqual(home);
+      expect(alternates(page(files, "fi/index.html"))).toEqual(home);
+      expect(alternates(page(files, "about/index.html"))).toEqual(about);
+      expect(alternates(page(files, "fi/meista/index.html"))).toEqual(about);
+      expect(page(files, "fi/kirjanpito/index.html")).toContain('<link rel="stylesheet" href="../../site.css">\n<link rel="alternate" hreflang="en" href="https://example.com/bookkeeping/">\n<link rel="alternate" hreflang="fi" href="https://example.com/fi/kirjanpito/">\n<link rel="alternate" hreflang="x-default" href="https://example.com/bookkeeping/">\n<meta name="generator"');
+      // Every address named is a page of the build, and the one the language link leads to.
+      const paths = new Set(files.map((file) => file.path));
+      for (const file of files.filter((entry) => entry.path.endsWith("index.html") && !/sent\//.test(entry.path))) {
+        const found = alternates(file.text);
+        expect(found, file.path).toHaveLength(3);
+        for (const link of found) expect(paths.has(`${link.match(/href="https:\/\/example\.com\/([^"]*)"/)![1]}index.html`), link).toBe(true);
+        const other = file.path.startsWith("fi/") ? "en" : "fi";
+        const linked = header(file.text).match(new RegExp(`<a href="([^"]*)" hreflang="${other}" lang="${other}">`))![1];
+        const folder = file.path.slice(0, file.path.lastIndexOf("/") + 1);
+        expect(found).toContain(`<link rel="alternate" hreflang="${other}" href="${new URL(linked, `https://example.com/${folder}`).href}">`);
+      }
+      // The pages after a form and the 404 page are not pages to find.
+      for (const path of ["sent/index.html", "fi/not-sent/index.html", "404.html"]) expect(alternates(page(files, path)), path).toEqual([]);
+    });
+
+    it("names all three languages of a site in three, the main one first", () => {
+      const files = buildAll(at([swedish(), finnish(), english()], "https://www.example.com/"));
+      const about = ['<link rel="alternate" hreflang="sv" href="https://www.example.com/om-oss/">', '<link rel="alternate" hreflang="fi" href="https://www.example.com/fi/meista/">', '<link rel="alternate" hreflang="en" href="https://www.example.com/en/about/">', '<link rel="alternate" hreflang="x-default" href="https://www.example.com/om-oss/">'];
+      for (const path of ["om-oss/index.html", "fi/meista/index.html", "en/about/index.html"]) expect([...alternates(page(files, path))].sort(), path).toEqual([...about].sort());
+      expect(alternates(page(files, "om-oss/index.html"))).toEqual(about);
+      expect(alternates(page(files, "en/index.html"))[0]).toBe('<link rel="alternate" hreflang="sv" href="https://www.example.com/">');
+      expect(alternates(page(files, "en/index.html")).at(-1)).toBe('<link rel="alternate" hreflang="x-default" href="https://www.example.com/">');
+    });
+
+    it("names only the languages that have the page, and nothing on a page only one language has", () => {
+      const fi = finnish();
+      delete fi.content.services.items[0].page;
+      const files = buildAll(at([english(), fi]));
+      expect(alternates(page(files, "bookkeeping/index.html"))).toEqual([]);
+      expect(alternates(page(files, "about/index.html"))).toHaveLength(3);
+      // Where the other language keeps its pages is not known: nothing to name.
+      const alone = build({ ...english(), siteUrl: "https://example.com", languages: { main: "en", others: [{ language: "fi" }] } });
+      expect(alone.some((file) => file.text.includes('rel="alternate"'))).toBe(false);
+    });
+
+    it("adds nothing without the address, or with one that is not a plain https address", () => {
+      const without = buildAll([english(), finnish()]);
+      expect(without.some((file) => file.text.includes('rel="alternate"'))).toBe(false);
+      for (const siteUrl of ["", "example.com", "http://example.com", "https://example.com/path", 'https://example.com"><script>']) expect(buildAll(at([english(), finnish()], siteUrl)), siteUrl).toEqual(without);
+    });
+
+    it("leaves a site in one language exactly as it was", () => {
+      expect(build({ ...english(), siteUrl: "https://example.com" })).toEqual(build(english()));
+    });
+  });
+
   it("refuses a page whose address is another language's folder, and a language listed twice", () => {
     const en = english();
     en.content.about.slug = "fi";

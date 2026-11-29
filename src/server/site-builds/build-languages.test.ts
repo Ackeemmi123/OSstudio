@@ -49,7 +49,7 @@ describe("building a company site in one language", () => {
 });
 
 describe("building a company site in two languages", () => {
-  const twoLanguages = async (change: (spec: SiteSpec) => void = () => undefined, input: { production?: typeof production } = { production }) => {
+  const twoLanguages = async (change: (spec: SiteSpec) => void = () => undefined, input: { production?: typeof production & { siteUrl?: string } } = { production }) => {
     const spec = companySpecInTwoLanguages();
     change(spec);
     const images = withImages(spec);
@@ -100,6 +100,21 @@ describe("building a company site in two languages", () => {
     expect(target("404.html").path).toBe("fi/index.html");
     expect(header(text(site, "index.html"))).toContain('aria-label="Språk"');
     expect(header(text(site, "fi/index.html"))).toContain('aria-label="Kielet"');
+  });
+
+  it("names each page's two addresses for search engines when the published site's address is known, and not otherwise", async () => {
+    const alternates = (html: string) => html.slice(0, html.indexOf("</head>")).match(/<link rel="alternate"[^>]*>/g) ?? [];
+    const site = await twoLanguages(undefined, { production: { ...production, siteUrl: "https://example.com" } });
+    const about = ['<link rel="alternate" hreflang="sv" href="https://example.com/om-oss/">', '<link rel="alternate" hreflang="fi" href="https://example.com/fi/meista/">', '<link rel="alternate" hreflang="x-default" href="https://example.com/om-oss/">'];
+    expect(alternates(text(site, "om-oss/index.html"))).toEqual(about);
+    expect(alternates(text(site, "fi/meista/index.html"))).toEqual(about);
+    expect(alternates(text(site, "fi/index.html"))).toEqual(['<link rel="alternate" hreflang="sv" href="https://example.com/">', '<link rel="alternate" hreflang="fi" href="https://example.com/fi/">', '<link rel="alternate" hreflang="x-default" href="https://example.com/">']);
+    expect(site.checks.filter((check) => check.level === "error")).toEqual([]);
+    // Published without a known address, and a review link: nothing.
+    for (const input of [{ production }, {}]) {
+      const plain = await twoLanguages(undefined, input);
+      expect(plain.files.some((file) => new TextDecoder().decode(file.body).includes('rel="alternate"'))).toBe(false);
+    }
   });
 
   it("keeps every other link inside the language it is in, and every link leads to a built page", async () => {

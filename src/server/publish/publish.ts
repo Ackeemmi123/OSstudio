@@ -16,12 +16,15 @@ export interface PublishContext {
   approval?: { name: string; on: string } | null;
   /** The form key of the project's earlier publications, so form addresses stay the same. */
   formKey: string | null;
+  /** Where the project's latest earlier publication is: its domain, or its lasting address on the hosting. */
+  address?: string | null;
   siteName: string;
 }
 
 export interface PublishDeps {
   load: (specId: string) => Promise<PublishContext | null>;
-  build: (context: PublishContext, formAction: string) => Promise<BuiltSite>;
+  /** `siteUrl`: the site's public address, when it is known before the site is on the hosting. */
+  build: (context: PublishContext, formAction: string, siteUrl?: string) => Promise<BuiltSite>;
   hosting: Pick<Vercel, "upload" | "deploy" | "waitReady" | "connectDomain" | "openToPublic" | "productionAddress">;
   record: (publication: Record<string, unknown>) => Promise<void>;
 }
@@ -57,9 +60,11 @@ export async function publishSite(
   if (reasons.length) return { ok: false, status: 409, error: "The site cannot be published yet.", reasons };
 
   const formKey = context.formKey ?? randomBytes(24).toString("base64url");
+  // The site's public address: the domain asked for, or where the project was published before. A first publication without a domain has none yet.
+  const siteUrl = domain ? `https://${domain}` : context.address || undefined;
   let site: BuiltSite;
   try {
-    site = await deps.build(context, `${input.origin.replace(/\/$/, "")}/api/site-forms/${formKey}`);
+    site = await deps.build(context, `${input.origin.replace(/\/$/, "")}/api/site-forms/${formKey}`, siteUrl);
   } catch (error) {
     const checks = (error as { checks?: { level: string; message: string }[] }).checks ?? [];
     return { ok: false, status: 422, error: error instanceof Error ? error.message : "The site was not built.", reasons: checks.filter((c) => c.level === "error").map((c) => c.message) };
