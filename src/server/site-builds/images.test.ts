@@ -91,6 +91,41 @@ describe("making a picture's WebP files", () => {
     expect((await webpPictures(await logo(700, 423))).icon).toBeUndefined();
   });
 
+  it("reads a photograph's own colour: the average of the whole picture", async () => {
+    // A flat picture has its own colour, give or take what the encoders round.
+    const near = (color: string | undefined, [r, g, b]: number[]) => {
+      expect(color).toMatch(/^#[0-9a-f]{6}$/);
+      const got = [1, 3, 5].map((at) => parseInt(color!.slice(at, at + 2), 16));
+      for (const [i, value] of [r, g, b].entries()) expect(Math.abs(got[i] - value), `${color} against ${[r, g, b]}`).toBeLessThanOrEqual(3);
+    };
+    const flat = new Uint8Array(await sharp({ create: { width: 900, height: 600, channels: 3, background: "#2f6f4f" } }).jpeg({ quality: 92 }).toBuffer());
+    near((await webpPictures(flat)).color, [0x2f, 0x6f, 0x4f]);
+    // Half dark, half light: neither half's colour, but what lies between them.
+    const halves = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#202020"/><rect width="400" height="600" fill="#e0c0a0"/></svg>');
+    near((await webpPictures(new Uint8Array(await sharp(halves).jpeg({ quality: 92 }).toBuffer()))).color, [0x80, 0x70, 0x60]);
+    // The fixture photograph: the same as sharp's own mean of the upload.
+    const upload = await photo(1100, 653);
+    const mean = (await sharp(upload).stats()).channels.slice(0, 3).map((channel) => channel.mean);
+    near((await webpPictures(upload)).color, mean);
+    // Turned upright or saved as PNG, with or without a channel for transparency: still a colour, as long as nothing shows through.
+    expect((await webpPictures(await photo(800, 600, 6))).color).toMatch(/^#[0-9a-f]{6}$/);
+    near((await webpPictures(new Uint8Array(await sharp(upload).ensureAlpha(1).png().toBuffer()))).color, mean);
+  });
+
+  it("gives no colour to a picture with transparency, nor to the logo", async () => {
+    expect((await webpPictures(await logo(700, 423))).color).toBeUndefined();
+    const halfClear = new Uint8Array(await sharp(await photo(700, 423)).ensureAlpha(0.5).png().toBuffer());
+    expect((await webpPictures(halfClear)).color).toBeUndefined();
+    // One clear corner is enough.
+    const corner = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#fff" fill-opacity="0"/><rect x="40" y="0" width="560" height="400" fill="#1F4E79"/></svg>');
+    expect((await webpPictures(new Uint8Array(await sharp(corner).png().toBuffer()))).color).toBeUndefined();
+    // The logo, even when it is a photograph with nothing clear in it.
+    const made = await webpPictures(await photo(700, 423), { icon: true });
+    expect(made.icon).toBeDefined();
+    expect(made.color).toBeUndefined();
+    expect((await webpPictures(await photo(700, 423))).color).toBeDefined();
+  });
+
   it("refuses what is not a still picture, so the build can copy it as uploaded", async () => {
     await expect(webpPictures(new Uint8Array([1, 2, 3]))).rejects.toThrow();
     await expect(webpPictures(new TextEncoder().encode("<html>not a picture</html>"))).rejects.toThrow();

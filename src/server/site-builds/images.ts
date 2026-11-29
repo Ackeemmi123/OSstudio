@@ -49,6 +49,40 @@ export interface Pictures {
   variants: PictureVariant[];
   /** A small PNG for the browser tab, when asked for. */
   icon?: Uint8Array;
+  /**
+   * The picture's own colour as `#rrggbb`, for its box to show until the picture has loaded.
+   * None for the logo, and none for a picture with transparency: the colour would show through it.
+   */
+  color?: string;
+}
+
+/**
+ * The colour of a picture's box before the picture is there: the average of all its pixels, read from
+ * the narrowest file just written (a few milliseconds, where reading the upload again costs a few hundred).
+ *
+ * The average, not the commonest colour (sharp's `stats().dominant`): that one is the fullest of 4096 coarse
+ * bins, so a portrait on a dark ground gives near black and a room with a white wall near white, and the picture
+ * then arrives as a jump. The average is the one flat colour closest to the whole picture, what it looks like
+ * blurred all the way, so the picture arrives as detail and not as a change of tone. It is taken on the stored
+ * values (not in linear light), as a browser does when it scales a picture down.
+ *
+ * Undefined when any pixel is less than fully opaque.
+ */
+async function ownColour(narrowest: Uint8Array): Promise<string | undefined> {
+  const { default: sharp } = await import("sharp");
+  const { data, info } = await sharp(narrowest).toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+  const { channels } = info;
+  if (channels < 3) return undefined;
+  const sum = [0, 0, 0];
+  for (let i = 0; i < data.length; i += channels) {
+    if (channels === 4 && data[i + 3] < 255) return undefined;
+    sum[0] += data[i];
+    sum[1] += data[i + 1];
+    sum[2] += data[i + 2];
+  }
+  const pixels = data.length / channels;
+  if (!pixels) return undefined;
+  return `#${sum.map((value) => Math.round(value / pixels).toString(16).padStart(2, "0")).join("")}`;
 }
 
 /**
@@ -64,6 +98,8 @@ export function pictureWidths(width: number): number[] {
  * The picture as WebP at each width. Transparency is kept. A PNG is written
  * without loss when that is also the smaller file (logos, drawings), otherwise
  * as a photograph. Throws when the file cannot be read as one still picture.
+ *
+ * `icon` says the picture is the site's logo: it also gets a small PNG for the browser tab, and no colour of its own.
  */
 export async function webpPictures(body: Uint8Array, options: { icon?: boolean } = {}): Promise<Pictures> {
   const { default: sharp } = await import("sharp");
@@ -96,6 +132,9 @@ export async function webpPictures(body: Uint8Array, options: { icon?: boolean }
   const written: PictureVariant[] = [];
   for (const target of widths) written.push(written.length === 0 && first ? first : await write(target, how));
 
+  // The picture's colour, from the narrowest file while it is still the one written here. Never a reason to lose the picture.
+  const color = options.icon ? undefined : await ownColour(written[0].body).catch(() => undefined);
+
   // An upload that is already a lean WebP is not made heavier by writing it again at its own size,
   // and a narrower file that weighs as much as the widest is left out: the widest serves better.
   const widest = written[written.length - 1];
@@ -108,5 +147,5 @@ export async function webpPictures(body: Uint8Array, options: { icon?: boolean }
         .png({ compressionLevel: 9 })
         .toBuffer()
     : undefined;
-  return { width, height, variants, ...(icon ? { icon: new Uint8Array(icon) } : {}) };
+  return { width, height, variants, ...(icon ? { icon: new Uint8Array(icon) } : {}), ...(color ? { color } : {}) };
 }
