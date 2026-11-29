@@ -3,10 +3,13 @@
  * It reads the finished pages as a visitor and a search engine would, without
  * a browser: what a visitor needs at once, whether the words sound like a
  * person rather than a template or an AI, accessibility and search basics,
- * and how heavy the pages are. It cannot judge beauty or the layout on a
- * phone; a person still does that. Pure.
+ * and how heavy the pages are. Given what the spec says about the first
+ * impression, it also scores the home headline's length and how many of the
+ * client's own photos the site shows. It cannot judge beauty or the layout on
+ * a phone; a person still does that. Pure.
  */
 import { analyzePage, visibleText } from "@/lib/benchmark/analyze";
+import { HEADLINE_WORDS, longHeadlineText, ownPhotosText, type FirstImpression } from "@/lib/site-spec/first-impression";
 import { STOCK_PHRASES, type Industry } from "@/lib/site-spec/industries";
 
 export interface BuiltPage {
@@ -24,7 +27,7 @@ export interface QualityItem {
 }
 
 export interface QualityGroup {
-  key: "visitor" | "words" | "access" | "search" | "weight";
+  key: "visitor" | "words" | "photos" | "access" | "search" | "weight";
   label: string;
   items: QualityItem[];
 }
@@ -59,7 +62,14 @@ const IMAGE_BUDGET = 400_000;
 
 const pageName = (path: string) => (path === "index.html" ? "Home" : path.replace(/\/?index\.html$/, "").replace(/\.html$/, "") || "Home");
 
-export function siteQuality(input: { pages: BuiltPage[]; images?: { path: string; bytes: number }[]; industry?: Industry; origin?: string }): QualityReport {
+/**
+ * What a long home headline or too few own photos costs: as much as a missing address or
+ * opening hours, so neither takes a site out of "ready" alone, and both together only just leave it there.
+ */
+const FIRST_IMPRESSION_WEIGHT = 2;
+
+/** `firstImpression` comes from the spec (first-impression.ts); without it, as for a site read from the web, neither item is scored. */
+export function siteQuality(input: { pages: BuiltPage[]; images?: { path: string; bytes: number }[]; industry?: Industry; origin?: string; firstImpression?: FirstImpression }): QualityReport {
   const pages = input.pages.filter((p) => p.path.endsWith(".html") && !/(^|\/)404\.html$/.test(p.path));
   const home = pages.find((p) => p.path === "index.html") ?? pages[0];
   const facts = home ? analyzePage(home.html, `${input.origin ?? "https://example.fi"}/`) : null;
@@ -74,6 +84,13 @@ export function siteQuality(input: { pages: BuiltPage[]; images?: { path: string
         ...(industry && HOURS_EXPECTED.includes(industry) ? [{ ok: facts.hours, text: "Opening hours", weight: 2 }] : []),
       ]
     : [{ ok: false, text: "The site has a home page", weight: 3 }];
+  // One item however many languages are long, so a site in three languages is not counted three times.
+  const headlines = input.firstImpression?.headlines ?? [];
+  const long = headlines.filter((headline) => headline.long);
+  if (long.length) visitor.push({ ok: false, text: long.map(longHeadlineText).join(" "), weight: FIRST_IMPRESSION_WEIGHT });
+  else if (headlines.length) visitor.push({ ok: true, text: `A home headline that reads at a glance (at most ${HEADLINE_WORDS} words)`, weight: FIRST_IMPRESSION_WEIGHT });
+  const own = input.firstImpression?.photos;
+  const photos: QualityItem[] = own ? [{ ok: own.used >= own.needed, text: ownPhotosText(own), weight: FIRST_IMPRESSION_WEIGHT }] : [];
 
   const texts = pages.map((p) => ({ page: pageName(p.path), text: visibleText(p.html) }));
   const all = texts.map((t) => t.text).join(" \n ").toLocaleLowerCase("sv");
@@ -148,6 +165,7 @@ export function siteQuality(input: { pages: BuiltPage[]; images?: { path: string
   const groups: QualityGroup[] = [
     { key: "visitor", label: "What a visitor needs at once", items: visitor },
     { key: "words", label: "Sounds like a person", items: words },
+    ...(photos.length ? [{ key: "photos" as const, label: "Carried by the client's own photos", items: photos }] : []),
     { key: "access", label: "Accessible", items: access },
     { key: "search", label: "Found in search", items: search },
     { key: "weight", label: "Quick to load", items: weight },

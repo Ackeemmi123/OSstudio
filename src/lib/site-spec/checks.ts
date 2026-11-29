@@ -7,6 +7,8 @@
 import type { SiteAssetRecord } from "@/lib/domain/types";
 import { FORM_PURPOSE_LABELS, SECTION_LABELS, SITE_LOCALE_LABELS, type SiteLocale } from "./catalog";
 import type { SiteSpec, SiteSpecSection } from "./schema";
+import { homeHeadlines, longHeadlineText, ownPhotoIds, ownPhotos, ownPhotosText } from "./first-impression";
+import { photoNeeds, type PhotoSlot } from "./photo-brief";
 import { STANDARD_PRIVACY_MARK } from "./standard-texts";
 import { isPlaceholderText, pageLabel, visibleTexts } from "./texts";
 import { stockPhrase } from "./industries";
@@ -54,7 +56,7 @@ const GENERIC_HEADINGS = new Set(
   ],
 );
 
-/** Long enough that a hero's heading stops being read at a glance. */
+/** Long enough that a hero's heading stops being read at a glance. The home page's has its own, stricter limit (first-impression.ts). */
 const LONG_HERO_HEADING = 90;
 /** The same kind of section this many times in a row reads as a stack, not a page. */
 const REPEATED_SECTIONS = 3;
@@ -68,6 +70,7 @@ const SHOP_TERMS: { what: string; pattern: RegExp }[] = [
 /** Does the website tell people what the next step is, and is it honest about it? */
 function journeyWarnings(spec: SiteSpec, written: { path: string; name: string; text: string }[]): SpecIssue[] {
   const warnings: SpecIssue[] = [];
+  const homeHeadline = new Set(homeHeadlines(spec).map((headline) => headline.path));
 
   for (const { path, name, text } of written) {
     if (path.includes(".seo.") || path.startsWith("seo.") || path.startsWith("assets.")) continue;
@@ -93,7 +96,7 @@ function journeyWarnings(spec: SiteSpec, written: { path: string; name: string; 
         if (!section.buttons.length) warnings.push({ path: `${path}.buttons`, message: `${name}: the hero has no button, so the next step isn't clear.` });
         for (const locale of spec.locales.available) {
           const heading = section.heading[locale]?.trim() ?? "";
-          if (heading.length > LONG_HERO_HEADING && !isPlaceholderText(heading)) warnings.push({ path: `${path}.heading.${locale}`, message: `${name}: the hero's heading is long, so it may not be read at a glance.` });
+          if (heading.length > LONG_HERO_HEADING && !isPlaceholderText(heading) && !homeHeadline.has(`${path}.heading.${locale}`)) warnings.push({ path: `${path}.heading.${locale}`, message: `${name}: the hero's heading is long, so it may not be read at a glance.` });
         }
       }
       if (section.kind === "testimonials") {
@@ -249,5 +252,40 @@ export function qualityWarnings(spec: SiteSpec, files: readonly ImageFileSize[] 
     if (bytes > HEAVY_PAGE_BYTES) warnings.push({ path: `pages.${p}`, message: `${pageLabel(spec, page, p)} has ${Math.round(bytes / (1024 * 1024))} MB of images, which can make it slow.` });
   });
 
-  return [...warnings, ...journeyWarnings(spec, texts)];
+  return [...warnings, ...journeyWarnings(spec, texts), ...firstImpressionWarnings(spec)];
+}
+
+/** The photos that help most, in the photo brief's words. */
+const PHOTO_KINDS: Record<PhotoSlot, string> = {
+  hero: "a photo for the first screen",
+  everyday: "an ordinary day",
+  owner: "a portrait of the owner",
+  team: "a portrait of each person",
+  work: "finished work",
+  place: "the place or the team at work",
+};
+
+const listed = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]);
+
+/** A home headline too long to read at a glance, and too few of the client's own photos for the design. */
+function firstImpressionWarnings(spec: SiteSpec): SpecIssue[] {
+  const warnings: SpecIssue[] = [];
+  for (const headline of homeHeadlines(spec)) {
+    if (headline.long) warnings.push({ path: headline.path, message: `${longHeadlineText(headline)} Shorten it so it reads at a glance on a phone.` });
+  }
+
+  const photos = ownPhotos(spec);
+  if (photos && photos.used < photos.needed) {
+    // What the photo brief asks for, less what the site already shows as the client's own.
+    const own = ownPhotoIds(spec);
+    const sections = spec.pages.flatMap((page) => page.sections);
+    const shown = (kind: "hero" | "team") => {
+      const ids = sections.filter((section) => section.kind === kind).flatMap(assetIdsOf);
+      return ids.length > 0 && ids.every((id) => own.has(id));
+    };
+    const kinds = photoNeeds(spec).filter((need) => !((need.slot === "hero" || need.slot === "team") && shown(need.slot))).map((need) => PHOTO_KINDS[need.slot]);
+    const ask = kinds.length ? `Ask for ${listed(kinds)}: the photo brief says how.` : "Ask for photos of the people, the place and what they do.";
+    warnings.push({ path: "assets", message: `${ownPhotosText(photos)} ${ask}` });
+  }
+  return warnings;
 }
