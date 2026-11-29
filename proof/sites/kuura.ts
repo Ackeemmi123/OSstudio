@@ -22,9 +22,9 @@ export const kuura: Site = {
       openingHours: [{ days: "Tiistai–perjantai", time: "7–17" }, { days: "Lauantai", time: "8–15" }, { days: "Sunnuntai–maanantai" }],
     },
     assets: [
-      photo("tiski", "1534432182912-63863115e106", 3456, 5184, "Tiskillä pullia, munkkeja ja kakku, taustalla ikkuna ja viherkasvi", false),
+      photo("tiski", "1534432182912-63863115e106", 3456, 5184, "Tiskillä leivonnaisia ja kakku, taustalla ikkuna ja viherkasvi", false),
       photo("korvapuustit", "1580677881307-5852a81368ef", 6000, 4000, "Raesokerilla koristeltuja korvapuusteja pellillä", false),
-      photo("leipuri", "1732565649629-eb4932a1ec09", 3410, 5115, "Leipuri jauhottaa patonkeja leivinliinalla uunin edessä", false),
+      photo("leipuri", "1732565649629-eb4932a1ec09", 3410, 5115, "Leipuri jauhottaa patonkeja leivinliinalla", false),
       photo("aino", "1549057188-efd70413345e", 6016, 4000, "Aino Kuusela pyörittää sämpylätaikinaa puisella työpöydällä", true),
       photo("leipahylly", "1711672284661-bd70e38f31b2", 6000, 4000, "Leipiä ja croissantteja tiskillä ja hyllyillä", false),
       photo("eetu", "1585677252170-18d09c51269e", 3264, 2448, "Eetu Hovi kaataa suodatinkahvia tiskin takana", true),

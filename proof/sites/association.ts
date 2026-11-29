@@ -27,7 +27,7 @@ const HALF: [[number, number], number[]] = [[4, 3], [480, 800, 1040]];
 const CARD: [[number, number], number[]] = [[4, 3], [360, 720]];
 
 const PICTURES = {
-  lavat: picture("1631195414013-85b70ff2c180", [3236, 2160], "Kukkivia kasvilavoja rivissä, taustalla kerrostaloja", ...HERO),
+  lavat: picture("1631195414013-85b70ff2c180", [3236, 2160], "Kukkivia kasvilavoja rivissä, taustalla asuintaloja", ...HERO),
   // Tall photos whose subject is low in the frame: cut around it, not around the trees above.
   talkoot: picture("1598335624134-5bceb5de202d", [4480, 6720], "Kaksi jäsentä istuttaa taimea yhdessä talkoissa", ...HALF, "bottom"),
   kitkenta: picture("1631981787167-2a2d0a5b4492", [2783, 4175], "Jäsen kumartuu salaattipenkin ääreen", ...HALF, "faces"),

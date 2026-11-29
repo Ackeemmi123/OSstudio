@@ -14,6 +14,8 @@ import { SPECULATION_TAG } from "../navigation";
 
 const all: [string, Site][] = [...Object.entries(SITES).map(([name, { site }]) => [name, site] as [string, Site]), ...Object.entries(STRESS_SITES)];
 const lindqvist = SITES.lindqvist.site;
+/** The sample firm with no signature part chosen: for a test that gives it another, or takes its pictures away. */
+const plain: Site = { ...lindqvist, design: { ...lindqvist.design, signature: undefined } };
 
 const words = (text: string) => text.toLowerCase().match(/\p{L}[\p{L}\p{M}'’-]*/gu) ?? [];
 const htmlOf = (site: Site) => build(site).filter((file) => file.path.endsWith(".html"));
@@ -60,9 +62,9 @@ describe("the concept", () => {
     content.about.people = [];
     content.proof.quotes = [];
     content.signature = { ownerLine: { text: w("We answer the same day."), who: "Anna", consent: "invented_test_data" } };
-    expect(() => build({ ...lindqvist, content })).toThrow(/No consent to quote Anna/);
+    expect(() => build({ ...plain, content })).toThrow(/No consent to quote Anna/);
     content.signature = { numbers: { label: "In numbers", items: [{ value: "100", text: w("companies") }, { value: "1", text: w("office", "client_confirmed") }] } };
-    expect(() => build({ ...lindqvist, content })).toThrow(/100 is not confirmed/);
+    expect(() => build({ ...plain, content })).toThrow(/100 is not confirmed/);
     content.signature.numbers!.items[0].text.origin = "client_confirmed";
     expect(() => build({ ...lindqvist, content, design: { ...lindqvist.design, signature: "numbers" } })).not.toThrow();
   });
@@ -115,11 +117,13 @@ describe("the content contract", () => {
     delete content.proof.imageId;
     delete content.about.imageId;
     content.about.people.forEach((person) => delete person.imageId);
-    expect(() => build({ ...lindqvist, content })).toThrow(/No permission/);
+    // The ordinary day is told in those pictures, so it goes with them.
+    delete content.signature;
+    expect(() => build({ ...plain, content })).toThrow(/No permission/);
     content.proof.quotes = [];
-    expect(() => build({ ...lindqvist, content })).toThrow(/No consent/);
+    expect(() => build({ ...plain, content })).toThrow(/No consent/);
     content.about.people = [];
-    const home = htmlOf({ ...lindqvist, content })[0].text;
+    const home = htmlOf({ ...plain, content })[0].text;
     expect(home).not.toContain("noindex");
     expect(home).not.toContain(CHROME.en.testNote);
     expect(home).not.toContain(CHROME.en.conceptNote);
@@ -225,7 +229,7 @@ describe("the café and atelier directions", () => {
   it("café: opening hours first, the menu as a card, and the priced item pinned as a note", () => {
     const page = home(STRESS_SITES["cafe-priced-note"]);
     expect(page).toContain('class="visit-bar"');
-    expect(page).toContain(CHROME.en.hours);
+    expect(page).toContain(CHROME.fi.hours);
     expect(page).toContain('class="menu-lines"');
     expect(page).toMatch(/class="pinned"[\s\S]*12\u00a0€/);
   });
@@ -299,7 +303,9 @@ describe("the built site", () => {
   it("loads fonts from its own files, and nothing but stock photos from anywhere else", () => {
     for (const [, site] of all) {
       for (const file of htmlOf(site)) {
-        const outside = (file.text.match(/(?:src|href)="https?:[^"]*"/g) ?? []).filter((found) => !found.includes("images.unsplash.com"));
+        // The one link out is the firm's own booking service, when it has one: a link a visitor follows, nothing the page loads.
+        const booking = site.content.business.booking ? `href="${site.content.business.booking.href}"` : null;
+        const outside = (file.text.match(/(?:src|href)="https?:[^"]*"/g) ?? []).filter((found) => !found.includes("images.unsplash.com") && found !== booking);
         expect(outside).toEqual([]);
       }
     }
@@ -311,9 +317,10 @@ describe("the built site", () => {
     expect(readFileSync(path.join(__dirname, "fonts/LICENSE-fraunces.txt"), "utf8")).toMatch(/Open Font License/);
   });
 
-  it("three firms get three different looks and compositions", () => {
+  it("every firm gets a look and composition of its own, one in each direction", () => {
     const bodies = Object.values(SITES).map(({ site }) => /<body class="([^"]+)"/.exec(htmlOf(site)[0].text)![1]);
-    expect(new Set(bodies).size).toBe(3);
+    expect(new Set(bodies).size).toBe(Object.keys(SITES).length);
+    expect(Object.values(SITES).map(({ site }) => site.design.direction).sort()).toEqual(["atelier", "cafe", "clinic", "editorial", "formal", "statement"]);
   });
 
   it("never leaves text half-faded: what fades in with the scroll starts hidden, and nothing is faded at the top of the page", () => {

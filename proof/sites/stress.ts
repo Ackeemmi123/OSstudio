@@ -12,7 +12,8 @@ import { w } from "./parts";
 /** The design a changed site is drawn with: the base's, without a signature part the change took away. */
 function designFor(content: Site["content"], design: SiteDesign): SiteDesign {
   if (!design.signature || content.signature?.[design.signature]) return design;
-  const { signature: _gone, ...rest } = design;
+  const rest = { ...design };
+  delete rest.signature;
   return rest;
 }
 

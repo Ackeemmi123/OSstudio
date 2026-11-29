@@ -12,7 +12,7 @@ is published. Every business, person and quote is invented, and each page says s
     npm run proof:qa           # QA in a real browser, with reports in proof/out/reports
     npm run proof:qa:planted   # checks that QA catches planted defects
 
-    npm run proof:preview      # packs the three sites for a private link, with forms off
+    npm run proof:preview      # packs the firms' sites for a private link, with forms off
 
 To look at a site: `python3 -m http.server 3210 --directory proof/out`
 
@@ -23,8 +23,13 @@ To look at a site: `python3 -m http.server 3210 --directory proof/out`
 - `design-systems/services/statement.tsx`: the home page of the bold, type-led
   direction, with its own order and composition. A site can add one motif from
   its trade, such as `pipe`, which draws the pipe and rising water.
-- `proof/sites`: three invented firms, written by hand for Gate 1, and awkward
-  stress cases. `briefs.ts` holds the briefs AI drafting will later start from.
+- `proof/sites`: six invented firms, one for each direction of the company design
+  (an accountant, a law firm, a plumber, a bakery café, an interior studio and a
+  physiotherapy clinic), written by hand, and awkward stress cases. Each firm has
+  more photos than its direction's least (`pictures.test.ts`). `briefs.ts` holds the
+  briefs AI drafting will later start from.
+- `proof/sites/association.ts`: an invented allotment society, as a website spec,
+  for the association design. `npm run proof:build` writes it to `proof/out/koivuranta`.
 - `proof/qa`: the QA runner and the planted defects.
 - `proof/outreach`: the reusable outreach template, one A4 sheet and one email per
   firm. Firm details and concepts stay in git-ignored `proof/concepts`.
@@ -39,7 +44,10 @@ To look at a site: `python3 -m http.server 3210 --directory proof/out`
 - Photos are Unsplash stock loaded by address, for internal review only. A real
   site needs the client's own, in the site's folder, with an image step to size them.
 - Lighthouse and hosted checks wait for private hosting (step 6).
-- The Swedish copy has not been read by a native speaker. The owner has read the Finnish.
+- The Swedish copy has not been read by a native speaker. The owner has read the Finnish
+  of the law firm; the café's and the association's Finnish is new and not yet read.
+- The clinic's booking button leads to a `.example` address, which belongs to nobody.
+  QA lets a link to `.example` pass, and nothing else from outside.
 - Motion is checked in Chrome only: that it hides no words and stops when a
   visitor asks their device for reduced motion. Whether it feels right is a person's call.
 - QA uses the machine's own Chrome, and does not yet run in CI.
