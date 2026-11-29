@@ -1219,9 +1219,10 @@ const CONCEPT = `
 export const STYLES = `${FONTS}${PALETTES}${DIRECTIONS}${BASE}${ROOMS}${CONCEPT}`;
 
 /**
- * On a narrow phone, or beside a long name, the language link has no room next to the menu's button
- * without pressing the name into three lines. It then takes a thin line of its own at the top of the
- * header, across the whole width, and the name and the button keep the row they always had.
+ * On a phone the language link takes a thin line of its own at the top of the header, across the whole
+ * width, and the name and the button keep the row they always had. Beside the button it pressed names
+ * onto two lines, depending on the name, the direction's type, the link's language and the screen
+ * (an 11-letter name already wrapped at 360 px), so a phone always gets the line.
  */
 const languageLine = (header: string) => `
  .site-header${header}{flex-wrap:wrap;row-gap:var(--language-gap,1rem);padding-top:0}
@@ -1272,8 +1273,6 @@ export const LANGUAGE_STYLES = `
  .d-editorial .languages-narrow{grid-column:2;grid-row:1}
  .d-editorial .site-header--languages .menu-narrow{grid-column:3}
 }
-@media (max-width:560px){${languageLine(".site-header--language-line")}
-}
-@media (max-width:359px){${languageLine(".site-header--languages")}
+@media (max-width:560px){${languageLine(".site-header--languages")}
 }
 `;

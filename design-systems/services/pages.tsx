@@ -207,14 +207,6 @@ function Menu({ context, footer }: { context: PageContext; footer?: boolean }) {
   );
 }
 
-/**
- * On a phone the language link sits beside the menu's button when the name leaves room for it, and on
- * a line of its own above them when it does not: a long name, or more than one other language.
- */
-export function languageLine(name: string, others: number): boolean {
-  return name.length > 16 || others > 1;
-}
-
 /** This page in the site's other languages. Each link is in its own language, and says so to a screen reader and a search engine. */
 function Languages({ context }: { context: PageContext }) {
   return (
@@ -238,7 +230,7 @@ export function Frame({ context, children }: { context: PageContext; children: R
     <>
       <a className="skip" href="#main">{chrome.skip}</a>
       {content.client ? null : <p className="test-note">{content.prototype ? chrome.prototypeNote.replace("{madeBy}", content.prototype.madeBy) : content.concept ? chrome.conceptNote : chrome.testNote}</p>}
-      <header className={languages ? `site-header site-header--languages${languageLine(business.name, languages.length) ? " site-header--language-line" : ""}` : "site-header"}>
+      <header className={languages ? "site-header site-header--languages" : "site-header"}>
         <a className="mark" href={root}>{business.name}</a>
         <nav className="menu-wide" aria-label={chrome.mainNav}>
           <Menu context={context} />

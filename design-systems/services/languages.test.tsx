@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { SITES } from "../../proof/sites";
 import type { Site, SiteContent } from "./content";
 import { build, pageFolders, stylesheet } from "./index";
-import { languageLine } from "./pages";
 import { LANGUAGE_STYLES, STYLES } from "./styles";
 
 type Language = SiteContent["language"];
@@ -146,20 +145,15 @@ describe("a company site in several languages", () => {
     expect(LANGUAGE_STYLES).toContain(".site-header--languages .mark{min-width:0}");
   });
 
-  it("gives the link a line of its own on a phone when the name is long or there are two other languages", () => {
-    expect(languageLine("Kivelä & Co", 1)).toBe(false);
-    expect(languageLine("Testlunds Snickeri & Bygg (TEST)", 1)).toBe(true);
-    expect(languageLine("Kivelä & Co", 2)).toBe(true);
-    const short = english();
-    short.content.business.name = "Lindqvist";
+  it("gives the link a line of its own on every phone, whatever the name", () => {
     const fi = finnish();
-    fi.content.business.name = "Lindqvist";
-    expect(header(page(buildAll([short, fi]), "index.html"))).toContain('<header class="site-header site-header--languages">');
-    const long = english();
-    long.content.business.name = "Lindqvist Accounting & Advisory";
-    expect(header(page(buildAll([long, fi]), "index.html"))).toContain('<header class="site-header site-header--languages site-header--language-line">');
-    expect(LANGUAGE_STYLES).toMatch(/@media \(max-width:560px\)\{\s*\.site-header\.site-header--language-line\{flex-wrap:wrap/);
-    expect(LANGUAGE_STYLES).toMatch(/@media \(max-width:359px\)\{\s*\.site-header\.site-header--languages\{flex-wrap:wrap/);
+    for (const name of ["Lindqvist", "Lindqvist Accounting & Advisory"]) {
+      const site = english();
+      site.content.business.name = name;
+      expect(header(page(buildAll([site, fi]), "index.html"))).toContain('<header class="site-header site-header--languages">');
+    }
+    expect(LANGUAGE_STYLES).toMatch(/@media \(max-width:560px\)\{\s*\.site-header\.site-header--languages\{flex-wrap:wrap/);
+    expect(LANGUAGE_STYLES).not.toContain("language-line");
   });
 
   it("builds three languages, each page linking to the two others in the order given", () => {
@@ -169,7 +163,6 @@ describe("a company site in several languages", () => {
     expect(paths.filter((path) => /(404\.html|site\.css|robots\.txt)$/.test(path))).toEqual(["site.css", "404.html", "robots.txt"]);
     expect(header(page(files, "om-oss/index.html"))).toContain('<ul class="languages" data-count="2"><li><a href="../fi/meista/" hreflang="fi" lang="fi">Suomeksi</a></li><li><a href="../en/about/" hreflang="en" lang="en">In English</a></li></ul>');
     expect(header(page(files, "en/about/index.html"))).toContain('<ul class="languages" data-count="2"><li><a href="../../om-oss/" hreflang="sv" lang="sv">På svenska</a></li><li><a href="../../fi/meista/" hreflang="fi" lang="fi">Suomeksi</a></li></ul>');
-    expect(header(page(files, "en/about/index.html"))).toContain("site-header--language-line");
   });
 
   it("writes the form's mail in the main language, and brings a visitor of another language back to that language's sent page", () => {
