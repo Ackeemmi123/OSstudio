@@ -264,6 +264,7 @@ export const siteDesign = z.strictObject({
   /**
    * The concept: how this firm's site differs from others in the same direction.
    * hero: the photo beside the words (split, the direction's own), behind them (full) or left out (type).
+   * On a phone the café, atelier and clinic directions draw the photo above the words either way.
    * signature: which part of content.signature to draw; it must be there.
    * feel: how photos are treated. motion: calm (the direction's own) or lively (more movement).
    */
