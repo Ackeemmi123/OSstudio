@@ -213,7 +213,9 @@ export async function runQa(root, { widths = WIDTHS, confirmedFacts = [], shotsT
     if (!seen.has(key)) failures.push({ check, where, detail });
     seen.add(key);
   };
-  const facts = confirmedFacts.join(" ").toLowerCase();
+  // A page sets "15 %" with a no-break space (design-systems/typeset.ts); a confirmed fact is typed with an ordinary one.
+  const spaced = (text) => text.toLowerCase().replace(/\s+/g, " ");
+  const facts = spaced(confirmedFacts.join(" "));
   const measures = { pages: 0, largestWithoutImages: 0, scripts: 0 };
   const pages = new Set(["/", "/404.html", "/sent/", "/not-sent/"]);
   const done = new Set();
@@ -272,7 +274,7 @@ export async function runQa(root, { widths = WIDTHS, confirmedFacts = [], shotsT
           }
           for (const pattern of CLAIMS) {
             const found = pattern.exec(read.text);
-            if (found && !facts.includes(found[0].toLowerCase())) fail("unconfirmed-claim", url, found[0]);
+            if (found && !facts.includes(spaced(found[0]))) fail("unconfirmed-claim", url, found[0]);
           }
           for (const image of read.images) {
             if (!image.alt?.trim()) fail("image-alt", url, image.src.slice(0, 80));

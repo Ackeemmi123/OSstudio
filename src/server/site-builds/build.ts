@@ -22,7 +22,11 @@ export const BUILD_LINK_DAYS = 30;
 export const BUILD_BUCKET = "site-builds";
 const MAX_FILES = 500;
 const MAX_BYTES = 100 * 1024 * 1024;
-/** Pictures made into WebP at the same time, and how long all of them may take before the rest go in as uploaded. */
+/**
+ * Pictures made into WebP at the same time, and how long all of them may take before the rest go in as uploaded.
+ * A full-size photograph (2560 px) takes 0.4 to 1 s; reading its own colour is 3 to 14 ms of that, about 1 %
+ * (measured on a laptop, 2026-11), so the budget holds as many pictures as it did before the colour.
+ */
 const PICTURES_AT_ONCE = 3;
 const PICTURE_BUDGET_MS = 40_000;
 /** The widest file a phone fetches for a picture as wide as its screen (390 px at 3x). */
@@ -43,11 +47,12 @@ export interface StoredImage {
   identifiablePeople?: boolean;
 }
 
-/** A picture as a build wrote it: the upload's size and its WebP files by width, narrowest first. */
+/** A picture as a build wrote it: the upload's size, its WebP files by width, narrowest first, and its own colour (images.ts) for its box until it has loaded. */
 export interface BuiltPicture {
   width: number;
   height: number;
   variants: { path: string; width: number }[];
+  color?: string;
 }
 
 export interface BuildCheck {
@@ -187,7 +192,7 @@ export async function buildSite(input: { studioId: string; specVersion: number; 
         const made = await webpPictures(body, { icon: asset.id === spec.brand.logoAssetId });
         const variants = made.variants.map((variant) => ({ path: `img/${asset.id}-${variant.width}.webp`, width: variant.width }));
         made.variants.forEach((variant, n) => files.push({ path: variants[n].path, body: variant.body, contentType: "image/webp" }));
-        pictures[asset.id] = { width: made.width, height: made.height, variants };
+        pictures[asset.id] = { width: made.width, height: made.height, variants, ...(made.color ? { color: made.color } : {}) };
         imageFiles[asset.id] = variants[variants.length - 1].path;
         // The quality report weighs what a phone fetches: the file that fills its screen.
         for (const variant of variants) if (variant !== (variants.findLast((entry) => entry.width <= PHONE_WIDTH) ?? variants[0])) beyondPhone.add(variant.path);
@@ -309,6 +314,7 @@ function servicesFiles(
       licence: (image.licenceNote || RIGHTS[image.rightsBasis ?? ""] || "Used with permission").slice(0, 120),
       showsPerson: Boolean(image.identifiablePeople),
       ...(pictures[asset.id] ? { variants: pictures[asset.id].variants.map((variant) => ({ src: `/${variant.path}`, width: variant.width })) } : {}),
+      ...(pictures[asset.id]?.color ? { color: pictures[asset.id].color } : {}),
     };
   }
   if (input.production && !input.production.approvedBy) throw new BuildRefused("A published company site names who approved it, and no approval was found.");

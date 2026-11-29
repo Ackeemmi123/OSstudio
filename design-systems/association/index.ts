@@ -21,15 +21,17 @@ import { siteSpecSchema, type SiteSpec, type SiteSpecPage, type SiteSpecSection 
 import { missingTranslations, missingTranslationsMessage } from "@/lib/site-spec/translations";
 import { SPECULATION_TAG, withoutSpeculationRules } from "../navigation";
 import { STYLES } from "./styles";
+import { typeset } from "../typeset";
 
 export interface AssociationOptions {
   /** The file each image id shows, relative to the site root. */
   files: Record<string, string>;
   /**
    * What a build made of each image: its size in pixels and the same picture at several widths
-   * (files relative to the site root, narrowest first), for the browser to choose from.
+   * (files relative to the site root, narrowest first), for the browser to choose from. And, when
+   * the build read it, the picture's own colour as `#rrggbb`: what its box shows until it has loaded.
    */
-  pictures?: Record<string, { width: number; height: number; variants: { path: string; width: number }[] }>;
+  pictures?: Record<string, { width: number; height: number; variants: { path: string; width: number }[]; color?: string }>;
   /** A small image for the browser tab. Without it the small logo's own file is used. */
   icon?: string;
   /** The file each document list item offers, relative to the site root. */
@@ -201,8 +203,9 @@ function isEventList(section: SiteSpecSection, locale: Locale): boolean {
   });
 }
 
+/** A text of the spec in one language, set as the page shows it (../typeset.ts). Addresses, phone numbers and links inside it come out as written. */
 function text(value: Text | undefined, locale: Locale): string {
-  return value?.[locale]?.trim() ?? "";
+  return typeset(value?.[locale]?.trim() ?? "", locale);
 }
 
 export function eventsOf(spec: SiteSpec, locale: Locale): { page: SiteSpecPage; events: EventItem[] } | null {
@@ -299,7 +302,10 @@ function image(site: Site, assetId: string | undefined, attrs: string, slot: key
   // A picture that was drawn at its own size keeps it: with a list of widths a browser would otherwise take the slot's width as its size.
   // And it keeps the upload's exact shape, whichever width is fetched (a narrower file's height is rounded to a whole pixel).
   // A board portrait is cropped to 3:4 by the stylesheet instead.
-  const size = (/\bwidth="/.test(attrs) ? "" : ` width="${picture.width}" height="${picture.height}"`) + (slot === "person" ? "" : ` style="aspect-ratio:${picture.width}/${picture.height}"`);
+  // Its own colour fills its box until the file is there (never a logo's: that one may be see-through), and the picture then covers it wholly.
+  const colour = slot !== "footLogo" && slot !== "brandLogo" && picture.color && /^#[0-9a-f]{6}$/i.test(picture.color) ? `background-color:${picture.color}` : "";
+  const style = [slot === "person" ? "" : `aspect-ratio:${picture.width}/${picture.height}`, colour].filter(Boolean).join(";");
+  const size = (/\bwidth="/.test(attrs) ? "" : ` width="${picture.width}" height="${picture.height}"`) + (style ? ` style="${style}"` : "");
   const sizes = slot === "person" ? personSizes(Math.round((picture.width / picture.height / (3 / 4)) * 100) / 100) : SIZES[slot];
   return `<img src="${escapeHtml(fileUrl(file))}" srcset="${escapeHtml(srcset)}" sizes="${sizes}" alt="${escapeHtml(text(asset.alt, site.locale))}" ${attrs}${size}>`;
 }
@@ -351,7 +357,7 @@ function section(site: Site, page: SiteSpecPage, entry: SiteSpecSection, first: 
     case "text": {
       const cls = first ? "pagehead" : "sec";
       // Addresses of people the page shows on cards are given on the cards, not twice.
-      const people = new Set(page.sections.flatMap((other) => (other.kind === "team" ? other.items.map((person) => person.name) : [])));
+      const people = new Set(page.sections.flatMap((other) => (other.kind === "team" ? other.items.flatMap((person) => [person.name, typeset(person.name, locale)]) : [])));
       const body = text(entry.body, locale).split(/\n{2,}/).filter((block) => !(people.size && block.split("\n").every((line) => { const match = line.trim().match(/^(.+): \S+@\S+$/); return !!match && people.has(match[1].trim()); }))).join("\n\n");
       return `<section class="${cls}"><div class="wrap narrow">${head}<div class="prose${first ? " prose--lead" : ""}">${richText(body)}</div></div></section>`;
     }
@@ -377,7 +383,7 @@ function section(site: Site, page: SiteSpecPage, entry: SiteSpecSection, first: 
     case "team": {
       const emails = new Map<string, string>();
       for (const other of page.sections) if (other.kind === "text") for (const line of text(other.body, locale).split("\n")) { const match = line.match(/^(.+): (\S+@\S+)$/); if (match) emails.set(match[1].trim(), match[2]); }
-      return `<section class="sec"><div class="wrap">${head}<div class="board">${entry.items.map((person) => { const email = emails.get(person.name); return `<div class="person">${image(site, person.assetId, 'width="240" height="320" loading="lazy"', "person")}<${I}>${escapeHtml(person.name)}</${I}><p class="role">${escapeHtml(text(person.role, locale))}</p>${email ? `<a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>` : ""}</div>`; }).join("")}</div></div></section>`;
+      return `<section class="sec"><div class="wrap">${head}<div class="board">${entry.items.map((person) => { const email = emails.get(person.name) ?? emails.get(typeset(person.name, locale)); return `<div class="person">${image(site, person.assetId, 'width="240" height="320" loading="lazy"', "person")}<${I}>${escapeHtml(person.name)}</${I}><p class="role">${escapeHtml(text(person.role, locale))}</p>${email ? `<a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>` : ""}</div>`; }).join("")}</div></div></section>`;
     }
     case "faq":
       return `<section class="sec"><div class="wrap narrow">${head}<div class="accordion">${entry.items.map((item, i) => `<details${i === 0 ? " open" : ""}><summary>${escapeHtml(text(item.question, locale))}</summary><div class="prose">${richText(text(item.answer, locale))}</div></details>`).join("")}</div></div></section>`;

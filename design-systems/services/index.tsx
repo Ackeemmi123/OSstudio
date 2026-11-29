@@ -16,6 +16,7 @@ import { StatementHome } from "./statement";
 import { renderStatic } from "./render";
 import { LANGUAGE_STYLES, STYLES } from "./styles";
 import { SPECULATION_TAG } from "../navigation";
+import { typeset, typesetStrings } from "../typeset";
 
 export const FONT_FILES = ["fraunces-display-normal.woff2", "fraunces-display-italic.woff2", "instrument-sans-latin-wght-normal.woff2", "bodoni-moda-latin-wght-normal.woff2", "bodoni-moda-latin-wght-italic.woff2", "hanken-grotesk-latin-wght-normal.woff2", "big-shoulders-display-latin-wght-normal.woff2", "archivo-latin-wdth-normal.woff2", "young-serif-latin-normal.woff2", "figtree-latin-wght-normal.woff2", "cormorant-garamond-latin-wght-normal.woff2", "cormorant-garamond-latin-wght-italic.woff2", "work-sans-latin-wght-normal.woff2", "LICENSE-fraunces.txt", "LICENSE-instrument-sans.txt", "LICENSE-bodoni-moda.txt", "LICENSE-hanken-grotesk.txt", "LICENSE-big-shoulders-display.txt", "LICENSE-archivo.txt", "LICENSE-young-serif.txt", "LICENSE-figtree.txt", "LICENSE-cormorant-garamond.txt", "LICENSE-work-sans.txt"];
 
@@ -104,6 +105,28 @@ function checkClientSite(content: SiteContent) {
   if (unconfirmed) throw new Error(`The number ${unconfirmed.value} is not confirmed by the client.`);
 }
 
+/**
+ * What in the content is not prose and is drawn exactly as written: the firm's own name and details, people's
+ * and places' names, the addresses of pages, pictures and links, and what never reaches a page. Everything else
+ * a visitor reads is typeset (../typeset.ts). A key counts for the strings under it: a service's `name` and the
+ * form's `consent` are sentences with a `text`, and are typeset.
+ */
+const NOT_PROSE = new Set([
+  ...["language", "approvedBy", "approvedOn", "preparedBy", "madeBy", "sources"],
+  ...["name", "legalName", "businessId", "address", "phone", "email", "who"],
+  ...["id", "src", "source", "licence", "imageId", "imageIds", "slug", "href"],
+  ...["origin", "evidence", "by", "permission", "consent"],
+]);
+
+/** The content as it is set on the pages. */
+function typesetContent(content: SiteContent): SiteContent {
+  const set = typesetStrings(content, content.language, NOT_PROSE);
+  // The turn is how the headline ends, so it is set as the headline's own ending is; a turn that no longer fits is not drawn apart.
+  const turn = content.promise.turn === undefined ? undefined : typeset(content.promise.turn, content.language);
+  if (turn !== undefined && !set.promise.headline.text.endsWith(turn)) delete set.promise.turn;
+  return set;
+}
+
 interface PageEntry {
   /** What the page is, the same in every language of a site: "about", "service:2". */
   key: string;
@@ -149,9 +172,10 @@ export function stylesheet(site: Pick<Site, "languages">): string {
  * `render` is for tests that compare the output with React's own server renderer.
  */
 export function build(site: Site, render: Render = renderStatic): BuiltFile[] {
-  const content = siteContent.parse(site.content);
+  const written = siteContent.parse(site.content);
   siteDesign.parse(site.design);
-  checkReferences(content, site.design);
+  checkReferences(written, site.design);
+  const content = typesetContent(written);
   const parsed = { ...site, content };
   const { languages } = site;
   const folderOf = (language: SiteContent["language"]) => (languages && language !== languages.main ? `${language}/` : "");

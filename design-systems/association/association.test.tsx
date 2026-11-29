@@ -352,6 +352,40 @@ describe("association design system", () => {
     expect(strip(made)).toBe(strip(plain));
   });
 
+  it("shows a picture's own colour in its box until it has loaded, and never behind a logo", () => {
+    const variants = [{ path: "img/logo-640.webp", width: 640 }, { path: "img/logo-1100.webp", width: 1100 }];
+    const withBoard = spec();
+    withBoard.assets.push({ id: "anna", kind: "photo", alt: { sv: "Anna" }, origin: "client_supplied", description: "" } as never);
+    withBoard.pages[0].sections.push({ id: "team-1", kind: "team", variant: "grid", heading: { sv: "Styrelsen" }, items: [{ id: "p1", name: "Anna", role: { sv: "Ordförande" }, assetId: "anna" }] } as never);
+    const home = (logoColour?: string, annaColour?: string) =>
+      page(
+        build(withBoard, {
+          ...options,
+          files: { logo: "img/logo-1100.webp", anna: "img/anna-640.webp" },
+          pictures: { logo: { width: 1100, height: 653, variants, ...(logoColour ? { color: logoColour } : {}) }, anna: { width: 600, height: 800, variants: [{ path: "img/anna-640.webp", width: 640 }], ...(annaColour ? { color: annaColour } : {}) } },
+        }),
+        "index.html",
+      );
+    const made = home("#3a4b5c", "#A0B0C0");
+    // The hero's picture: after the shape it keeps. A board portrait is cropped by the stylesheet, so the colour stands alone.
+    expect(made).toContain('class="hero-media" width="1100" height="653" fetchpriority="high" style="aspect-ratio:1100/653;background-color:#3a4b5c">');
+    expect(made).toMatch(/<img src="\/img\/anna-640\.webp"[^>]* alt="Anna" width="240" height="320" loading="lazy" style="background-color:#A0B0C0">/);
+    // The header's and the footer's logo: never, whatever the build says.
+    expect(made).toContain('sizes="64px" alt="Påhittade föreningen" width="64" height="39" style="aspect-ratio:1100/653">');
+    expect(made).toContain('width="150" height="91" style="aspect-ratio:1100/653">');
+    expect(made.split("background-color:#").length - 1).toBe(2);
+    // Without a colour, and with one that is not six hex digits: the page as it was.
+    const plain = home();
+    expect(plain).not.toContain("background-color:#");
+    expect(plain).toContain('fetchpriority="high" style="aspect-ratio:1100/653">');
+    expect(plain).toMatch(/<img src="\/img\/anna-640\.webp"[^>]* loading="lazy">/);
+    for (const bad of ["red", "#fff", "#12345g", '#3a4b5c"><script>alert(1)</script>', "#3a4b5c;background:url(https://example.com/x)"]) expect(home(bad, bad), bad).toBe(plain);
+    const strip = (html: string) => html.replace(/<img\b[^>]*>/g, "<img>");
+    expect(strip(made)).toBe(strip(plain));
+    // A loaded picture covers its colour: nothing in the stylesheet lets one sit inside its box.
+    expect(page(build(spec(), options), "site.css")).not.toMatch(/object-fit:(contain|none|scale-down)/);
+  });
+
   it("asks for a wider file when a board portrait is wider in shape than its 3:4 frame", () => {
     const withBoard = spec();
     withBoard.assets.push({ id: "anna", kind: "photo", alt: { sv: "Anna" }, origin: "client_supplied", description: "" } as never);

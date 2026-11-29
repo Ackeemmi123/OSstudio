@@ -33,7 +33,7 @@ img{max-width:100%;height:auto;display:block}
 h1,h2,h3,summary,label,.btn,.nav,.brand,.when,.date,.role,.dl,dt{font-family:var(--head)}
 h1,h2,h3{font-weight:var(--hw);letter-spacing:-.01em;line-height:1.2;overflow-wrap:break-word;hyphens:auto}
 h1{font-size:var(--h1);margin:0 0 18px}h2{font-size:var(--h2);margin:0 0 18px}h3,.point h2,.person h2,.doc h2{font-size:19px;margin:0 0 6px}
-p{margin:0 0 14px}
+p{margin:0 0 14px}p,li,dd{text-wrap:pretty}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .wrap{max-width:1120px;margin:0 auto;padding:0 24px}.narrow{max-width:780px}
 .skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:#fff;padding:8px 12px;z-index:9}
