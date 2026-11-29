@@ -6,7 +6,7 @@ import { cleanDomain, hostingProjectName, HostingError } from "./vercel";
 const ACTOR = { kind: "human" as const, name: "Owner", userId: "u1" };
 const READY: PublishContext = {
   spec: { id: "spec-1", version: 3, status: "approved", spec: {}, clientId: "c1", projectId: "0b5344dc-7612-44c9-8616-1cce0ba262e6", hasForms: true },
-  client: { name: "Förvaltningssällskapet (test)", email: "kontakt@example.test" },
+  client: { name: "Exempelföreningen (test)", email: "kontakt@example.test" },
   approvedBuildId: "build-1",
   formKey: null,
   siteName: "Testsällskapet",
@@ -50,7 +50,7 @@ describe("publishing", () => {
     expect(outcome).toMatchObject({ ok: true, url: "https://forening.fi", domain: { ready: false } });
     expect(String(calls.build[0])).toMatch(/^https:\/\/studio\.example\/api\/site-forms\/[A-Za-z0-9_-]{32}$/);
     expect(calls.upload).toHaveLength(3);
-    expect(calls.deploy[0]).toMatchObject({ project: "site-forvaltningssallskapet-test-0b5344dc", files: [{ path: "index.html" }, { path: "404.html" }, { path: "vercel.json" }] });
+    expect(calls.deploy[0]).toMatchObject({ project: "site-exempelforeningen-test-0b5344dc", files: [{ path: "index.html" }, { path: "404.html" }, { path: "vercel.json" }] });
     expect(calls.domain).toEqual([{ projectId: "prj_1", domain: "forening.fi" }]);
     expect(calls.record[0]).toMatchObject({ spec_version: 3, approved_build_id: "build-1", hosting_project: "prj_1", deployment_id: "dpl_1", domain: "forening.fi", form_recipient: "kontakt@example.test" });
   });
@@ -85,7 +85,7 @@ describe("publishing", () => {
   });
 
   it("names hosting projects and cleans domains", () => {
-    expect(hostingProjectName("Nomad Interior!", "6fdbe280-57c1-4f7d-a0ef-7ef8528bd24b")).toBe("site-nomad-interior-6fdbe280");
+    expect(hostingProjectName("Studio Example!", "6fdbe280-57c1-4f7d-a0ef-7ef8528bd24b")).toBe("site-studio-example-6fdbe280");
     expect(cleanDomain("www.Forening.fi")).toBe("www.forening.fi");
     expect(cleanDomain("forening")).toBeNull();
   });

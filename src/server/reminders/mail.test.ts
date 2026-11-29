@@ -18,7 +18,7 @@ describe("the morning e-mail", () => {
     const mail = digestMail(
       entry({
         steps: [step("2026-11-24", { dueTime: "10:00", mine: true }), step("2026-11-22", { title: "Send the offer", assignee: "Emilia" }), step("2026-11-25", { title: "Ask for photos" })],
-        tasks: [{ title: "Build pages", project: "Website", client: "Nomad", clientId: "c2", dueOn: "2026-11-24" }],
+        tasks: [{ title: "Build pages", project: "Website", client: "Studio Example", clientId: "c2", dueOn: "2026-11-24" }],
       }),
       "2026-11-24",
       ORIGIN,
@@ -34,7 +34,7 @@ describe("the morning e-mail", () => {
     expect(today).toBeLessThan(tomorrow);
     expect(mail.text).toContain("- 10:00 Call back Mikko · Kafé Testgränd (TEST) (you)\n  https://studio.example/clients/c1");
     expect(mail.text).toContain("Send the offer · Kafé Testgränd (TEST) (Emilia)");
-    expect(mail.text).toContain("Build pages · Nomad, Website");
+    expect(mail.text).toContain("Build pages · Studio Example, Website");
     expect(mail.text).toContain("Settings › E-mail");
   });
 
@@ -49,18 +49,18 @@ describe("the morning e-mail", () => {
 });
 
 describe("the e-mail when a client acts on a review link", () => {
-  const info = { clientId: "c1", client: "Förvaltningssällskapet", projectId: "p1", version: 1, studio: "Axivo" };
+  const info = { clientId: "c1", client: "Exempelföreningen", projectId: "p1", version: 1, studio: "Axivo" };
 
   it("says who approved and what to do next, with a link to Delivery", () => {
-    const mail = reviewEventMail({ kind: "approval", author: "Natalie Segercrantz" }, info, ORIGIN);
-    expect(mail.subject).toBe("Förvaltningssällskapet approved their website");
-    expect(mail.text).toContain("Natalie Segercrantz approved version 1");
+    const mail = reviewEventMail({ kind: "approval", author: "Maja Exempel" }, info, ORIGIN);
+    expect(mail.subject).toBe("Exempelföreningen approved their website");
+    expect(mail.text).toContain("Maja Exempel approved version 1");
     expect(mail.text).toContain("https://studio.example/clients/c1/projects/p1/site#delivery");
   });
 
   it("quotes a comment on one line", () => {
-    const mail = reviewEventMail({ kind: "comment", author: "Natalie", page: "/om-oss/", body: "Byt bilden\n\npå styrelsen" }, info, ORIGIN);
-    expect(mail.subject).toBe("New comment from Förvaltningssällskapet");
+    const mail = reviewEventMail({ kind: "comment", author: "Maja", page: "/om-oss/", body: "Byt bilden\n\npå styrelsen" }, info, ORIGIN);
+    expect(mail.subject).toBe("New comment from Exempelföreningen");
     expect(mail.text).toContain('"Byt bilden på styrelsen"');
     expect(mail.text).toContain("on the page /om-oss/");
   });

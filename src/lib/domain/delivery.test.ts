@@ -30,7 +30,7 @@ describe("where a website stands", () => {
   });
 
   it("ignores a build made before the approval, as publishing does", () => {
-    const early = build({ createdAt: "2026-11-17T14:00:00Z", approval: { name: "Natalie", at: "2026-11-18T09:00:00Z" } });
+    const early = build({ createdAt: "2026-11-17T14:00:00Z", approval: { name: "Maja", at: "2026-11-18T09:00:00Z" } });
     expect(deliveryOf(facts({ spec: approvedSpec, builds: [early] }), NOW).stage).toBe("approved");
   });
 
@@ -51,7 +51,7 @@ describe("where a website stands", () => {
   });
 
   it("asks to publish once the client approved on the link", () => {
-    const delivery = deliveryOf(facts({ spec: approvedSpec, builds: [build({ approval: { name: "Natalie", at: "2026-11-24T09:00:00Z" } })] }), NOW);
+    const delivery = deliveryOf(facts({ spec: approvedSpec, builds: [build({ approval: { name: "Maja", at: "2026-11-24T09:00:00Z" } })] }), NOW);
     expect(delivery).toMatchObject({ stage: "clientApproved", step: 3, next: "Publish it on the client's domain", since: "2026-11-24T09:00:00Z" });
   });
 
