@@ -6,6 +6,7 @@ import { logo, photo } from "./images.fixtures";
 import { serveBuild } from "./serve";
 import { ASSOCIATION_SIGNATURE_PRESET, SERVICES_DIRECTIONS, SIGNATURE_PRESETS } from "@/lib/site-spec/catalog";
 import { ASSOCIATION_PRESET, DIRECTION_PRESETS } from "../../../signature/layer/enhance.mjs";
+import { SPECULATION_TAG } from "../../../design-systems/navigation";
 
 const now = new Date("2026-11-17T10:00:00Z");
 const studioId = "11111111-1111-4111-8111-111111111111";
@@ -104,7 +105,13 @@ describe("building a site from a spec", () => {
       const up = "../".repeat(page.path.split("/").length - 1) || "./";
       expect(html.match(/<!-- signature-layer [\w.-]+ -->/g), page.path).toHaveLength(1);
       expect(html, page.path).toContain(`<script type="module" src="${up}signature/site.js" blocking="render"></script>\n<!-- /signature-layer -->\n</head>`);
+      // A Signature site changes pages as it always has: nothing is got ready in advance, and the layer's stylesheet, after the site's, turns the cross-fade off.
+      expect(html, page.path).not.toContain("speculationrules");
+      expect(html.indexOf("signature/layer.css"), page.path).toBeGreaterThan(html.indexOf("site.css"));
     }
+    const text = (path: string) => new TextDecoder().decode(site.files.find((file) => file.path === path)!.body);
+    expect(text("site.css")).toContain("@view-transition{navigation:auto}");
+    expect(text("signature/layer.css").match(/@view-transition\{navigation:(\w+)\}/g)).toEqual(["@view-transition{navigation:none}"]);
     const paths = new Set(site.files.map((file) => file.path));
     for (const path of ["signature/layer.js", "signature/layer.css", "signature/site.js"]) expect(paths, path).toContain(path);
     const scripts = site.files.filter((file) => file.path.startsWith("signature/") && file.path.endsWith(".js"));
@@ -125,15 +132,18 @@ describe("building a site from a spec", () => {
     const site = await buildSite({ studioId, specVersion: 2, spec: value }, deps(withImages(value, "approved")));
     expect(site.files.some((file) => file.path.startsWith("signature/") || file.path.endsWith(".js"))).toBe(false);
     const pages = site.files.filter((file) => file.path.endsWith(".html")).map((file) => new TextDecoder().decode(file.body));
-    expect(pages.every((page) => !/<script\b/i.test(page) && !page.includes("signature"))).toBe(true);
+    // The head's speculation rules are data the browser reads, not a script it runs.
+    expect(pages.every((page) => page.includes(SPECULATION_TAG) && !/<script\b/i.test(page.replace(SPECULATION_TAG, "")) && !page.includes("signature"))).toBe(true);
+    expect(site.checks.filter((check) => check.level === "error")).toEqual([]);
   });
 
-  it("with it, changes nothing in a page but the head block", async () => {
+  it("with it, changes nothing in a page but the head: the layer's block in, the speculation rules out", async () => {
     const plain = spec();
     const moving = spec();
     moving.brand.concept = { signatureMotion: true };
     const [a, b] = await Promise.all([plain, moving].map((value) => buildSite({ studioId, specVersion: 2, spec: value }, deps(withImages(value, "approved")))));
-    const strip = (body: Uint8Array) => new TextDecoder().decode(body).replace(/<!-- signature-layer[\s\S]*?<!-- \/signature-layer -->\n/, "");
+    const strip = (body: Uint8Array) => new TextDecoder().decode(body).replace(/<!-- signature-layer[\s\S]*?<!-- \/signature-layer -->\n/, "").replace(`${SPECULATION_TAG}\n`, "");
+    expect(a.files.filter((file) => file.path.endsWith(".html")).every((file) => new TextDecoder().decode(file.body).includes(`${SPECULATION_TAG}\n</head>`))).toBe(true);
     for (const file of a.files) {
       const other = b.files.find((each) => each.path === file.path)!;
       expect(file.path.endsWith(".html") ? strip(other.body) : other.body, file.path).toEqual(file.path.endsWith(".html") ? strip(file.body) : file.body);
@@ -411,6 +421,8 @@ describe("building with the company design", () => {
     const pages = site.files.filter((file) => file.path.endsWith(".html")).map((file) => new TextDecoder().decode(file.body));
     expect(pages.length).toBeGreaterThan(1);
     for (const page of pages) expect(page).toMatch(/<!-- signature-layer [\w.-]+ -->[\s\S]*signature\/site\.js[\s\S]*<!-- \/signature-layer -->/);
+    // Pages change as they always have on a Signature site: nothing is got ready in advance.
+    for (const page of pages) expect(page).not.toContain("speculationrules");
     expect(site.checks.filter((check) => check.level === "error")).toEqual([]);
   });
 
@@ -419,7 +431,8 @@ describe("building with the company design", () => {
     const site = await buildSite({ studioId, specVersion: 2, spec: value, madeBy: "Axivo" }, fontDeps(withImages(value, "approved")));
     expect(site.files.some((file) => file.path.startsWith("signature/"))).toBe(false);
     const pages = site.files.filter((file) => file.path.endsWith(".html")).map((file) => new TextDecoder().decode(file.body));
-    expect(pages.every((page) => !/<script\b/i.test(page))).toBe(true);
+    expect(pages.every((page) => page.includes(SPECULATION_TAG) && !/<script\b/i.test(page.replace(SPECULATION_TAG, "")))).toBe(true);
+    expect(site.checks.filter((check) => check.level === "error")).toEqual([]);
   });
 
   it("gives each direction, and the association design, the same Signature preset as the layer does", () => {
@@ -491,6 +504,13 @@ describe("page checks", () => {
     expect(pageChecks(`<head>${block("./")}${block("./")}</head>`, "index.html").map((c) => c.level)).toContain("error");
     expect(pageChecks(`<head>${block("./")}</head><script>alert(1)</script>`, "index.html").map((c) => c.level)).toContain("error");
     expect(pageChecks(`<head>${block("https://evil.example/")}</head>`, "index.html").map((c) => c.level)).toContain("error");
+  });
+
+  it("accepts the designs' speculation rules once, exactly as they write them, and no other script", () => {
+    expect(pageChecks(`<head>${SPECULATION_TAG}</head><h1>Hej</h1>`, "index.html")).toEqual([]);
+    expect(pageChecks(`<head>${SPECULATION_TAG}${SPECULATION_TAG}</head>`, "index.html").map((c) => c.level)).toContain("error");
+    expect(pageChecks(`<head>${SPECULATION_TAG}</head><script>alert(1)</script>`, "index.html").map((c) => c.level)).toContain("error");
+    expect(pageChecks('<head><script type="speculationrules">{"prerender":[{"urls":["https://evil.example/"]}]}</script></head>', "index.html").map((c) => c.level)).toContain("error");
   });
 
   it("passes a clean page", () => {

@@ -1,7 +1,7 @@
 /**
  * The services design system: one content file in, one complete static site
  * out. It has no database, no network and no connection to Studio OS, and the
- * pages it writes run no scripts.
+ * pages it writes run no scripts (the head's speculation rules are data, see ../navigation).
  */
 import { createElement, type ReactElement } from "react";
 import { siteContent, siteDesign, type Site, type SiteContent } from "./content";
@@ -15,6 +15,7 @@ import { AboutPage, CHROME, ContactPage, FormResultPage, MenuPage, NotFoundPage,
 import { StatementHome } from "./statement";
 import { renderStatic } from "./render";
 import { LANGUAGE_STYLES, STYLES } from "./styles";
+import { SPECULATION_TAG } from "../navigation";
 
 export const FONT_FILES = ["fraunces-display-normal.woff2", "fraunces-display-italic.woff2", "instrument-sans-latin-wght-normal.woff2", "bodoni-moda-latin-wght-normal.woff2", "bodoni-moda-latin-wght-italic.woff2", "hanken-grotesk-latin-wght-normal.woff2", "big-shoulders-display-latin-wght-normal.woff2", "archivo-latin-wdth-normal.woff2", "young-serif-latin-normal.woff2", "figtree-latin-wght-normal.woff2", "cormorant-garamond-latin-wght-normal.woff2", "cormorant-garamond-latin-wght-italic.woff2", "work-sans-latin-wght-normal.woff2", "LICENSE-fraunces.txt", "LICENSE-instrument-sans.txt", "LICENSE-bodoni-moda.txt", "LICENSE-hanken-grotesk.txt", "LICENSE-big-shoulders-display.txt", "LICENSE-archivo.txt", "LICENSE-young-serif.txt", "LICENSE-figtree.txt", "LICENSE-cormorant-garamond.txt", "LICENSE-work-sans.txt"];
 
@@ -54,6 +55,7 @@ function document(site: Site, top: string, seo: SiteContent["home"]["seo"], body
     `<link rel="stylesheet" href="${top}site.css">`,
     ...alternates,
     `<meta name="generator" content="${design.system}">`,
+    SPECULATION_TAG,
     "</head>",
     `<body class="d-${design.direction} p-${design.palette}${design.motif ? ` m-${design.motif}` : ""}${design.type ? ` t-${design.type}` : ""}${design.feel ? ` f-${design.feel}` : ""}${design.motion === "lively" ? " mo-lively" : ""}${content.promise.action.by === "phone" && content.business.phone ? " has-call-bar" : ""}${design.direction === "clinic" && content.promise.action.by === "booking" && content.business.booking ? " has-book-bar" : ""}">${render(body)}</body>`,
     "</html>",

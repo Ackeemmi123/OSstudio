@@ -10,6 +10,12 @@
  * else is done in the browser, before the first paint (see
  * `src/layer/index.ts`), so a site's HTML stays the site's.
  *
+ * What it takes out: a base site's speculation rules (the head's
+ * `<script type="speculationrules">` block). A page the browser got ready in
+ * advance would play its arrival before anyone sees it. With the stylesheet's
+ * `@view-transition { navigation: none }`, a Signature site changes pages as
+ * it always has; the layer can adopt both later, as the engine has.
+ *
  * What it adds: the layer's built files (from `layer-dist/assets.mjs`, which
  * `npm run build:layer` writes and git keeps) and one `site.js` with this
  * site's map and preset.
@@ -34,6 +40,9 @@ export function presetForDirection(direction) {
 const START = "<!-- signature-layer";
 const END = "<!-- /signature-layer -->";
 const BLOCK = /[ \t]*<!-- signature-layer[\s\S]*?<!-- \/signature-layer -->\n?/g;
+
+/** A base site's speculation rules, in the head. */
+const SPECULATION = /[ \t]*<script type="speculationrules">[\s\S]*?<\/script>\n?/gi;
 
 const attribute = (value) => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -78,9 +87,11 @@ export function enhanceSite(files, options) {
   const changed = [];
   for (const file of files) {
     if (!/\.html?$/i.test(file.path)) continue;
-    const text = file.text.replace(BLOCK, "");
+    const whole = file.text.replace(BLOCK, "");
+    const end = whole.search(/<\/head\s*>/i);
+    if (end < 0) continue;
+    const text = whole.slice(0, end).replace(SPECULATION, "") + whole.slice(end);
     const at = text.search(/<\/head\s*>/i);
-    if (at < 0) continue;
     const base = attribute(`${prefix ?? relativeRoot(file.path)}${dir}/`);
     const tags = [
       `${START} ${VERSION} -->`,

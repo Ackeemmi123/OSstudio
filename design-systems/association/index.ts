@@ -1,6 +1,7 @@
 /**
  * The association design system: a Studio OS website spec (SiteSpec v1) in, a
- * complete static site out, with no scripts. Built for member associations:
+ * complete static site out, with no scripts (the head's speculation rules are
+ * data, see ../navigation). Built for member associations:
  * student and subject associations, clubs and societies, with events, a board,
  * documents to download and a membership form.
  *
@@ -18,6 +19,7 @@
  */
 import { siteSpecSchema, type SiteSpec, type SiteSpecPage, type SiteSpecSection } from "@/lib/site-spec/schema";
 import { missingTranslations, missingTranslationsMessage } from "@/lib/site-spec/translations";
+import { SPECULATION_TAG, withoutSpeculationRules } from "../navigation";
 import { STYLES } from "./styles";
 
 export interface AssociationOptions {
@@ -443,6 +445,7 @@ function document(site: Site, page: SiteSpecPage | null, title: string, descript
     '<link rel="stylesheet" href="/site.css">',
     ...alternates(site, page),
     '<meta name="generator" content="association@0.1">',
+    SPECULATION_TAG,
     "</head>",
     "<body>",
     `<a class="skip" href="#main">${chrome.skip}</a>`,
@@ -517,5 +520,5 @@ export function previewPage(input: unknown, options: Omit<AssociationOptions, "s
   const path = `${rootOf(spec, language).slice(1)}${slug ? `${slug}/` : ""}index.html`;
   const html = files.find((file) => file.path === path)!.text;
   const css = files.find((file) => file.path === "site.css")!.text;
-  return { pageId: page.id, html: html.replace('<link rel="stylesheet" href="/site.css">', `<style>${css}</style>`) };
+  return { pageId: page.id, html: withoutSpeculationRules(html).replace('<link rel="stylesheet" href="/site.css">', `<style>${css}</style>`) };
 }

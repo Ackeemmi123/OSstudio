@@ -1216,7 +1216,30 @@ const CONCEPT = `
 }
 `;
 
-export const STYLES = `${FONTS}${PALETTES}${DIRECTIONS}${BASE}${ROOMS}${CONCEPT}`;
+/**
+ * Between pages: the browser fades the old page into the new one while the header, the footer and the bar a
+ * phone keeps at its lower edge stand still. A cross-fade and nothing more: the calm directions (formal, clinic)
+ * take .22s, the others a little longer. Only for visitors who have not asked for less motion; a browser that
+ * does not know this shows the pages as before.
+ *
+ * Each name may be on a page once: a second element with the same name would cancel the whole fade.
+ * A named element paints as a layer of its own, so the header is given the level its open menu already had
+ * (z-index 5): the menu stays above the page's raised parts, as before.
+ * The named parts do not travel when they are in different places on the two pages (`animation-name:none`).
+ */
+const NAVIGATION = `
+@media (prefers-reduced-motion:no-preference){
+ @view-transition{navigation:auto}
+ ::view-transition-group(*){animation-duration:.28s}
+ :root:has(>.d-formal,>.d-clinic)::view-transition-group(*){animation-duration:.22s}
+ .site-header{view-transition-name:site-header;position:relative;z-index:5}
+ .site-footer{view-transition-name:site-footer}
+ .call-bar,.book-bar{view-transition-name:site-bar}
+ ::view-transition-group(site-header),::view-transition-group(site-footer),::view-transition-group(site-bar){animation-name:none}
+}
+`;
+
+export const STYLES = `${FONTS}${PALETTES}${DIRECTIONS}${BASE}${ROOMS}${CONCEPT}${NAVIGATION}`;
 
 /**
  * On a phone the language link takes a thin line of its own at the top of the header, across the whole

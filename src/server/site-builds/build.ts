@@ -9,6 +9,7 @@
 import { siteQuality, type QualityReport } from "@/lib/quality/site-quality";
 import { randomBytes, randomUUID } from "node:crypto";
 import { build as buildAssociation } from "../../../design-systems/association";
+import { SPECULATION_TAG } from "../../../design-systems/navigation";
 import { build as buildServices, FONT_FILES } from "../../../design-systems/services";
 import { ASSOCIATION_PRESET, enhanceSite, presetForDirection, type PresetName } from "../../../signature/layer/enhance.mjs";
 import { servicesSites, type ServicesImage } from "@/lib/site-spec/to-services";
@@ -115,8 +116,10 @@ const SIGNATURE_BLOCK =
 export function pageChecks(html: string, path: string): BuildCheck[] {
   const checks: BuildCheck[] = [];
   // The one script a built page may hold is Axivo Signature's own head block, exactly as the layer writes it, once.
-  if (/<script\b/i.test(html.replace(SIGNATURE_BLOCK, ""))) checks.push({ level: "error", message: `${path} contains a script.` });
-  const text = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ");
+  // The designs' speculation rules are a data block, not a script a browser runs: exactly as the designs write it, once.
+  const page = html.replace(SIGNATURE_BLOCK, "").replace(SPECULATION_TAG, "");
+  if (/<script\b/i.test(page)) checks.push({ level: "error", message: `${path} contains a script.` });
+  const text = page.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ");
   const bracket = text.match(/\[[^\]]{3,120}\]/);
   if (bracket) checks.push({ level: "warning", message: `${path} still has text in square brackets: ${bracket[0].slice(0, 80)}` });
   for (const img of html.match(/<img\b[^>]*>/gi) ?? []) {

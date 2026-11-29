@@ -9,6 +9,7 @@ import { foundingYear } from "./formal";
 import { CHROME, displayTier, widerSizes } from "./pages";
 import { posterLines, stepWords } from "./statement";
 import { STYLES } from "./styles";
+import { SPECULATION_TAG } from "../navigation";
 
 const all: [string, Site][] = [...Object.entries(SITES).map(([name, { site }]) => [name, site] as [string, Site]), ...Object.entries(STRESS_SITES)];
 const lindqvist = SITES.lindqvist.site;
@@ -284,7 +285,8 @@ describe("the built site", () => {
   it("runs no scripts, stays out of search engines, and says it is a test", () => {
     for (const [, site] of all) {
       for (const file of htmlOf(site)) {
-        expect(file.text).not.toMatch(/<script/i);
+        // The head's speculation rules are data the browser reads, not a script it runs (navigation.test.tsx).
+        expect(file.text.replace(SPECULATION_TAG, "")).not.toMatch(/<script/i);
         expect(file.text).toContain('content="noindex,nofollow"');
         expect(file.text).toContain(CHROME[site.content.language].testNote);
         expect(file.text).toContain(`lang="${site.content.language}"`);

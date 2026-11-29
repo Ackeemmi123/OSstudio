@@ -113,6 +113,8 @@ describe("previewing a company spec in several languages", () => {
     expect(servicesPreview(spec, {}, "about", "Axivo", "sv")).toEqual(drawn);
     expect(servicesPreview(spec, {}, "about", "Axivo", "fi")).toEqual(drawn);
     expect("html" in drawn && /class="languages"|hreflang/.test(drawn.html)).toBe(false);
+    // The preview frame holds no script element of any kind, so the pages' speculation rules stay out of it.
+    expect("html" in drawn && /<script/i.test(drawn.html)).toBe(false);
   });
 
   it("draws the language chosen in the preview, and the main one when the site does not have it", () => {
