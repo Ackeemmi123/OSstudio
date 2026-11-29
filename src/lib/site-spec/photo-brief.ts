@@ -128,10 +128,21 @@ export function photoNeeds(spec: SiteSpec): PhotoNeed[] {
   if (team && "items" in team && team.items.length) needs.push({ slot: "team", count: String(team.items.length), required: true });
   const asked = (concept.hero !== "type" ? 1 : 0) + (concept.signature === "everyday" ? 3 : 0) + (team && "items" in team ? team.items.length : 0);
   const left = photosNeeded(spec) - asked;
-  const [low, high] = direction === "atelier" || direction === "cafe" || sections.some((s) => s.kind === "gallery") ? [4, 8] : [2, 4];
-  const from = Math.max(low, left);
-  needs.push({ slot: "work", count: `${from}–${from > low ? Math.max(high, from + 2) : high}`, required: left > 0 || direction === "atelier" });
-  needs.push({ slot: "place", count: "1–2", required: false });
+  const gallery = direction === "atelier" || direction === "cafe" || sections.some((s) => s.kind === "gallery");
+  // Where finished work is what the site shows (a studio, a café, a trade), the photos still needed are of the work.
+  // A law firm, an accountant or a clinic shows its place and its people at work instead.
+  const workShows = gallery || direction === "statement";
+  const [low, high] = gallery ? [4, 8] : [2, 4];
+  const range = (from: number, min: number, max: number) => `${from}–${from > min ? Math.max(max, from + 2) : max}`;
+  if (workShows) {
+    const from = Math.max(low, left);
+    needs.push({ slot: "work", count: range(from, low, high), required: left > 0 || direction === "atelier" });
+    needs.push({ slot: "place", count: "1–2", required: false });
+  } else {
+    needs.push({ slot: "work", count: `${low}–${high}`, required: false });
+    const from = Math.max(1, left);
+    needs.push({ slot: "place", count: range(from, 1, 2), required: left > 0 });
+  }
   return needs;
 }
 

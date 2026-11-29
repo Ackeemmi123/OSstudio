@@ -177,20 +177,23 @@ describe("the photo brief and the minimum agree", () => {
     }
   });
 
-  it("gives the work photos the count the direction needs", () => {
-    const work = (direction: (typeof SERVICES_DIRECTIONS)[number]) => {
+  it("asks for the photos the direction needs: the work where the work is shown, else the place and the team", () => {
+    const need = (direction: (typeof SERVICES_DIRECTIONS)[number], slot: "work" | "place") => {
       const spec = inDirection(direction);
       spec.brand.concept = { hero: "split" };
       for (const page of spec.pages) page.sections = page.sections.filter((section) => section.kind !== "team");
-      const need = photoNeeds(spec).find((n) => n.slot === "work")!;
-      return [need.count, need.required];
+      const found = photoNeeds(spec).find((n) => n.slot === slot)!;
+      return [found.count, found.required];
     };
-    expect(work("atelier")).toEqual(["7–9", true]);
-    expect(work("cafe")).toEqual(["4–8", true]);
-    expect(work("clinic")).toEqual(["3–5", true]);
-    expect(work("formal")).toEqual(["2–4", true]);
-    expect(work("statement")).toEqual(["2–4", true]);
-    expect(work("editorial")).toEqual(["2–4", true]);
+    // A studio, a café and a trade show their finished work.
+    expect(need("atelier", "work")).toEqual(["7–9", true]);
+    expect(need("cafe", "work")).toEqual(["4–8", true]);
+    expect(need("statement", "work")).toEqual(["2–4", true]);
+    // A clinic, a law firm and an accountant show their place and their people at work instead.
+    expect(need("clinic", "place")).toEqual(["3–5", true]);
+    expect(need("formal", "place")).toEqual(["2–4", true]);
+    expect(need("editorial", "place")).toEqual(["2–4", true]);
+    for (const direction of ["clinic", "formal", "editorial"] as const) expect(need(direction, "work")).toEqual(["2–4", false]);
   });
 
   it("asks for fewer work photos when the site also needs a portrait of each person", () => {
