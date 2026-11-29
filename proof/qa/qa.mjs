@@ -14,6 +14,9 @@ export const WIDTHS = [390, 768, 1024, 1280, 1440, 1920];
 /** Where motion is checked: a phone and a laptop. */
 const MOTION_WIDTHS = [390, 1280];
 
+/** Where the fonts' stand-ins are checked: small and Lighthouse's phone, a tablet, a laptop. */
+const FONT_SWAP_WIDTHS = [360, 412, 768, 1280];
+
 /** Stock photos, for this proof only. Anything else from outside the site is a failure. */
 const ALLOWED_HOSTS = new Set(["images.unsplash.com"]);
 /** Links to a profile on these are allowed; nothing is loaded from them. */
@@ -126,6 +129,72 @@ async function checkMotion(browser, origin, fail) {
     const running = await quiet.evaluate(() => document.getAnimations().length);
     if (running) fail("motion-not-off", `/ at ${width}px`, `${running} animations with reduced motion on`);
     await still.close();
+  }
+}
+
+/** Where each block of the first screen sits: the header and the main part's sections, in page order. */
+function firstScreenBoxes() {
+  return [...document.querySelectorAll("body > header, header > *, main > *, main > * > *")].map((el) => {
+    const box = el.getBoundingClientRect();
+    return { top: box.top + scrollY, height: box.height, width: box.width, text: (el.textContent ?? "").trim().slice(0, 40) || el.tagName.toLowerCase(), view: { width: innerWidth, height: innerHeight } };
+  });
+}
+
+/**
+ * How much the first screen jumps between two drawings, scored like Google's layout
+ * shift (CLS): the share of the screen whose blocks moved, times how far they moved.
+ * Only blocks that start in the first screen and change place count.
+ */
+export function swapShift(before, after) {
+  const view = after[0]?.view ?? { width: 1, height: 1 };
+  let area = 0;
+  let distance = 0;
+  after.forEach((box, i) => {
+    const was = before[i];
+    if (!was || was.top >= view.height) return;
+    const moved = Math.abs(box.top - was.top);
+    if (moved <= 1) return;
+    const top = Math.min(box.top, was.top);
+    const bottom = Math.min(Math.max(box.top + box.height, was.top + was.height), view.height);
+    area += Math.max(0, bottom - top) * Math.min(box.width, view.width);
+    distance = Math.max(distance, moved);
+  });
+  return Math.min(1, area / (view.width * view.height)) * (distance / Math.max(view.width, view.height));
+}
+
+/**
+ * The most the first screen may jump when the fonts arrive: half Google's 0.1 for "good".
+ * No stand-in matches every text at every width (long Finnish words wrap where they will),
+ * so the proof sites measure 0–0.04 on a slow line; this catches a missing or mis-sized
+ * stand-in, and the report shows each site's figure.
+ */
+const FONT_SWAP_LIMIT = 0.05;
+
+/**
+ * Nothing on the first screen may move when the web fonts arrive. Each font has a
+ * stand-in sized to take the same room (styles.ts); this draws the front page once
+ * with the web fonts held back, so only the stand-ins show, and once with them.
+ */
+async function checkFontSwap(browser, origin, fail, measures) {
+  for (const width of FONT_SWAP_WIDTHS) {
+    const draw = async (withFonts) => {
+      const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      if (!withFonts) await page.route(/\.woff2(\?.*)?$/, (route) => route.abort());
+      await page.goto(`${origin}/`, { waitUntil: "load" });
+      await page.evaluate(() => document.fonts.ready);
+      const boxes = await page.evaluate(firstScreenBoxes);
+      await context.close();
+      return boxes;
+    };
+    const standIns = await draw(false);
+    const fonts = await draw(true);
+    const score = swapShift(standIns, fonts);
+    measures.fontSwap = Math.max(measures.fontSwap ?? 0, Number(score.toFixed(3)));
+    if (score > FONT_SWAP_LIMIT) {
+      const moved = fonts.filter((box, i) => standIns[i] && Math.abs(box.top - standIns[i].top) > 1).slice(0, 2);
+      fail("font-swap-shift", `/ at ${width}px`, `jump ${score.toFixed(3)}, e.g. ${moved.map((box) => `"${box.text}"`).join(", ")}`);
+    }
   }
 }
 
@@ -245,6 +314,7 @@ export async function runQa(root, { widths = WIDTHS, confirmedFacts = [], shotsT
       }
     }
     await checkMotion(browser, origin, fail);
+    await checkFontSwap(browser, origin, fail, measures);
   } finally {
     server.close();
     if (!given) await browser.close();
