@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * Does QA catch what it claims to? Plants one defect at a time in a copy of a
- * clean site, and expects that defect's check to fail. The clean site itself
- * must pass, so this also shows there are no false alarms.
+ * clean site, and expects that defect's check to fail, or to warn where QA only
+ * warns. The clean site itself must pass with no warning, so this also shows
+ * there are no false alarms.
  *
  *   npm run proof:build && npm run proof:qa:planted
  */
@@ -50,12 +51,14 @@ const DEFECTS = [
   ["words left faint by an animation", "motion-hides-words", home((html) => once(html, "</head>", "<style>@keyframes faint{to{opacity:.1}}@media (prefers-reduced-motion:no-preference){main .ledger-row.ledger-row{animation:faint .1s forwards;animation-timeline:auto}}</style></head>"))],
   ["an animation that ignores reduced motion", "motion-not-off", home((html) => once(html, "</head>", "<style>@keyframes sway{to{translate:4px 0}}.hero-why{animation:sway 2s infinite}</style></head>"))],
   ["font stand-ins sized wrong, so the page jumps when the fonts arrive", "font-swap-shift", stylesheet((css) => { if (!/size-adjust:/.test(css)) throw new Error("Cannot plant: no stand-ins"); return css.replace(/size-adjust:[\d.]+%/g, "size-adjust:140%"); })],
+  ["a home headline of more than three lines on a phone (a warning)", "headline-lines", home((html) => html.replace(/<h1>[\s\S]*?<\/h1>/, "<h1>We keep the books, file the returns and answer the letters so that you can get on with the work you started the firm to do</h1>"))],
   ["a phone number pushed below the first screen", "call-below-first-screen", home((html) => once(html, '<section class="hero hero--poster"', '<div style="height:1200px"></div><section class="hero hero--poster"')), "norrsken"],
 ];
 
 const browser = await chromium.launch({ channel: "chrome" });
 const widths = [390, 1440];
-const base = await runQa(clean, { widths, browser });
+const found = await runQa(clean, { widths, browser });
+const base = { failures: [...found.failures, ...found.warnings] };
 console.log(base.failures.length ? `Clean site: ${base.failures.length} false alarms` : "Clean site: no false alarms");
 for (const failure of base.failures) console.log(`      ${failure.check}  ${failure.where}  ${failure.detail}`);
 
@@ -64,9 +67,9 @@ for (const [name, check, plant, site = "lindqvist"] of DEFECTS) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "proof-planted-"));
   cpSync(built(site), dir, { recursive: true });
   plant(dir);
-  const { failures } = await runQa(dir, { widths, browser });
+  const { failures, warnings } = await runQa(dir, { widths, browser });
   rmSync(dir, { recursive: true, force: true });
-  const caught = failures.some((failure) => failure.check === check);
+  const caught = [...failures, ...warnings].some((failure) => failure.check === check);
   if (!caught) missed += 1;
   console.log(`${caught ? "caught" : "MISSED"}  ${name}  (${check})${caught ? "" : `: got ${failures.map((f) => f.check).join(", ") || "nothing"}`}`);
 }

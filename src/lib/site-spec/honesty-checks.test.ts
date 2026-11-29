@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { qualityWarnings } from "./checks";
+import { newSection } from "./edit";
 import { approvalBlockers } from "./validate";
 import { briefClient, completeSpec } from "./test-helpers";
 import { templateSpec } from "./templates";
@@ -61,7 +62,13 @@ describe("the visitor's next step", () => {
     hero(value).heading.en = "A very long heading ".repeat(6).trim();
     const found = warnings(value);
     expect(found).toContainEqual(expect.stringContaining("the hero has no button"));
-    expect(found).toContainEqual(expect.stringContaining("hero's heading is long"));
+    // The home page's hero has its own, stricter limit, and is not warned about twice.
+    expect(found).toContainEqual(expect.stringContaining("The home headline has 24 words and 119 characters in English"));
+    expect(found).not.toContainEqual(expect.stringContaining("hero's heading is long"));
+    const other = newSection(value, "hero");
+    other.heading = { en: "A very long heading ".repeat(6).trim() };
+    value.pages[1].sections.unshift(other);
+    expect(warnings(value)).toContainEqual(expect.stringContaining("hero's heading is long"));
   });
 
   it("notices a home page that doesn't open with a hero", () => {
