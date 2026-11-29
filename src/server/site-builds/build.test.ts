@@ -277,10 +277,44 @@ describe("pictures in a build", () => {
     expect(widths("person-a")).toEqual([240]);
     expect(widths("beside").sort((a, b) => a - b)).toEqual([256, 480, 640, 800, 1200]);
     const home = pagesOf(site).find((page) => page.path === "index.html")!.html;
-    expect(home).toMatch(/<img src="\/img\/gallery-1-1200\.webp"[^>]* loading="lazy" width="1200" height="800" style="aspect-ratio:1200\/800">/);
+    expect(home).toMatch(/<img src="\/img\/gallery-1-1200\.webp"[^>]* loading="lazy" width="1200" height="800" style="aspect-ratio:1200\/800;background-color:#[0-9a-f]{6}">/);
     expect(home).toContain('<link rel="icon" href="/img/logo-icon.png">');
     expect(site.files.find((file) => file.path === "img/logo-icon.png")?.contentType).toBe("image/png");
   }, 30_000);
+
+  it("gives each photograph its own colour for its box until it has loaded, and none to the logo", async () => {
+    const value = associationWithPictures();
+    const { images, download } = await uploads(value, real);
+    const site = await buildSite({ studioId, specVersion: 2, spec: value }, fontDeps(images, download));
+    const tags = imgs(site).map((entry) => entry.tag);
+    const coloured = tags.filter((tag) => /background-color/.test(tag));
+    // The logo is the hero's picture, the header's and the footer's: see-through, so no colour behind it.
+    const logos = tags.filter((tag) => /src="\/img\/logo-/.test(tag));
+    expect(logos.length).toBeGreaterThanOrEqual(3);
+    for (const tag of logos) expect(tag).not.toContain("background-color");
+    // Every photograph has one: the board's two, the one beside the text and the gallery's.
+    expect(coloured).toHaveLength(tags.length - logos.length);
+    expect(coloured.length).toBeGreaterThanOrEqual(4);
+    for (const tag of coloured) expect(attr(tag, "style")).toMatch(/^(aspect-ratio:\d+\/\d+;)?background-color:#[0-9a-f]{6}$/);
+    // The fixture photographs are grey noise, so their colour is a middle grey.
+    const [r, g, b] = [1, 3, 5].map((at) => parseInt(attr(coloured[0], "style")!.match(/#[0-9a-f]{6}/)![0].slice(at, at + 2), 16));
+    for (const channel of [r, g, b]) expect(Math.abs(channel - 128)).toBeLessThan(12);
+
+    // The company design: on the picture itself, in every language's pages, and never a second time on a frame.
+    const company = companySpec();
+    const made = await uploads(company, real);
+    const built = await buildSite({ studioId, specVersion: 2, spec: company, madeBy: "Axivo" }, fontDeps(made.images, made.download));
+    const pictures = imgs(built).map((entry) => entry.tag);
+    expect(pictures.length).toBeGreaterThan(0);
+    for (const tag of pictures) expect(attr(tag, "style"), tag).toMatch(/(^|;)background-color:#[0-9a-f]{6}$/);
+    for (const page of pagesOf(built)) expect(page.html.replace(/<img\b[^>]*>/g, "")).not.toContain("background-color:#");
+
+    // A picture that could not be read is copied as uploaded and has none.
+    const copies = companySpec();
+    const unread = await uploads(copies, unreadable);
+    const copied = await buildSite({ studioId, specVersion: 2, spec: copies, madeBy: "Axivo" }, fontDeps(unread.images, unread.download));
+    for (const { tag } of imgs(copied)) expect(tag).not.toContain("background-color");
+  }, 60_000);
 
   it("copies a picture it cannot read as uploaded, with a warning, and still builds", async () => {
     const value = associationWithPictures();
@@ -296,10 +330,13 @@ describe("pictures in a build", () => {
   }, 30_000);
 
   it("with Axivo Signature motion, keeps every picture's list of files: the layer changes only the head", async () => {
+    // The same uploads for both builds (a fixture photograph is new noise each time it is made), so each picture has the same colour in both.
+    const made = new Map<string, Awaited<ReturnType<typeof real>>>();
+    const same = async (assetId: string) => made.get(assetId) ?? made.set(assetId, await real(assetId)).get(assetId)!;
     const build = async (motion: boolean) => {
       const value = companySpec();
       if (motion) value.brand.concept = { ...value.brand.concept, signatureMotion: true };
-      const { images, download } = await uploads(value, real);
+      const { images, download } = await uploads(value, same);
       return buildSite({ studioId, specVersion: 2, spec: value, madeBy: "Axivo" }, fontDeps(images, download));
     };
     const [plain, moving] = [await build(false), await build(true)];

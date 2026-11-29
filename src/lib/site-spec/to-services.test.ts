@@ -119,6 +119,21 @@ describe("the café and atelier directions from a spec", () => {
     const formal = servicesContent(spec, images, { prototype: { madeBy: "Axivo" } });
     expect(formal.ok && formal.content.gallery).toBeUndefined();
   });
+
+  it("carries a picture's own colour to the design when a build read it, and leaves out one that is not a colour", () => {
+    const spec = withContactDetails();
+    const ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"];
+    spec.assets.push(...ids.map((fileId, i) => ({ id: `room-${i + 1}`, kind: "photo" as const, alt: { sv: `Rum ${i + 1}` }, origin: "client_supplied" as const, description: "", fileId })));
+    const images = { [ids[0]]: { ...image("img/1.webp"), color: "#3a5f7d" }, [ids[1]]: image("img/2.webp"), [ids[2]]: { ...image("img/3.webp"), color: "red;background:url(https://example.com/x)" } };
+    const result = servicesContent(spec, images, { prototype: { madeBy: "Axivo" } });
+    expect(result.ok ? [] : result.missing).toEqual([]);
+    if (!result.ok) return;
+    const colours = Object.fromEntries(result.content.assets.map((asset) => [asset.id, asset.color]));
+    expect(colours).toMatchObject({ "room-1": "#3a5f7d" });
+    expect(colours["room-2"]).toBeUndefined();
+    expect(colours["room-3"]).toBeUndefined();
+    expect(result.content.assets.find((asset) => asset.id === "room-2")).not.toHaveProperty("color");
+  });
 });
 
 describe("the concept", () => {

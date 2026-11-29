@@ -382,6 +382,49 @@ describe("a built site's own pictures", () => {
     expect(strip(own(true))).toEqual(strip(own(false)));
   });
 
+  it("takes a picture's own colour only as # and six hex digits", () => {
+    const withColour = (color: unknown) => siteContent.safeParse({ ...lindqvist.content, assets: lindqvist.content.assets.map((asset, i) => (i === 0 ? { ...asset, color } : asset)) }).success;
+    for (const good of ["#3a5f7d", "#000000", "#FFFFFF", "#A1b2C3"]) expect(withColour(good), good).toBe(true);
+    expect(siteContent.safeParse(lindqvist.content).success).toBe(true);
+    for (const bad of ["", "red", "#fff", "#12345", "#1234567", "#12345g", "3a5f7d", " #3a5f7d", "#3a5f7d ", "#3a5f7d\n", "rgb(1,2,3)", "#3a5f7d;background:url(https://example.com/x)", '#3a5f7d"><script>', 0x3a5f7d, null]) {
+      expect(withColour(bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("shows a picture's own colour in its box until it has loaded: on the picture itself, in every direction", () => {
+    const coloured = (site: Site, color = "#3a5f7d"): Site => ({ ...site, content: { ...site.content, assets: site.content.assets.map((asset) => ({ ...asset, color })) } });
+    const directions = new Set<string>();
+    // Every invented firm as it is, and the sample firm (which has pictures) drawn in each direction.
+    const each = (["editorial", "formal", "statement", "cafe", "atelier", "clinic"] as const).map((direction) => [`lindqvist as ${direction}`, { ...lindqvist, design: { ...lindqvist.design, direction } }] as [string, Site]);
+    for (const [name, site] of [...all, ...each]) {
+      const plain = imgs(site);
+      const made = imgs(coloured(site));
+      expect(made, name).toHaveLength(plain.length);
+      if (made.length) directions.add(site.design.direction);
+      for (const [i, tag] of made.entries()) {
+        // As the last thing in the picture's own style, after the shape a picture that is never cropped keeps.
+        const style = attr(tag, "style")!;
+        expect(style, `${name}: ${tag}`).toMatch(/^(aspect-ratio:[^;]+;)?background-color:#3a5f7d$/);
+        // Nothing else about the picture changes: what is fetched, its size, how it loads.
+        expect(tag.replace(/ style="[^"]*"/, "")).toBe(plain[i].replace(/ style="[^"]*"/, ""));
+        expect(style.replace(/;?background-color:#3a5f7d$/, "")).toBe(attr(plain[i], "style") ?? "");
+        // Without a colour: nothing at all.
+        expect(plain[i]).not.toContain("background-color");
+      }
+      // Only pictures carry it: the page around them is the same page.
+      const strip = (one: Site) => htmlOf(one).map((file) => file.text.replace(/<img\b[^>]*>/g, "<img>"));
+      expect(strip(coloured(site)), name).toEqual(strip(site));
+    }
+    expect([...directions].sort()).toEqual(["atelier", "cafe", "clinic", "editorial", "formal", "statement"]);
+    // A built site's own picture that keeps its shape keeps it, with the colour beside it.
+    const atelier = all.find(([, site]) => site.design.direction === "atelier" && site.content.gallery)![1];
+    const own: Site = { ...atelier, content: { ...atelier.content, assets: atelier.content.assets.map((asset) => ({ ...asset, src: `/img/${asset.id}-1600.webp`, width: 1600, height: 1000, variants: [{ src: `/img/${asset.id}-1600.webp`, width: 1600 }], color: "#102030" })) } };
+    expect(imgs(own).some((tag) => attr(tag, "style") === "aspect-ratio:1600 / 1000;background-color:#102030")).toBe(true);
+    // Every picture fills its box, so a loaded one covers its colour: the stylesheet never lets one sit inside its box.
+    expect(STYLES).toContain("img{display:block;width:100%;height:auto;object-fit:cover}");
+    expect(STYLES).not.toMatch(/object-fit:(contain|none|scale-down)/);
+  });
+
   it("asks for a wider file when the picture is wider in shape than its frame, since it is cropped to fill it", () => {
     // A 3:2 photo in the 4:5 portrait frames of the people page is drawn 1.88 times as wide as the frame.
     const wide = imgs(own(true, 1500, 1000)).map((tag) => attr(tag, "sizes")!);

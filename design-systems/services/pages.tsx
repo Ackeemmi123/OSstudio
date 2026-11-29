@@ -128,6 +128,11 @@ export function heroPlace(design: SiteDesign, sizes: string, frame?: number | nu
  * narrowest file that fills it. `frame` is the place's shape, width over height, when the stylesheet
  * gives it another than `ratio`: one number, or one for each entry of `sizes`; "own" when the picture
  * keeps its own shape and is never cropped. `width` and `height` only hold its shape before it loads.
+ *
+ * A picture that knows its own colour (a build read it) shows it in its box until the file has arrived.
+ * It sits on the picture itself, so it has the picture's exact box, takes every filter, clip and movement
+ * the picture takes, and is covered wholly once the picture is drawn: every picture fills its box
+ * (`object-fit:cover`), and one with transparency has no colour.
  */
 export function Picture({ asset, ratio, sizes, frame, widths, first, className }: { asset: Asset; ratio: number; sizes: string; frame?: number | number[] | "own"; widths: number[]; first?: boolean; className?: string }) {
   const largest = widths[widths.length - 1];
@@ -135,6 +140,8 @@ export function Picture({ asset, ratio, sizes, frame, widths, first, className }
   const frames = frame ?? ratio;
   // Only a built site's own pictures: a stock picture is cropped to the ratio where it is served.
   const drawn = asset.variants && frames !== "own" ? widerSizes(sizes, Array.isArray(frames) ? frames.map((one) => shape / one) : shape / frames) : sizes;
+  // A picture that keeps its own shape keeps the upload's exactly, whichever width is fetched (a narrower file's height is rounded to a whole pixel).
+  const style: CSSProperties = { ...(asset.variants && frames === "own" ? { aspectRatio: `${asset.width} / ${asset.height}` } : {}), ...(asset.color ? { backgroundColor: asset.color } : {}) };
   return (
     // Static HTML for a published site, with no framework behind it.
     // eslint-disable-next-line @next/next/no-img-element
@@ -143,8 +150,7 @@ export function Picture({ asset, ratio, sizes, frame, widths, first, className }
       src={imageUrl(asset, largest, ratio)}
       srcSet={sourceSet(asset, widths, ratio)}
       sizes={drawn}
-      // A picture that keeps its own shape keeps the upload's exactly, whichever width is fetched (a narrower file's height is rounded to a whole pixel).
-      style={asset.variants && frames === "own" ? { aspectRatio: `${asset.width} / ${asset.height}` } : undefined}
+      style={Object.keys(style).length ? style : undefined}
       alt={asset.alt}
       width={largest}
       height={Math.round(largest / ratio)}

@@ -26,9 +26,10 @@ export interface AssociationOptions {
   files: Record<string, string>;
   /**
    * What a build made of each image: its size in pixels and the same picture at several widths
-   * (files relative to the site root, narrowest first), for the browser to choose from.
+   * (files relative to the site root, narrowest first), for the browser to choose from. And, when
+   * the build read it, the picture's own colour as `#rrggbb`: what its box shows until it has loaded.
    */
-  pictures?: Record<string, { width: number; height: number; variants: { path: string; width: number }[] }>;
+  pictures?: Record<string, { width: number; height: number; variants: { path: string; width: number }[]; color?: string }>;
   /** A small image for the browser tab. Without it the small logo's own file is used. */
   icon?: string;
   /** The file each document list item offers, relative to the site root. */
@@ -299,7 +300,10 @@ function image(site: Site, assetId: string | undefined, attrs: string, slot: key
   // A picture that was drawn at its own size keeps it: with a list of widths a browser would otherwise take the slot's width as its size.
   // And it keeps the upload's exact shape, whichever width is fetched (a narrower file's height is rounded to a whole pixel).
   // A board portrait is cropped to 3:4 by the stylesheet instead.
-  const size = (/\bwidth="/.test(attrs) ? "" : ` width="${picture.width}" height="${picture.height}"`) + (slot === "person" ? "" : ` style="aspect-ratio:${picture.width}/${picture.height}"`);
+  // Its own colour fills its box until the file is there (never a logo's: that one may be see-through), and the picture then covers it wholly.
+  const colour = slot !== "footLogo" && slot !== "brandLogo" && picture.color && /^#[0-9a-f]{6}$/i.test(picture.color) ? `background-color:${picture.color}` : "";
+  const style = [slot === "person" ? "" : `aspect-ratio:${picture.width}/${picture.height}`, colour].filter(Boolean).join(";");
+  const size = (/\bwidth="/.test(attrs) ? "" : ` width="${picture.width}" height="${picture.height}"`) + (style ? ` style="${style}"` : "");
   const sizes = slot === "person" ? personSizes(Math.round((picture.width / picture.height / (3 / 4)) * 100) / 100) : SIZES[slot];
   return `<img src="${escapeHtml(fileUrl(file))}" srcset="${escapeHtml(srcset)}" sizes="${sizes}" alt="${escapeHtml(text(asset.alt, site.locale))}" ${attrs}${size}>`;
 }

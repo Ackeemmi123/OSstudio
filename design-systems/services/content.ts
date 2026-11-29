@@ -14,6 +14,9 @@ const words = (max: number) => z.string().trim().min(1).max(max);
 /** A sentence a visitor reads. A factual claim also says what confirms it. */
 const statement = (max: number) => z.strictObject({ text: words(max), origin: z.enum(ORIGINS), evidence: words(200).optional() });
 
+/** A picture's own colour: `#` and six hex digits, nothing else. */
+export const PICTURE_COLOUR = /^#[0-9a-f]{6}$/i;
+
 const asset = z.strictObject({
   id: words(40),
   /**
@@ -30,6 +33,8 @@ const asset = z.strictObject({
   showsPerson: z.boolean(),
   /** The same picture at several widths, narrowest first: files in the site's folder, for the browser to choose from. */
   variants: z.array(z.strictObject({ src: words(2048), width: z.number().int().positive() })).min(1).max(8).optional(),
+  /** The picture's own colour, which its box shows until the picture has loaded. Written into a `style`, so nothing but six hex digits. */
+  color: z.string().regex(PICTURE_COLOUR).optional(),
 });
 
 const seo = z.strictObject({ title: words(70), description: words(170) });
