@@ -77,6 +77,15 @@ describe("the content contract", () => {
     expect(shape).not.toMatch(/layout|variant|colou?r|font|style/i);
   });
 
+  it("takes a picture by a long signed link, as Studio OS's preview draws an uploaded image", () => {
+    const signed = `https://project.supabase.co/storage/v1/object/sign/client-files/${"a".repeat(36)}/${"b".repeat(36)}.jpg?token=${"x".repeat(700)}`;
+    const content = structuredClone(lindqvist.content) as Site["content"];
+    expect(content.assets.length).toBeGreaterThan(0);
+    content.assets[0] = { ...content.assets[0], src: signed, variants: [{ src: signed, width: 720 }] };
+    expect(siteContent.safeParse(content).success).toBe(true);
+    expect(siteContent.safeParse({ ...content, assets: [{ ...content.assets[0], src: `https://x/${"y".repeat(2100)}` }] }).success).toBe(false);
+  });
+
   it("takes only businesses marked as invented", () => {
     expect(siteContent.safeParse({ ...lindqvist.content, invented: false }).success).toBe(false);
     const withoutMark: Record<string, unknown> = { ...lindqvist.content };
