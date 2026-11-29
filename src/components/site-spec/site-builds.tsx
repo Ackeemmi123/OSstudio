@@ -7,6 +7,7 @@ import { Field, TextInput } from "@/components/ui/field";
 import { Modal, ModalBody, ModalFooter } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { reviewLinkMail } from "@/lib/site-spec/review-mail";
+import { isDraftBuild } from "@/lib/site-spec/draft";
 import { QualityCard } from "@/components/quality/quality-card";
 import { useCallback, useEffect, useState } from "react";
 import { useStudio, useStudioStore } from "@/components/providers/studio-provider";
@@ -27,6 +28,10 @@ function state(build: SiteBuildRecord, now: number): "live" | "expired" | "off" 
  * Builds this version with its spec's design system and lists its builds,
  * each with a private link to send to the client. Shown only when the spec
  * names a design system that builds; the template only previews.
+ *
+ * Before the version is approved, a build is a draft link: the client sees
+ * the site early and can comment and answer questions, but never approve it,
+ * and it is never published (a build made after the approval is).
  */
 export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
   const store = useStudioStore();
@@ -35,6 +40,8 @@ export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
   const [now] = useState(() => Date.now());
   const [sending, setSending] = useState<SiteBuildRecord | null>(null);
   const designSystem = record.spec.brand?.designSystem;
+  const draftVersion = !record.approvedAt;
+  const isDraft = (b: SiteBuildRecord) => isDraftBuild(b, record);
 
   const load = useCallback(() => store.read((r) => (r.listSiteBuilds ? r.listSiteBuilds(record.id) : Promise.resolve([]))), [store, record.id]);
   useEffect(() => {
@@ -101,14 +108,20 @@ export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="site-builds" className="text-[15px] font-medium text-ink">
-            Build the site
+            {draftVersion ? "Draft link" : "Build the site"}
           </h2>
-          <p className="text-[13px] text-ink-subtle">Builds v{record.version} with {designSystem} and gives a private link for 30 days, hidden from search engines.</p>
+          {draftVersion ? (
+            <p className="max-w-2xl text-[13px] text-ink-subtle">
+              Shows the client v{record.version} before it is approved: a private link for 30 days, hidden from search engines and marked as a prototype. The client can comment and answer your questions, but not approve it, and a draft is never published. Pictures whose rights are not decided yet are shown.
+            </p>
+          ) : (
+            <p className="text-[13px] text-ink-subtle">Builds v{record.version} with {designSystem} and gives a private link for 30 days, hidden from search engines.</p>
+          )}
         </div>
         {canEdit ? (
           <Button variant="primary" size="sm" onClick={build} disabled={pending}>
             <Hammer aria-hidden />
-            {pending ? "Building…" : "Build site"}
+            {pending ? "Building…" : draftVersion ? "Make a draft link" : "Build site"}
           </Button>
         ) : null}
       </div>
@@ -117,11 +130,13 @@ export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
         <ul className="flex flex-col divide-y divide-line">
           {builds.filter((b) => state(b, now) === "live" || b.approval).map((b) => {
             const status = state(b, now);
+            const draft = isDraft(b);
             const warnings = b.checks.filter((c) => c.level === "warning");
             return (
               <li key={b.id} className="flex flex-col gap-1 py-2 text-[13px]">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-ink">{DATE.format(new Date(b.createdAt))}</span>
+                  {draft ? <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11.5px] font-medium text-ink-muted">{draftVersion ? "Draft" : "Draft, made before the approval"}</span> : null}
                   <span className="text-ink-subtle">by {b.createdBy}</span>
                   {status === "live" ? (
                     <a href={b.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline underline-offset-2">
@@ -138,13 +153,14 @@ export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
                   ) : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {status === "live" && canEdit && b.reviewsEnabled && !b.approval ? (
+                  {status === "live" && canEdit && b.reviewsEnabled && !b.approval && !draft ? (
                     <Button variant="primary" size="xs" onClick={() => setSending(b)} disabled={pending}>
                       <Send aria-hidden />
                       Send to the client
                     </Button>
                   ) : null}
                   {status === "live" ? <CopyReviewLink link={b.link} /> : null}
+                  {status === "live" && draft ? <span className="text-[12.5px] text-ink-subtle">Copy the link and send it in your own words.</span> : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[12.5px]">
                   {b.approval ? (
@@ -153,11 +169,13 @@ export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
                       {b.approval.role ? `, ${b.approval.role}` : ""} · {DATE.format(new Date(b.approval.at))}
                     </span>
                   ) : (
-                    <span className="text-ink-subtle">{b.reviewsEnabled && status === "live" ? "Not approved by the client yet" : "Client review is off"}</span>
+                    <span className="text-ink-subtle">
+                      {b.reviewsEnabled && status === "live" ? (draft ? "Comments and questions are on; a draft cannot be approved" : "Not approved by the client yet") : "Client review is off"}
+                    </span>
                   )}
                   {status === "live" && canEdit && !b.approval ? (
                     <Button variant="ghost" size="xs" onClick={() => setReviews(b, !b.reviewsEnabled)} disabled={pending}>
-                      {b.reviewsEnabled ? "Turn off client review" : "Turn on client review"}
+                      {b.reviewsEnabled ? (draft ? "Turn off comments" : "Turn off client review") : draft ? "Turn on comments" : "Turn on client review"}
                     </Button>
                   ) : null}
                 </div>

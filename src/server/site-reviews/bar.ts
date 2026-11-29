@@ -18,6 +18,7 @@ const STYLE = `
 #rv-bar button:hover,#rv-panel button:hover{transform:translateY(-1px)}
 #rv-bar button[aria-pressed=true],#rv-panel button.rv-main{background:var(--rv);color:#fff}
 #rv-bar .rv-ok{color:#1f6b3a;font-weight:600;padding:0 8px}
+#rv-bar .rv-draft{color:#5d6472;font-weight:600;padding:0 8px;letter-spacing:.02em}
 #rv-panel .rv-big{font-size:28px;line-height:1;margin:2px 0 8px;color:#1f6b3a}
 #rv-panel p{margin:0 0 8px}
 #rv-panel{position:fixed;right:16px;bottom:76px;z-index:2147483647;width:min(380px,calc(100vw - 32px));max-height:min(70vh,560px);overflow:auto;background:#fff;border:1px solid #e2e2e2;border-radius:16px;padding:18px;box-shadow:0 18px 48px -16px rgba(0,0,0,.35);animation:rv-in .2s ease-out}
@@ -67,8 +68,8 @@ function pick(e){var t=e.target;if(!t||!t.closest||t.closest("#rv-bar,#rv-panel"
 document.addEventListener("mouseover",function(e){if(!mode)return;var t=pick(e);if(hovered&&hovered!==t)hovered.classList.remove("rv-hover");hovered=t;if(t)t.classList.add("rv-hover");},true);
 document.addEventListener("click",function(e){if(!mode)return;var t=pick(e);if(!t)return;e.preventDefault();e.stopPropagation();t.classList.remove("rv-hover");commentOn(t);},true);
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(mode)setMode(false);close();}});
-function draw(){bar.textContent="";bar.appendChild(el("span",{cls:"rv-brand",text:C.name}));var c=el("button",{type:"button","aria-pressed":String(mode),text:mode?W.clickPart:W.comment});c.onclick=function(){close();setMode(!mode);};bar.appendChild(c);var n=state.comments.length,l=el("button",{type:"button",text:W.comments+" ("+n+")"});l.onclick=list;bar.appendChild(l);if(state.questions&&state.questions.length){var q=el("button",{type:"button",text:W.questions+" ("+state.questions.length+")"});q.onclick=questions;bar.appendChild(q);}if(state.approval){bar.appendChild(el("span",{cls:"rv-ok",text:W.approvedBy+" "+state.approval.name}));}else{var a=el("button",{type:"button",cls:"rv-main",text:W.approve});a.style.background=C.color;a.style.color="#fff";a.onclick=approve;bar.appendChild(a);}}
-function welcome(){if(remember("welcomed")||state.approval)return;remember("welcomed","1");open(W.welcomeTitle,[el("p",{text:W.welcome1}),el("p",{text:W.welcome2}),row([el("button",{type:"button",cls:"rv-main",text:W.start})])]);panel.querySelector("button").onclick=close;}
+function draw(){bar.textContent="";bar.appendChild(el("span",{cls:"rv-brand",text:C.name}));var c=el("button",{type:"button","aria-pressed":String(mode),text:mode?W.clickPart:W.comment});c.onclick=function(){close();setMode(!mode);};bar.appendChild(c);var n=state.comments.length,l=el("button",{type:"button",text:W.comments+" ("+n+")"});l.onclick=list;bar.appendChild(l);if(state.questions&&state.questions.length){var q=el("button",{type:"button",text:W.questions+" ("+state.questions.length+")"});q.onclick=questions;bar.appendChild(q);}if(state.approval){bar.appendChild(el("span",{cls:"rv-ok",text:W.approvedBy+" "+state.approval.name}));}else if(C.draft){bar.appendChild(el("span",{cls:"rv-draft",text:W.draft}));}else{var a=el("button",{type:"button",cls:"rv-main",text:W.approve});a.style.background=C.color;a.style.color="#fff";a.onclick=approve;bar.appendChild(a);}}
+function welcome(){if(remember("welcomed")||state.approval)return;remember("welcomed","1");open(W.welcomeTitle,[el("p",{text:W.welcome1}),el("p",{text:C.draft?W.welcomeDraft:W.welcome2}),row([el("button",{type:"button",cls:"rv-main",text:W.start})])]);panel.querySelector("button").onclick=close;}
 document.body.appendChild(bar);draw();load().then(welcome);
 })();`;
 
@@ -84,6 +85,7 @@ export const BAR_WORDS: Record<ReviewLanguage, Record<string, string>> = {
     questionsTitle: "Muutama kysymys meiltä", questionsNote: "Vastatkaa siihen, mihin haluatte, omin sanoin. Vastaukset auttavat meitä kertomaan teistä sivuilla.", sendAnswers: "Lähetä vastaukset", answerOne: "Vastatkaa ainakin yhteen kysymykseen.", gotAnswers: "Saimme vastauksenne.",
     clickPart: "Klikatkaa kohtaa", comment: "Kommentoi", comments: "Kommentit", questions: "Kysymyksiä teille", approvedBy: "Hyväksynyt",
     welcomeTitle: "Tervetuloa", welcome1: "Tämä on uusien verkkosivujenne esikatselu. Klikkailkaa ympäriinsä kuin kävijä.", welcome2: "Jos haluatte muuttaa jotain, painakaa Kommentoi ja klikatkaa kohtaa, jota muutos koskee. Kun olette tyytyväisiä, painakaa Hyväksy.", start: "Aloitetaan",
+    draft: "Luonnos", welcomeDraft: "Tämä on luonnos. Jos haluatte muuttaa jotain, painakaa Kommentoi ja klikatkaa kohtaa, jota muutos koskee. Valmiin version hyväksytte myöhemmin.",
   },
   sv: {
     region: "Granskning", failed: "Något gick fel. Försök igen.", tooMany: "För många meddelanden på kort tid. Försök igen senare.", already: "Det här är redan gjort.",
@@ -95,6 +97,7 @@ export const BAR_WORDS: Record<ReviewLanguage, Record<string, string>> = {
     questionsTitle: "Några frågor från oss", questionsNote: "Svara på det ni vill, i era egna ord. Svaren hjälper oss att berätta om er på sidan.", sendAnswers: "Skicka svaren", answerOne: "Svara på minst en fråga.", gotAnswers: "Vi har fått era svar.",
     clickPart: "Klicka på något", comment: "Kommentera", comments: "Kommentarer", questions: "Frågor till er", approvedBy: "Godkänd av",
     welcomeTitle: "Välkommen", welcome1: "Det här är ett förhandsutkast av er nya webbplats. Klicka runt som en besökare.", welcome2: "Vill ni ändra något: tryck på Kommentera och klicka på det som ska ändras. När ni är nöjda: tryck på Godkänn.", start: "Kom igång",
+    draft: "Utkast", welcomeDraft: "Det här är ett utkast. Vill ni ändra något: tryck på Kommentera och klicka på det som ska ändras. Den färdiga versionen godkänner ni senare.",
   },
   en: {
     region: "Review", failed: "Something went wrong. Please try again.", tooMany: "Too many messages in a short time. Please try again later.", already: "This is already done.",
@@ -106,6 +109,7 @@ export const BAR_WORDS: Record<ReviewLanguage, Record<string, string>> = {
     questionsTitle: "A few questions from us", questionsNote: "Answer what you like, in your own words. Your answers help us tell your story on the site.", sendAnswers: "Send the answers", answerOne: "Answer at least one question.", gotAnswers: "We have your answers.",
     clickPart: "Click a part", comment: "Comment", comments: "Comments", questions: "Questions for you", approvedBy: "Approved by",
     welcomeTitle: "Welcome", welcome1: "This is a preview of your new website. Click around as a visitor would.", welcome2: "To change something, press Comment and click the part it is about. When you are happy, press Approve.", start: "Start",
+    draft: "Draft", welcomeDraft: "This is a draft. To change something, press Comment and click the part it is about. You approve the finished version later.",
   },
 };
 
@@ -115,9 +119,9 @@ export function pageLanguage(html: string): ReviewLanguage {
   return lang === "fi" || lang === "en" ? lang : "sv";
 }
 
-/** The bar's markup for one link, to add before </body>, in the site's language. */
-export function reviewBar(token: string, brand: ShownBrand, lang: ReviewLanguage = "sv"): string {
-  const config = JSON.stringify({ token, lang, name: brand.name, color: /^#[0-9A-Fa-f]{6}$/.test(brand.color) ? brand.color : "#1F2A37", statement: APPROVAL_STATEMENTS[lang], words: BAR_WORDS[lang] }).replace(/</g, "\\u003c");
+/** The bar's markup for one link, to add before </body>, in the site's language. On a draft it takes comments and answers, never an approval. */
+export function reviewBar(token: string, brand: ShownBrand, lang: ReviewLanguage = "sv", draft = false): string {
+  const config = JSON.stringify({ token, lang, draft, name: brand.name, color: /^#[0-9A-Fa-f]{6}$/.test(brand.color) ? brand.color : "#1F2A37", statement: APPROVAL_STATEMENTS[lang], words: BAR_WORDS[lang] }).replace(/</g, "\\u003c");
   return `<style>${STYLE}</style><script>${SCRIPT.replace("CONFIG", config)}</script>`;
 }
 

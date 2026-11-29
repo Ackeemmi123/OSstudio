@@ -47,6 +47,17 @@ describe("client review", () => {
     expect((await postApproval(TOKEN, { name: "Anna", email: "anna@example.fi", agree: true }, deps({ code: "23505" }).d)).status).toBe(409);
   });
 
+  it("never records an approval on a draft link, and does not guess when it cannot tell", async () => {
+    const { d, calls } = deps();
+    const draft = await postApproval(TOKEN, { name: "Anna", email: "anna@example.fi", agree: true }, { ...d, isDraft: async () => true });
+    expect(draft.status).toBe(409);
+    expect(await draft.json()).toMatchObject({ draft: true });
+    const unknown = await postApproval(TOKEN, { name: "Anna", email: "anna@example.fi", agree: true }, { ...d, isDraft: async () => { throw new Error("down"); } });
+    expect(unknown.status).toBe(500);
+    expect(calls).toEqual([]);
+    expect((await postApproval(TOKEN, { name: "Anna", email: "anna@example.fi", agree: true }, { ...d, isDraft: async () => false })).status).toBe(201);
+  });
+
   it("tells the studio only about what was saved", async () => {
     const told: unknown[] = [];
     const ok = { ...deps().d, notify: (_t: string, event: unknown) => void told.push(event) };
@@ -79,6 +90,20 @@ describe("the review bar in the site's language", () => {
     expect(html).toContain("Kommentoi");
     expect(html).toContain(APPROVAL_STATEMENTS.fi);
     expect(html).not.toMatch(/Kommentera|Godkänn|Välkommen/);
+  });
+
+  it("on a draft says it is a draft, in the site's language, and has no approve button", () => {
+    const brand = { name: "Axivo", website: null, email: null, color: "#123456", logoUrl: null };
+    for (const lang of ["fi", "sv", "en"] as const) {
+      const html = reviewBar(TOKEN, brand, lang, true);
+      expect(html).toContain('"draft":true');
+      expect(html).toContain(BAR_WORDS[lang].draft);
+      expect(html).toContain(BAR_WORDS[lang].welcomeDraft);
+      // The script only draws the approve button when the link is not a draft.
+      expect(html).toContain("else if(C.draft)");
+    }
+    expect(reviewBar(TOKEN, brand, "fi")).toContain('"draft":false');
+    expect(BAR_WORDS.fi.welcomeDraft).not.toMatch(/Hyväksy\./);
   });
 
   it("saves the approval statement in the language the client saw", async () => {

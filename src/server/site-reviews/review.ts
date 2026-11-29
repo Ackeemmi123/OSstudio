@@ -62,6 +62,8 @@ export interface ReviewDeps {
   answer: (token: string, answers: { author: string; answers: string[] }) => Promise<{ error?: { code?: string } | null }>;
   /** Tells the studio, after the response, that the client did something on the link. Optional; it never fails the request. */
   notify?: (token: string, event: ReviewEvent) => void;
+  /** Whether the link is a draft (built before its version was approved): it takes comments, never an approval. */
+  isDraft?: (token: string) => Promise<boolean>;
 }
 
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
@@ -94,6 +96,14 @@ export async function postApproval(token: string, body: unknown, deps: ReviewDep
   if (!parsed.success) return json(400, { error: "Write your name and e-mail, and tick the approval." });
   if (parsed.data.website) return json(200, { ok: true });
   const { name, role, email, lang } = parsed.data;
+  // A draft is for looking at and commenting on: the approval belongs to a build of the approved version.
+  let draft: boolean;
+  try {
+    draft = deps.isDraft ? await deps.isDraft(token) : false;
+  } catch {
+    return json(500, { error: "The approval was not saved. Try again." });
+  }
+  if (draft) return json(409, { error: "This is a draft of the website. Comment on it; the finished version comes for approval later.", draft: true });
   const { error } = await deps.approve(token, { name, role, email, statement: lang ? APPROVAL_STATEMENTS[lang] : APPROVAL_STATEMENT });
   if (error?.code === "42501") return closed();
   if (error?.code === "23505") return json(409, { error: "This version is already approved." });

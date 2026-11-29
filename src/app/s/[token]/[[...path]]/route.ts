@@ -3,6 +3,7 @@ import { brandLogoUrl, shownBrand, type AgencyBrand } from "@/lib/domain/agency-
 import { serverSupabase } from "@/server/config";
 import { BUILD_BUCKET } from "@/server/site-builds/build";
 import { serveBuild } from "@/server/site-builds/serve";
+import { draftByToken } from "@/server/site-reviews/draft";
 
 /**
  * A built site behind its private link: /s/<token>/ and the pages under it.
@@ -34,6 +35,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
       const brand = (data ?? {}) as AgencyBrand & { studioName?: string };
       return shownBrand(brand, brand.studioName ?? "", (path) => brandLogoUrl(supabase.url, path));
     },
+    draft: (value) => draftByToken(asServer, value),
     brand: async (studioId) => {
       const { data } = await asServer.rpc("studio_brand", { p_studio: studioId });
       if (!data) return null;

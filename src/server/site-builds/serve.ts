@@ -23,6 +23,8 @@ export interface ServeDeps {
   brand?: (studioId: string) => Promise<ShownBrand | null>;
   /** The agency's brand when the link is open for review, so its pages get the review bar; null otherwise. */
   review?: (token: string) => Promise<ShownBrand | null>;
+  /** Whether the link is a draft, so its bar takes comments but offers no approval. Unknown counts as a draft. */
+  draft?: (token: string) => Promise<boolean>;
 }
 
 const TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
@@ -120,7 +122,10 @@ export async function serveBuild(token: string, segments: readonly string[], dep
   if (type.startsWith("text/html")) {
     let html = withBase(underPrefix(new TextDecoder().decode(body), prefix), prefix, file);
     const brand = deps.review ? await deps.review(token).catch(() => null) : null;
-    if (brand) html = withReviewBar(html, reviewBar(token, brand, pageLanguage(html)));
+    if (brand) {
+      const draft = deps.draft ? await deps.draft(token).catch(() => true) : false;
+      html = withReviewBar(html, reviewBar(token, brand, pageLanguage(html), draft));
+    }
     out = new TextEncoder().encode(html);
   }
   return new Response(out as BodyInit, { status, headers: { ...HEADERS, "Content-Type": type } });

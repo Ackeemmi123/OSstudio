@@ -113,6 +113,15 @@ describe("the review bar", () => {
     review: async () => (open ? brand : null),
   });
 
+  it("on a draft link takes comments but offers no approval, and an unknown link counts as a draft", async () => {
+    const draft = await (await serveBuild(token, [], { ...deps(true), draft: async () => true })).text();
+    const ready = await (await serveBuild(token, [], { ...deps(true), draft: async () => false })).text();
+    const unknown = await (await serveBuild(token, [], { ...deps(true), draft: async () => { throw new Error("down"); } })).text();
+    expect(draft).toContain('"draft":true');
+    expect(ready).toContain('"draft":false');
+    expect(unknown).toContain('"draft":true');
+  });
+
   it("is added to pages of a link open for review, with the agency's name kept as data", async () => {
     const html = await (await serveBuild(token, [], deps(true))).text();
     expect(html).toContain("rv-bar");
