@@ -1,21 +1,30 @@
 /**
  * Awkward content a real client will eventually bring: no photo, no proof, one
  * service, very long words and very long sentences. The design must hold for
- * each of these, in every direction.
+ * each of these, in every direction. A site that is here to show a direction is
+ * the firm of that trade: the café, the interior studio, the clinic.
  */
 import type { Site, SiteDesign } from "../../design-systems/services/content";
 import { pageFolders } from "../../design-systems/services/folders";
 import { SITES } from "./index";
+import { w } from "./parts";
 
-const w = (text: string) => ({ text, origin: "person" as const });
+/** The design a changed site is drawn with: the base's, without a signature part the change took away. */
+function designFor(content: Site["content"], design: SiteDesign): SiteDesign {
+  if (!design.signature || content.signature?.[design.signature]) return design;
+  const rest = { ...design };
+  delete rest.signature;
+  return rest;
+}
 
 function variant(base: Site, direction: SiteDesign["direction"], palette: SiteDesign["palette"], change: (content: Site["content"]) => void): Site {
   const content = structuredClone(base.content);
   change(content);
-  return { content, design: { ...base.design, direction, palette } };
+  return { content, design: designFor(content, { ...base.design, direction, palette }) };
 }
 
-const { lindqvist, kivela, norrsken } = SITES;
+const { lindqvist, kivela, norrsken, kuura, linden } = SITES;
+const wikarHolm = SITES["wikar-holm"];
 
 /** One site with a concept: a hero choice, a signature part, a photo feel and a motion level. */
 function concept(base: Site, design: Partial<SiteDesign> & Pick<SiteDesign, "direction" | "palette">, change: (content: Site["content"]) => void): Site {
@@ -24,58 +33,53 @@ function concept(base: Site, design: Partial<SiteDesign> & Pick<SiteDesign, "dir
   return { content, design: { ...base.design, ...design } };
 }
 
-/** The same photo under a second name, so a proof can show three or four. */
-const again = (content: Site["content"], id: string, as: string) => {
-  const asset = content.assets.find((a) => a.id === id)!;
-  content.assets.push({ ...asset, id: as });
+/** A firm with no usable photo at all: every picture gone, and everything that needs one. */
+const withoutPhotos = (content: Site["content"]) => {
+  content.assets = [];
+  delete content.promise.imageId;
+  delete content.proof.imageId;
+  delete content.about.imageId;
+  content.about.people.forEach((person) => delete person.imageId);
+  delete content.gallery;
+  delete content.projects;
+  if (content.signature) {
+    delete content.signature.everyday;
+    delete content.signature.ownerLine?.imageId;
+  }
 };
 
 export const STRESS_SITES: Record<string, Site> = {
   "concept-editorial-year-full": concept(lindqvist.site, { direction: "editorial", palette: "pine", hero: "full", signature: "year", feel: "warm", motion: "lively" }, (c) => {
     c.signature = { year: { year: "2009", heading: w("Since 2009, one office on the same street."), events: [{ when: "2009", text: w("Anna opens the office with three clients.") }, { when: "2016", text: w("Payroll added, for the first café on the street.") }, { when: "Today", text: w("About a hundred owner-run companies.") }] } };
   }),
-  "concept-editorial-everyday": concept(lindqvist.site, { direction: "editorial", palette: "timber", signature: "everyday", feel: "grain" }, (c) => {
-    again(c, "documents", "documents-2");
-    again(c, "anna", "anna-2");
-    c.signature = { everyday: { label: "An ordinary Tuesday", heading: w("What a month of bookkeeping looks like from here."), items: [{ imageId: "documents", when: "08.30", text: w("Receipts from the weekend, sorted before coffee.") }, { imageId: "anna-2", when: "11.00", text: w("Questions answered before noon, as promised.") }, { imageId: "documents-2", when: "15.00", text: w("The one-page summary goes out.") }] } };
-  }),
+  "concept-editorial-everyday": concept(lindqvist.site, { direction: "editorial", palette: "timber", signature: "everyday", feel: "grain" }, () => undefined),
   "concept-formal-owner": concept(kivela.site, { direction: "formal", palette: "oxblood", hero: "type", signature: "ownerLine", feel: "mono" }, (c) => {
     c.signature = { ownerLine: { text: w("Perheyrityksen omistajanvaihdos ei ole kauppa vaan sukupolvien välinen sopimus. Siihen kannattaa käyttää aikaa."), who: "Juhani Kivelä", role: "Asianajaja, osakas", imageId: "juhani", consent: "invented_test_data" } };
   }),
-  "concept-cafe-season-full": concept(lindqvist.site, { direction: "cafe", palette: "terracotta", hero: "full", signature: "season", motion: "lively" }, (c) => {
-    c.signature = { season: { label: "This month", title: w("Year-end, done before Christmas"), text: w("Send us the year's receipts by 10 December and the accounts are ready before the holidays."), price: w("From €900") } };
-  }),
-  "concept-atelier-area": concept(kivela.site, { direction: "atelier", palette: "slate", signature: "area", feel: "grain" }, (c) => {
-    c.signature = { area: { label: "Missä toimimme", heading: w("Pirkanmaalta koko Länsi-Suomeen."), text: w("Tapaamme asiakkaat heidän omissa tiloissaan, kun se sopii paremmin."), places: [{ name: "Tampere", note: w("toimisto") }, { name: "Nokia" }, { name: "Valkeakoski" }, { name: "Pori", note: w("sopimuksen mukaan") }] } };
-  }),
+  // The café's own season: what is on now, with the photo behind the words.
+  "concept-cafe-season-full": concept(kuura.site, { direction: "cafe", palette: "terracotta", hero: "full", signature: "season", motion: "lively" }, () => undefined),
+  // The studio's own area: where it works, with its photos given a grain.
+  "concept-atelier-area": concept(wikarHolm.site, { direction: "atelier", palette: "slate", signature: "area", feel: "grain" }, () => undefined),
   "concept-statement-numbers": concept(norrsken.site, { direction: "statement", palette: "signal", signature: "numbers", motion: "lively" }, (c) => {
     c.signature = { numbers: { label: "Siffror från verkstaden", items: [{ value: "1 200", text: w("utryckningar förra året") }, { value: "45 min", text: w("i snitt till dörren i Åbo") }, { value: "24/7", text: w("jour, också på helger") }] } };
   }),
 
-  "cafe-priced-note": variant(lindqvist.site, "cafe", "terracotta", (c) => {
-    c.services.items[1] = { ...c.services.items[1], price: w("12 €") };
+  // The note pinned to the photo shows the first thing with a price.
+  "cafe-priced-note": variant(kuura.site, "cafe", "terracotta", (c) => {
+    c.services.items[0] = { ...c.services.items[0], price: w("12 €") };
   }),
-  "cafe-no-photo-no-hours": variant(lindqvist.site, "cafe", "ochre", (c) => {
-    c.assets = [];
-    delete c.promise.imageId;
-    delete c.proof.imageId;
-    delete c.about.imageId;
-    c.about.people.forEach((person) => delete person.imageId);
+  "cafe-no-photo-no-hours": variant(kuura.site, "cafe", "ochre", (c) => {
+    withoutPhotos(c);
     delete c.business.hours;
+    delete c.business.openingHours;
     delete c.business.address;
     c.services.items.forEach((item) => delete item.price);
   }),
-  "atelier-gallery": variant(lindqvist.site, "atelier", "slate", (c) => {
-    c.gallery = { label: "Selected work", heading: w("Rooms we have finished"), items: c.assets.map((asset) => ({ imageId: asset.id, caption: w(asset.alt) })) };
+  "atelier-gallery": variant(wikarHolm.site, "atelier", "slate", () => undefined),
+  "atelier-no-gallery": variant(wikarHolm.site, "atelier", "verdigris", (c) => {
+    delete c.gallery;
   }),
-  "atelier-no-gallery": variant(kivela.site, "atelier", "verdigris", () => undefined),
-  "no-photo-editorial": variant(lindqvist.site, "editorial", "pine", (c) => {
-    c.assets = [];
-    delete c.promise.imageId;
-    delete c.proof.imageId;
-    delete c.about.imageId;
-    c.about.people.forEach((person) => delete person.imageId);
-  }),
+  "no-photo-editorial": variant(lindqvist.site, "editorial", "pine", withoutPhotos),
   "no-proof-formal": variant(kivela.site, "formal", "oxblood", (c) => {
     c.proof = { quotes: [], credentials: [] };
     c.about.people = [];
@@ -96,10 +100,7 @@ export const STRESS_SITES: Record<string, Site> = {
     c.about.heading = w("Perheyritysten omistajanvaihdosasiantuntijat");
   }),
   "long-finnish-statement": variant(kivela.site, "statement", "signal", (c) => {
-    c.assets = [];
-    delete c.promise.imageId;
-    delete c.about.imageId;
-    c.about.people.forEach((person) => delete person.imageId);
+    withoutPhotos(c);
     c.promise.headline = w("Lämpöpumppuasennuspalvelut taloyhtiöille");
     delete c.promise.turn;
     c.promise.action = { label: "Soita asennusneuvontapalveluumme", by: "phone" };
@@ -134,7 +135,7 @@ export const LANGUAGE_SITES: Record<string, Site[]> = {
   "languages-editorial-two": inLanguages(lindqvist.site, "editorial", "pine", ["en", "fi"], "Lindqvist"),
   "languages-formal-two": inLanguages(kivela.site, "formal", "oxblood", ["fi", "sv"]),
   "languages-statement-three": inLanguages(norrsken.site, "statement", "signal", ["sv", "fi", "en"]),
-  "languages-cafe-two": inLanguages(lindqvist.site, "cafe", "terracotta", ["en", "sv"], "Lindqvist & Co"),
-  "languages-atelier-three": inLanguages(kivela.site, "atelier", "slate", ["fi", "sv", "en"], "Kivelä"),
-  "languages-clinic-two": inLanguages(lindqvist.site, "clinic", "teal", ["en", "fi"]),
+  "languages-cafe-two": inLanguages(kuura.site, "cafe", "terracotta", ["fi", "sv"], "Kahvila Kuura"),
+  "languages-atelier-three": inLanguages(wikarHolm.site, "atelier", "slate", ["sv", "fi", "en"], "Wikar"),
+  "languages-clinic-two": inLanguages(linden.site, "clinic", "teal", ["en", "fi"]),
 };

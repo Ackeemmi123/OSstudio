@@ -2,8 +2,10 @@ import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { it } from "vitest";
+import { build as buildAssociation } from "../design-systems/association";
 import { build, FONT_FILES } from "../design-systems/services";
 import { SITES } from "./sites";
+import { ASSOCIATION_SITES } from "./sites/association";
 import { LANGUAGE_SITES, STRESS_SITES } from "./sites/stress";
 
 /**
@@ -12,7 +14,8 @@ import { LANGUAGE_SITES, STRESS_SITES } from "./sites/stress";
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-function write(name: string, files: ReturnType<typeof build>) {
+/** `fonts`: the company design's own font files. The association design uses the visitor's, and has none. */
+function write(name: string, files: { path: string; text: string }[], fonts = true) {
   const out = path.join(here, "out", name);
   rmSync(out, { recursive: true, force: true });
   for (const file of files) {
@@ -20,6 +23,7 @@ function write(name: string, files: ReturnType<typeof build>) {
     mkdirSync(path.dirname(target), { recursive: true });
     writeFileSync(target, file.text);
   }
+  if (!fonts) return;
   mkdirSync(path.join(out, "fonts"), { recursive: true });
   for (const font of FONT_FILES) copyFileSync(path.join(here, "../design-systems/services/fonts", font), path.join(out, "fonts", font));
 }
@@ -32,4 +36,6 @@ it("builds every site", () => {
   for (const [name, site] of Object.entries(STRESS_SITES)) write(`stress-${name}`, build(site));
   // A site in several languages: every language's files in the one folder, the main language's at its top.
   for (const [name, sites] of Object.entries(LANGUAGE_SITES)) write(`stress-${name}`, sites.flatMap((site) => build(site)));
+  // The association design's own proof: built from a website spec, its pictures by address.
+  for (const [name, { spec, options }] of Object.entries(ASSOCIATION_SITES)) write(name, buildAssociation(spec, options), false);
 });
