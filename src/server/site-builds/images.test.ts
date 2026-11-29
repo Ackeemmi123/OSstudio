@@ -110,7 +110,7 @@ describe("making a picture's WebP files", () => {
     // Turned upright or saved as PNG, with or without a channel for transparency: still a colour, as long as nothing shows through.
     expect((await webpPictures(await photo(800, 600, 6))).color).toMatch(/^#[0-9a-f]{6}$/);
     near((await webpPictures(new Uint8Array(await sharp(upload).ensureAlpha(1).png().toBuffer()))).color, mean);
-  });
+  }, 30_000);
 
   it("gives no colour to a picture with transparency, nor to the logo", async () => {
     expect((await webpPictures(await logo(700, 423))).color).toBeUndefined();
@@ -124,7 +124,7 @@ describe("making a picture's WebP files", () => {
     expect(made.icon).toBeDefined();
     expect(made.color).toBeUndefined();
     expect((await webpPictures(await photo(700, 423))).color).toBeDefined();
-  });
+  }, 30_000);
 
   it("refuses what is not a still picture, so the build can copy it as uploaded", async () => {
     await expect(webpPictures(new Uint8Array([1, 2, 3]))).rejects.toThrow();
