@@ -16,8 +16,11 @@ const statement = (max: number) => z.strictObject({ text: words(max), origin: z.
 
 const asset = z.strictObject({
   id: words(40),
-  /** A file in the site's folder, or for this proof a licensed stock image by address. */
-  src: words(300),
+  /**
+   * A file in the site's folder; for a proof, a licensed stock image by address; in Studio OS's preview,
+   * a signed link to the stored image, which runs to several hundred characters.
+   */
+  src: words(2048),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   alt: words(200),
@@ -26,7 +29,7 @@ const asset = z.strictObject({
   /** Whether a person is recognisable, so consent can be asked for. */
   showsPerson: z.boolean(),
   /** The same picture at several widths, narrowest first: files in the site's folder, for the browser to choose from. */
-  variants: z.array(z.strictObject({ src: words(300), width: z.number().int().positive() })).min(1).max(8).optional(),
+  variants: z.array(z.strictObject({ src: words(2048), width: z.number().int().positive() })).min(1).max(8).optional(),
 });
 
 const seo = z.strictObject({ title: words(70), description: words(170) });
