@@ -18,6 +18,30 @@ describe("drawing a spec with the company design", () => {
     for (const path of Object.values(result.pages)) expect(paths).toContain(path);
   });
 
+  it("shows the hero's second button where the direction links to what the button names", () => {
+    const withSecond = (direction: "formal" | "editorial" | "statement", target: "services" | "top") => {
+      const spec = companySpec();
+      spec.brand.servicesStyle = { direction, palette: "pine" };
+      const home = spec.pages[0];
+      const hero = home.sections.find((s) => s.kind === "hero");
+      const services = home.sections.find((s) => s.kind === "services");
+      if (hero?.kind !== "hero" || !services) throw new Error("The services template has a hero and services on its home page.");
+      hero.buttons = [hero.buttons[0], { label: { sv: "Våra tjänster" }, targetPageId: home.id, ...(target === "services" ? { targetSectionId: services.id } : {}) }];
+      const result = servicesContent(spec, {}, { prototype: { madeBy: "Axivo" } });
+      if (!result.ok) throw new Error(result.missing.join(" "));
+      expect(siteContent.safeParse(result.content).success).toBe(true);
+      return { secondAction: result.content.promise.secondAction, home: build({ content: result.content, design: result.design }).find((file) => file.path === "index.html")?.text ?? "" };
+    };
+    for (const direction of ["formal", "editorial"] as const) {
+      const shown = withSecond(direction, "services");
+      expect(shown.secondAction, direction).toBe("Våra tjänster");
+      expect(shown.home, direction).toContain('<a class="link-action" href="#services">Våra tjänster</a>');
+      expect(withSecond(direction, "top").secondAction, `${direction}, a button to the top of the page`).toBeUndefined();
+    }
+    // Statement draws its second link to the form, so a button to the services is not passed on there.
+    expect(withSecond("statement", "services").secondAction).toBeUndefined();
+  });
+
   it("uses the style the spec chose", () => {
     const spec = companySpec();
     spec.brand.servicesStyle = { direction: "statement", palette: "ember", motif: "pipe" };

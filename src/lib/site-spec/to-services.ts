@@ -43,6 +43,11 @@ const ABOUT = /^(om|about|om-oss|meista|meist|tietoa|about-us)/;
 const PRIVACY = PRIVACY_ADDRESS;
 const PUBLICATIONS = /(julkaisu|publikation|publication|skrifter)/;
 const PAGE_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/**
+ * Where a direction's second hero link goes on the home page (formal.tsx, editorial.tsx). Statement and café
+ * also draw one, to the closing form and the visit details, which no single spec section matches, so not yet.
+ */
+const SECOND_ACTION_GOES_TO: Partial<Record<string, SiteSpecSection["kind"]>> = { editorial: "services", formal: "services" };
 const MENU = /^(meny|menu|ruokalista|lista|matsedel|lounas|lunch|ruoka)/;
 const PROJECTS = /^(projekt|projects|portfolio|kohteet|tyot|tyomme|arbeten|referens|work)/;
 
@@ -246,6 +251,12 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
   const hero = firstOf("hero", home);
   if (!hero) missing.push("The home page needs a hero section.");
   const button = hero?.buttons[0] ?? (spec.strategy.primaryCta ? { label: spec.strategy.primaryCta.label } : undefined);
+  // The hero's second button. Each direction that draws one links it to a fixed part of the home page, so it is
+  // passed on only when the spec's button goes to that same part: its label must say where the link goes.
+  const second = hero?.buttons[1];
+  const secondGoesTo = second && second.targetPageId === home.id ? home.sections.find((section) => section.id === second.targetSectionId)?.kind : undefined;
+  const secondLabel = t(second?.label, locale);
+  const secondAction = secondLabel && secondGoesTo && SECOND_ACTION_GOES_TO[spec.brand.servicesStyle?.direction ?? "editorial"] === secondGoesTo ? secondLabel.slice(0, 36) : undefined;
   const heroOrigin = originOf(hero?.source);
   const headline = t(hero?.heading, locale);
   const turn = t(hero?.emphasis, locale);
@@ -255,6 +266,7 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
     ...(turn && headline.endsWith(turn) ? { turn: turn.slice(0, 60) } : {}),
     why: need("The hero's subheading", t(hero?.subheading, locale), 280, heroOrigin),
     action: { label: (t(button?.label, locale) || w.contact).slice(0, 36), by: bookingHref ? "booking" : "form" },
+    ...(secondAction ? { secondAction } : {}),
     ...(t(hero?.reassurance, locale) ? { reassurance: need("The hero's reassurance line", t(hero?.reassurance, locale), 140, heroOrigin) } : {}),
     ...(imageId(hero?.mediaAssetId) ? { imageId: imageId(hero?.mediaAssetId) } : {}),
   };
