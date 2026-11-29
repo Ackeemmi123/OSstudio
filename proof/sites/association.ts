@@ -71,7 +71,7 @@ const spec = {
           id: "together",
           kind: "text_media",
           variant: "image_left",
-          heading: fi("Yhdessä tekeminen kuuluu asiaan"),
+          heading: fi("Tehdään yhdessä"),
           body: fi("Keväällä kunnostamme polut ja kompostit talkoilla, ja kesällä kastelemme yhteiset lavat vuorotellen.\n\nUusi jäsen saa ensimmäiseksi kesäksi kummin, joka neuvoo alkuun."),
           mediaAssetId: "talkoot",
           buttons: [],

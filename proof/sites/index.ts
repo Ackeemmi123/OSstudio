@@ -28,9 +28,9 @@ const lindqvist: Site = {
       photo("documents", "1450101499163-c8848c66ca85", 2000, 1333, "Someone going through printed documents and signing a page", false),
       photo("mikael", "1770510067230-1059f0776b3a", 3058, 3764, "Mikael Koski by the office windows, in a dark shirt and glasses", true),
       photo("meeting", "1758691737207-e75821e080cb", 3840, 2160, "Two women talking across a desk in a bright office", true),
-      photo("receipts", "1772588627342-5ec373e236d8", 7008, 4672, "Hands checking a printed form against a calculator, with a cup of coffee beside it", false),
+      photo("paperwork", "1632152053640-da3a8b3ee812", 4240, 2384, "Printed pages with a pen laid across them on a dark wooden desk", false),
       photo("papers", "1775163024488-e88e4a71179f", 6000, 4000, "Two people going through printed pages together at a grey table", false),
-      photo("summary", "1511376868136-742c0de8c9a8", 5472, 3648, "Hands typing on a laptop at a wooden desk, with a calculator beside it", false),
+      photo("summary", "1631557777232-a2632ae3c67d", 4240, 2384, "A laptop, a cup of coffee and printed pages with a pen on a wooden desk", false),
     ],
     promise: {
       whoFor: w("Accounting for small companies in Helsinki"),
@@ -89,7 +89,7 @@ const lindqvist: Site = {
         label: "An ordinary Tuesday",
         heading: w("A month of bookkeeping, seen from here."),
         items: [
-          { imageId: "receipts", when: "08.30", text: w("Receipts from the weekend, sorted before coffee.") },
+          { imageId: "paperwork", when: "08.30", text: w("Last week's paperwork, sorted before coffee.") },
           { imageId: "papers", when: "11.00", text: w("A client's questions, answered at the table.") },
           { imageId: "summary", when: "15.00", text: w("The one-page summary goes out.") },
         ],
@@ -272,9 +272,7 @@ const norrsken: Site = {
       photo("henrik", "1676210134188-4c05dd172f89", 5108, 3831, "Henrik Back skruvar på vattenlåset under en diskbänk", true),
       photo("ventiler", "1676210133055-eab6ef033ce3", 3383, 4459, "En rörmokare byter ventiler i ett köksskåp", false),
       photo("koppling", "1676210134190-3f2c0d5cf58d", 5108, 3831, "Händer som drar åt en koppling under en diskbänk", false),
-      photo("bilen", "1675428133635-7f363d150e18", 2334, 3500, "Verktyg och maskiner packade i lådorna i en servicebil", false),
-      photo("verktyg", "1580401410158-1f0b0a406762", 5059, 2898, "En rörtång och en polygrip på en handduk bredvid en avloppssil", false),
-    ],
+      photo("bilen", "1675428133635-7f363d150e18", 2334, 3500, "Verktyg och maskiner packade i lådorna i en servicebil", false),    ],
     promise: {
       whoFor: w("Rörmokare i Vasaregionen"),
       headline: w("Läcker det? Vi är hos dig inom två timmar."),
@@ -339,7 +337,7 @@ const norrsken: Site = {
       heading: w("Tre rörmokare och en bil var."),
       lead: w("Norrsken VVS är ett litet företag i Vasa. Vi har inga säljare och ingen växel."),
       story: [w("Företaget startades 2014 av Henrik Back. Vi tar de jobb vi hinner med, och vi svarar själva i telefonen.")],
-      imageId: "verktyg",
+      imageId: "koppling",
       peopleLabel: "Vi som kommer",
       people: [
         { name: "Henrik Back", role: w("Grundare, rörmokare"), imageId: "henrik", consent: "invented_test_data" },
