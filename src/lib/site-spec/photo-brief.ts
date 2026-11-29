@@ -3,9 +3,11 @@
  * how to take them, worked out from the spec's concept, direction, industry
  * and sections. Real photos of the client's own place, people and work are
  * what make a site human, so the brief is concrete enough to send to the
- * client as it is. Pure: no database, no AI.
+ * client as it is. What it asks for adds up to at least the fewest own photos
+ * the site's direction needs (first-impression.ts). Pure: no database, no AI.
  */
 import type { SiteLocale } from "./catalog";
+import { OWN_PHOTOS_NEEDED } from "./first-impression";
 import type { Industry } from "./industries";
 import type { SiteSpec } from "./schema";
 
@@ -20,10 +22,11 @@ export interface PhotoNeed {
 }
 
 /** What each photo is, and how to take it, in the site's language. */
-const TEXT: Record<SiteLocale, { intro: string; outro: string; slots: Record<PhotoSlot, { what: string; how: string }>; heroFull: { what: string; how: string }; heroSplit: { what: string; how: string }; plus: string; industry: Record<Industry, string>; mono: string }> = {
+const TEXT: Record<SiteLocale, { intro: string; outro: string; /** `{n}` is the number. */ total: string; slots: Record<PhotoSlot, { what: string; how: string }>; heroFull: { what: string; how: string }; heroSplit: { what: string; how: string }; plus: string; industry: Record<Industry, string>; mono: string }> = {
   sv: {
     intro: "Här är bilderna som gör er webbplats till er egen. Mobilkamera räcker, så länge ljuset är bra.",
     outro: "Skicka bilderna i full storlek. Vi väljer, beskär och anpassar dem, och ni godkänner allt innan något publiceras.",
+    total: "Sammanlagt behöver webbplatsen minst {n} egna bilder.",
     heroSplit: { what: "Ett porträtt av dig, eller en närbild av ert arbete", how: "Stående bild, dagsljus från sidan, lugn bakgrund. Titta gärna mot kameran." },
     heroFull: { what: "En bred bild av er plats eller ert arbete", how: "Liggande bild, dagsljus, ingen blixt. Lämna luft upptill och till vänster, där texten hamnar." },
     slots: {
@@ -50,6 +53,7 @@ const TEXT: Record<SiteLocale, { intro: string; outro: string; slots: Record<Pho
   fi: {
     intro: "Nämä kuvat tekevät verkkosivustosta teidän näköisenne. Puhelimen kamera riittää, kunhan valo on hyvä.",
     outro: "Lähettäkää kuvat täysikokoisina. Valitsemme, rajaamme ja sovitamme ne, ja te hyväksytte kaiken ennen julkaisua.",
+    total: "Sivusto tarvitsee yhteensä vähintään {n} omaa kuvaa.",
     heroSplit: { what: "Muotokuva sinusta tai lähikuva työstänne", how: "Pystykuva, sivulta tuleva päivänvalo, rauhallinen tausta. Katso mielellään kameraan." },
     heroFull: { what: "Laaja kuva paikastanne tai työstänne", how: "Vaakakuva, päivänvalo, ei salamaa. Jätä tilaa ylös ja vasemmalle, johon teksti tulee." },
     slots: {
@@ -76,6 +80,7 @@ const TEXT: Record<SiteLocale, { intro: string; outro: string; slots: Record<Pho
   en: {
     intro: "These are the photos that make your website your own. A phone camera is enough, as long as the light is good.",
     outro: "Send the photos at full size. We choose, crop and fit them, and you approve everything before anything is published.",
+    total: "In all, the site needs at least {n} photos of your own.",
     heroSplit: { what: "A portrait of you, or a close-up of your work", how: "Portrait format, daylight from the side, a calm background. Looking at the camera is good." },
     heroFull: { what: "A wide photo of your place or your work", how: "Landscape format, daylight, no flash. Leave room at the top and on the left, where the words go." },
     slots: {
@@ -101,7 +106,15 @@ const TEXT: Record<SiteLocale, { intro: string; outro: string; slots: Record<Pho
   },
 };
 
-/** Which photos the site needs, from the concept and what the spec holds. */
+/** The fewest of the client's own photos this site needs, from its direction. Zero for other designs, which have no brief. */
+export function photosNeeded(spec: SiteSpec): number {
+  return spec.brand.designSystem === "services@0.1" ? OWN_PHOTOS_NEEDED[spec.brand.servicesStyle?.direction ?? "editorial"] : 0;
+}
+
+/**
+ * Which photos the site needs, from the concept and what the spec holds. The photos marked as
+ * needed add up to at least the direction's minimum: photos of the work make up what the rest leave.
+ */
 export function photoNeeds(spec: SiteSpec): PhotoNeed[] {
   if (spec.brand.designSystem !== "services@0.1") return [];
   const concept = spec.brand.concept ?? {};
@@ -113,9 +126,23 @@ export function photoNeeds(spec: SiteSpec): PhotoNeed[] {
   if (concept.signature === "ownerLine") needs.push({ slot: "owner", count: "1", required: false });
   const team = sections.find((s) => s.kind === "team");
   if (team && "items" in team && team.items.length) needs.push({ slot: "team", count: String(team.items.length), required: true });
-  if (direction === "atelier" || direction === "cafe" || sections.some((s) => s.kind === "gallery")) needs.push({ slot: "work", count: "4–8", required: direction === "atelier" });
-  else needs.push({ slot: "work", count: "2–4", required: false });
-  needs.push({ slot: "place", count: "1–2", required: false });
+  const asked = (concept.hero !== "type" ? 1 : 0) + (concept.signature === "everyday" ? 3 : 0) + (team && "items" in team ? team.items.length : 0);
+  const left = photosNeeded(spec) - asked;
+  const gallery = direction === "atelier" || direction === "cafe" || sections.some((s) => s.kind === "gallery");
+  // Where finished work is what the site shows (a studio, a café, a trade), the photos still needed are of the work.
+  // A law firm, an accountant or a clinic shows its place and its people at work instead.
+  const workShows = gallery || direction === "statement";
+  const [low, high] = gallery ? [4, 8] : [2, 4];
+  const range = (from: number, min: number, max: number) => `${from}–${from > min ? Math.max(max, from + 2) : max}`;
+  if (workShows) {
+    const from = Math.max(low, left);
+    needs.push({ slot: "work", count: range(from, low, high), required: left > 0 || direction === "atelier" });
+    needs.push({ slot: "place", count: "1–2", required: false });
+  } else {
+    needs.push({ slot: "work", count: `${low}–${high}`, required: false });
+    const from = Math.max(1, left);
+    needs.push({ slot: "place", count: range(from, 1, 2), required: left > 0 });
+  }
   return needs;
 }
 
@@ -134,7 +161,7 @@ export function photoBriefText(spec: SiteSpec): string {
     const text = need.slot === "hero" ? (spec.brand.concept?.hero === "full" ? words.heroFull : words.heroSplit) : words.slots[need.slot];
     return `${i + 1}. ${text.what} (${need.count})${need.required ? "" : `, ${words.plus.toLowerCase()}`}\n   ${text.how}`;
   });
-  return [words.intro, "", ...lines, "", words.industry[industry], ...(spec.brand.concept?.feel === "mono" ? [words.mono] : []), "", words.outro].join("\n");
+  return [words.intro, "", ...lines, "", words.total.replace("{n}", String(photosNeeded(spec))), words.industry[industry], ...(spec.brand.concept?.feel === "mono" ? [words.mono] : []), "", words.outro].join("\n");
 }
 
 /** One line per need, in English, for the studio's own view. */

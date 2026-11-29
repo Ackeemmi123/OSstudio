@@ -51,3 +51,7 @@ To look at a site: `python3 -m http.server 3210 --directory proof/out`
 - Motion is checked in Chrome only: that it hides no words and stops when a
   visitor asks their device for reduced motion. Whether it feels right is a person's call.
 - QA uses the machine's own Chrome, and does not yet run in CI.
+- QA counts the lines of the home headline at 390 px and warns over three. It fails
+  nothing yet: several of these sites run longer, and shortening them is the owner's call.
+- A page's full weight is not measured. The photos here are stock loaded from outside,
+  so the figure would say nothing about a client's site; QA reports the weight without photos.

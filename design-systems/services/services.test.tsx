@@ -357,6 +357,123 @@ describe("web fonts", () => {
   });
 });
 
+describe("the hero on a phone: the picture first in café, atelier and clinic", () => {
+  const DIRECTIONS = ["cafe", "atelier", "clinic"] as const;
+  const drawn = (direction: Site["design"]["direction"], hero: "split" | "full", change: (asset: Site["content"]["assets"][number]) => Site["content"]["assets"][number] = (asset) => asset): string => {
+    const site: Site = { ...lindqvist, content: { ...lindqvist.content, assets: lindqvist.content.assets.map(change) }, design: { ...lindqvist.design, direction, hero } };
+    const home = htmlOf(site)[0].text;
+    const from = home.indexOf('<section class="hero ');
+    return home.slice(from, home.indexOf("</section>", from));
+  };
+  const attr = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
+  const picture = (hero: string) => hero.match(/<img\b[^>]*>/)![0];
+  const asOwn = (width: number, height: number) => (asset: Site["content"]["assets"][number]) => ({ ...asset, src: `/img/${asset.id}-1600.webp`, width, height, variants: [320, 640, 960, 1600].map((step) => ({ src: `/img/${asset.id}-${step}.webp`, width: step })) });
+  /** The block of rules that reorders the hero, with its `@media` condition. */
+  const phone = (() => {
+    const at = STYLES.indexOf(".d-cafe .hero--arch .hero-image{display:contents}");
+    const from = STYLES.lastIndexOf("@media", at);
+    let depth = 0;
+    for (let i = STYLES.indexOf("{", from); i < STYLES.length; i += 1) {
+      if (STYLES[i] === "{") depth += 1;
+      if (STYLES[i] === "}" && --depth === 0) return STYLES.slice(from, i + 1);
+    }
+    throw new Error("The phone block does not close.");
+  })();
+
+  it("keeps the words first in the HTML, with the headline as the first heading, in both hero variants", () => {
+    for (const direction of DIRECTIONS) {
+      for (const variant of ["split", "full"] as const) {
+        const hero = drawn(direction, variant);
+        const where = `${direction} ${variant}`;
+        expect(hero.indexOf("<h1"), where).toBeGreaterThan(0);
+        expect(hero.indexOf("<h1"), where).toBeLessThan(hero.indexOf("<img"));
+        expect(hero.indexOf("hero-why"), where).toBeLessThan(hero.indexOf("<img"));
+        expect(hero.match(/<h[1-6]\b/g), where).toEqual(["<h1"]);
+        expect(hero.includes("hero--full"), where).toBe(variant === "full");
+      }
+    }
+  });
+
+  it("reorders only below 821 px, and only these three directions", () => {
+    expect(phone.startsWith("@media (max-width:820px){")).toBe(true);
+    expect(phone).not.toMatch(/\.d-(formal|editorial|statement)\b/);
+    for (const rule of phone.replace(/\/\*[^]*?\*\//g, "").match(/[^{}]+\{[^{}]*\}/g)!.map((one) => one.replace(/^@media[^{]*\{/, "").trim())) {
+      // Every rule names its direction: nothing here can reach another direction's hero.
+      for (const selector of rule.slice(0, rule.indexOf("{")).split(",")) expect(selector.trim(), rule).toMatch(/^\.d-(cafe|atelier|clinic) /);
+    }
+    // The block comes after the full hero's own rules, which it sets aside on a phone.
+    expect(STYLES.indexOf(phone)).toBeGreaterThan(STYLES.indexOf(".hero--full .hero-image{position:absolute;inset:0;"));
+  });
+
+  it("draws the picture before the words, in its own block, in each direction", () => {
+    // Café: the arch and the note become the hero's own grid items; the arch goes first, the note after the words.
+    expect(phone).toContain(".d-cafe .hero--arch .hero-image{display:contents}");
+    expect(phone).toMatch(/\.d-cafe \.hero--arch \.arch\{grid-column:1\/-1;order:-1;/);
+    expect(phone).toMatch(/\.d-cafe \.hero--arch \.pinned\{grid-column:1\/-1;position:static;/);
+    // Atelier and clinic: the figure itself goes first, in the flow (a full hero's is no longer laid behind the words).
+    expect(phone).toMatch(/\.d-atelier \.hero--wide \.hero-image\{grid-column:1\/-1;order:-1;position:static;z-index:auto;/);
+    expect(phone).toMatch(/\.d-clinic \.hero--soft \.hero-image\{order:-1;position:static;z-index:auto\}/);
+    // The classes those rules hang on are the ones the pages write, with and without `full`.
+    for (const [direction, own] of [["cafe", "hero--arch"], ["atelier", "hero--wide"], ["clinic", "hero--soft"]] as const) {
+      expect(drawn(direction, "split")).toContain(`<section class="hero ${own}"`);
+      expect(drawn(direction, "full")).toContain(`<section class="hero ${own} hero--full"`);
+    }
+    expect(drawn("cafe", "full")).toMatch(/<figure class="hero-image"><div class="arch"><img/);
+  });
+
+  it("lays no words over a full hero's photo: no scrim, no tall section, the photo from edge to edge", () => {
+    expect(phone).toContain(".d-cafe .hero--full,.d-atelier .hero--full,.d-clinic .hero--full{min-height:0;padding-top:0;align-content:start;align-items:start}");
+    expect(phone).toContain(".d-cafe .hero--full .hero-image::after,.d-atelier .hero--full .hero-image::after,.d-clinic .hero--full .hero-image::after{content:none}");
+    expect(phone).toMatch(/\.d-cafe \.hero--full \.arch\{margin-inline:calc\(var\(--gut\) \* -1\)/);
+    expect(phone).toMatch(/\.d-atelier \.hero--full \.hero-image\{margin:0 calc\(var\(--gut\) \* -1\)/);
+    expect(phone).toMatch(/\.d-clinic \.hero--full \.hero-image\{margin-inline:calc\(var\(--gut\) \* -1\)/);
+  });
+
+  it("gives the picture a low frame with a size of its own, so nothing moves when it loads and the headline starts in the first screen", () => {
+    expect(phone).toContain(".d-cafe .arch img,.d-clinic .hero--soft .hero-image img{aspect-ratio:5/4;height:auto;max-height:50svh}");
+    expect(phone).toContain(".d-atelier .hero--wide .hero-image img{aspect-ratio:4/3;height:auto;max-height:50svh}");
+    for (const direction of DIRECTIONS) {
+      for (const variant of ["split", "full"] as const) {
+        const tag = picture(drawn(direction, variant));
+        expect(Number(attr(tag, "width")), tag).toBeGreaterThan(0);
+        expect(Number(attr(tag, "height")), tag).toBeGreaterThan(0);
+        // It may be the largest thing in the first screen now: fetched at once, ahead of the rest.
+        expect(attr(tag, "loading"), tag).toBe("eager");
+        expect(attr(tag, "fetchpriority"), tag).toBe("high");
+      }
+    }
+  });
+
+  it("asks a phone for a file as wide as the new frame, not the tall one a full hero had", () => {
+    const sizes = (direction: Site["design"]["direction"], variant: "split" | "full", width = 1500, height = 1000) => attr(picture(drawn(direction, variant, asOwn(width, height))), "sizes");
+    // Stock pictures and frames the picture is not wider than: the frame's own width.
+    expect(attr(picture(drawn("cafe", "split")), "sizes")).toBe("(max-width: 820px) calc(100vw - 40px), 38vw");
+    expect(attr(picture(drawn("cafe", "full")), "sizes")).toBe("(max-width: 820px) 100vw, 100vw");
+    expect(attr(picture(drawn("atelier", "full")), "sizes")).toBe("(max-width: 820px) 100vw, 100vw");
+    expect(attr(picture(drawn("clinic", "full")), "sizes")).toBe("(max-width: 820px) 100vw, 38vw");
+    // A site's own 3:2 photo: 1.2 times the 5:4 frame's width on a phone (the atelier's 4:3: 1.13), where a full hero asked for three times the screen.
+    expect(sizes("cafe", "split")).toBe("(max-width: 820px) calc(calc(100vw - 40px) * 1.2), calc(38vw * 1.88)");
+    expect(sizes("clinic", "split")).toBe("(max-width: 820px) calc(calc(100vw - 40px) * 1.2), calc(38vw * 1.88)");
+    expect(sizes("atelier", "split")).toBe("(max-width: 820px) calc(calc(100vw - 40px) * 1.13), 92vw");
+    expect(sizes("cafe", "full")).toBe("(max-width: 820px) calc(100vw * 1.2), 100vw");
+    expect(sizes("atelier", "full")).toBe("(max-width: 820px) calc(100vw * 1.13), 100vw");
+    expect(sizes("clinic", "full")).toBe("(max-width: 820px) calc(100vw * 1.2), calc(38vw * 1.36)");
+    // The other directions' full hero is as it was.
+    expect(sizes("editorial", "full")).toBe("(max-width: 520px) calc(100vw * 3), (max-width: 820px) calc(100vw * 1.67), 100vw");
+  });
+
+  it("keeps the head in a portrait of the site's own, which the low frame would cut from the middle", () => {
+    expect(phone).toContain(".d-cafe .hero-image img.upright,.d-atelier .hero-image img.upright,.d-clinic .hero-image img.upright{object-position:50% 22%}");
+    for (const direction of DIRECTIONS) {
+      expect(attr(picture(drawn(direction, "split", asOwn(720, 1082))), "class"), direction).toBe("upright");
+      expect(attr(picture(drawn(direction, "full", asOwn(720, 1082))), "class"), direction).toBe("upright");
+      // A landscape picture, and any stock picture (cropped around its faces where it is served), is cut from the middle.
+      expect(attr(picture(drawn(direction, "split", asOwn(1500, 1000))), "class"), direction).toBeUndefined();
+      expect(attr(picture(drawn(direction, "split")), "class"), direction).toBeUndefined();
+    }
+  });
+});
+
 describe("a built site's own pictures", () => {
   // The sample firm with its pictures as a build stores them: files in the site's folder.
   const own = (variants: boolean, width = 1600, height = 1000): Site => ({

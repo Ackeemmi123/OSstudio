@@ -4,6 +4,7 @@ import { Camera } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/status";
+import { ownPhotos, ownPhotosText } from "@/lib/site-spec/first-impression";
 import { photoBriefText, photoNeedLabel, photoNeeds, photosInHand } from "@/lib/site-spec/photo-brief";
 import type { SiteSpec } from "@/lib/site-spec/schema";
 
@@ -18,6 +19,7 @@ export function PhotoBriefPanel({ spec }: { spec: SiteSpec }) {
   if (!needs.length) return null;
   const text = photoBriefText(spec);
   const inHand = photosInHand(spec);
+  const own = ownPhotos(spec);
 
   async function copy() {
     try {
@@ -56,6 +58,7 @@ export function PhotoBriefPanel({ spec }: { spec: SiteSpec }) {
       </ul>
       <p className="text-[12.5px] text-ink-muted">
         {inHand === 0 ? "No photos with files in the spec yet." : `${inHand} ${inHand === 1 ? "photo" : "photos"} with files in the spec.`}
+        {own ? ` ${ownPhotosText(own)}` : null}
       </p>
       {open ? <pre className="max-h-80 overflow-auto rounded-[var(--radius-control)] bg-surface-muted/60 p-3 text-[12.5px] whitespace-pre-wrap text-ink">{text}</pre> : null}
     </section>

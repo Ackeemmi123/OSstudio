@@ -27,6 +27,11 @@ const SOCIAL_HOSTS = new Set(["www.instagram.com", "www.facebook.com", "www.link
  */
 const isExampleHost = (hostname) => hostname.endsWith(".example");
 
+/** Where the home headline's lines are counted: a phone. */
+const HEADLINE_WIDTH = 390;
+/** The most lines a home headline may take there and still be read at a glance (the design study of 29.11.2026). */
+export const HEADLINE_LINES = 3;
+
 /** The most a page may weigh without its photos, in bytes. Set from the first built sites. */
 const BUDGET_WITHOUT_IMAGES = 500_000;
 
@@ -73,7 +78,21 @@ function readPage() {
     .filter((el) => visible(el) && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).display !== "inline")
     .slice(0, 5)
     .map((el) => (el.textContent ?? "").trim().slice(0, 40));
+  // The main heading's lines as drawn: each run of its words sits on one, and runs at the same height share it.
+  const lines = [];
+  const h1 = document.querySelector("h1");
+  const words = h1 ? document.createTreeWalker(h1, NodeFilter.SHOW_TEXT) : null;
+  while (words?.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(words.currentNode);
+    for (const box of range.getClientRects()) {
+      const middle = (box.top + box.bottom) / 2;
+      if (box.width >= 1 && box.height >= 1 && !lines.some((line) => Math.abs(line - middle) < box.height / 2)) lines.push(middle);
+    }
+  }
   return {
+    headlineLines: lines.length,
+    otherHomes: [...document.querySelectorAll("a[hreflang]")].map((a) => new URL(a.getAttribute("href"), location.href).pathname),
     overflow: document.documentElement.scrollWidth - innerWidth,
     offscreen,
     clipped,
@@ -205,13 +224,15 @@ async function checkFontSwap(browser, origin, fail, measures) {
 
 /**
  * Runs every check on one built site. `confirmedFacts` is what the client has
- * confirmed: a claim word on a page must appear there. Returns the failures and
- * measurements; a site passes when `failures` is empty.
+ * confirmed: a claim word on a page must appear there. Returns the failures,
+ * the warnings and the measurements; a site passes when `failures` is empty.
+ * A warning is for a person to weigh, and never fails a site.
  */
 export async function runQa(root, { widths = WIDTHS, confirmedFacts = [], shotsTo = null, browser: given = null } = {}) {
   const { server, origin } = await serve(path.resolve(root));
   const browser = given ?? (await chromium.launch({ channel: "chrome" }));
   const failures = [];
+  const warnings = [];
   const seen = new Set();
   const fail = (check, where, detail) => {
     const key = `${check}|${where}|${detail}`;
@@ -223,6 +244,8 @@ export async function runQa(root, { widths = WIDTHS, confirmedFacts = [], shotsT
   const facts = spaced(confirmedFacts.join(" "));
   const measures = { pages: 0, largestWithoutImages: 0, scripts: 0 };
   const pages = new Set(["/", "/404.html", "/sent/", "/not-sent/"]);
+  // The home page in each language of the site: "/" and where its language links lead.
+  const homes = new Set(["/"]);
   const done = new Set();
   if (shotsTo) mkdirSync(shotsTo, { recursive: true });
 
@@ -258,6 +281,13 @@ export async function runQa(root, { widths = WIDTHS, confirmedFacts = [], shotsT
         if (read.overflow > 0) fail("sideways-scroll", where, `${read.overflow}px too wide: ${read.offscreen.join(", ")}`);
         else if (read.offscreen.length) fail("off-screen", where, read.offscreen.join(", "));
         if (read.clipped.length) fail("clipped-text", where, read.clipped.join(" | "));
+
+        if (url === "/") for (const home of read.otherHomes) homes.add(home);
+        if (width === HEADLINE_WIDTH && homes.has(url)) {
+          measures.headlineLines = { ...measures.headlineLines, [read.lang || url]: read.headlineLines };
+          // A warning for now: several proof sites' headlines run longer, and their words are the owner's to shorten.
+          if (read.headlineLines > HEADLINE_LINES) warnings.push({ check: "headline-lines", where, detail: `the main heading takes ${read.headlineLines} lines; the best sites use at most ${HEADLINE_LINES}` });
+        }
 
         if (url === "/" && read.callBelowFirstScreen) fail("call-below-first-screen", where, "the phone number is not on the first screen");
 
@@ -326,5 +356,5 @@ export async function runQa(root, { widths = WIDTHS, confirmedFacts = [], shotsT
     server.close();
     if (!given) await browser.close();
   }
-  return { failures, measures };
+  return { failures, warnings, measures };
 }

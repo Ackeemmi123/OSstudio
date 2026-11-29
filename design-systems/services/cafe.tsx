@@ -2,10 +2,11 @@
  * The café direction's home page: a warm room you can walk into. What a guest
  * looks for comes first (open when, where), the menu reads like a card on the
  * counter, and the one thing priced for today is pinned to the photo like a
- * note. Everything comes from the content; nothing is drawn when it is missing.
+ * note. On a phone the photo comes first and the words follow under it, the note
+ * after them. Everything comes from the content; nothing is drawn when it is missing.
  */
 import type { SiteContent } from "./content";
-import { Action, CHROME, Closing, Frame, Headline, OpeningHours, Picture, Proof, Questions, displayTier, find, heroPlace, type PageContext } from "./pages";
+import { Action, CHROME, Closing, Frame, Headline, OpeningHours, PHONE_FULL_HERO, Picture, Proof, Questions, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
 import { Signature } from "./signature";
 
 /** The first priced item is what the note on the photo shows; without one, the reassurance line, or nothing. */
@@ -51,7 +52,7 @@ function Hero({ context }: { context: PageContext }) {
         <figure className="hero-image">
           {image ? (
             <div className="arch">
-              <Picture asset={image} ratio={4 / 5} {...heroPlace(design, "(max-width: 820px) calc(100vw - 40px), 38vw")} widths={[480, 800, 1200]} first />
+              <Picture asset={image} ratio={4 / 5} {...heroPlace(design, "(max-width: 820px) calc(100vw - 40px), 38vw", [5 / 4, 4 / 5], PHONE_FULL_HERO)} widths={[480, 800, 1200]} className={isTall(image) ? "upright" : undefined} first />
             </div>
           ) : null}
           {note ? (

@@ -113,12 +113,18 @@ export function widerSizes(sizes: string, by: number | number[]): string {
  */
 const FULL_HERO: Place = { sizes: "(max-width: 520px) 100vw, (max-width: 820px) 100vw, 100vw", frame: [0.5, 0.9, 1.5] };
 
+/**
+ * The café, atelier and clinic directions draw a full hero's photo above the words on a phone, from edge to edge in
+ * a low frame (5:4), and only behind them on a wide screen.
+ */
+export const PHONE_FULL_HERO: Place = { sizes: "(max-width: 820px) 100vw, 100vw", frame: [5 / 4, 1.5] };
+
 interface Place {
   sizes: string;
   frame?: number | number[];
 }
 
-/** Where a direction's hero photo is drawn: its own place beside the words, or (`full`) behind them. */
+/** Where a direction's hero photo is drawn: its own place beside the words (above them on a phone, in three directions), or (`full`) behind them. */
 export function heroPlace(design: SiteDesign, sizes: string, frame?: number | number[], full: Place = FULL_HERO): Place {
   return design.hero === "full" ? full : { sizes, frame };
 }
