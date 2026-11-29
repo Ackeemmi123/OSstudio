@@ -61,6 +61,9 @@ const FI: Case[] = [
   ["Hinta 100-200 € henkilöltä.", "Hinta 100–200_€ henkilöltä."],
   ["Artikkeli, s. 123-145.", "Artikkeli, s. 123–145."],
   ["Lakimies 3-4/2019.", "Lakimies 3–4/2019."],
+  // "s." before a figure is a page, not seconds; after one it is the number of pages.
+  ["Lakimies 7-8/2015 s. 1023-1045.", "Lakimies 7–8/2015 s. 1023–1045."],
+  ["Teos, 3. painos, 512 s.", "Teos, 3. painos, 512_s."],
   // Where Finnish differs from Swedish: the dash between figures in groups keeps its spaces.
   ["Hinta 2 600-2 700 euroa.", "Hinta 2_600–2_700 euroa."],
   ["Hinta 2 600 - 2 700 €.", "Hinta 2_600 – 2_700_€."],
@@ -87,6 +90,7 @@ const SV: Case[] = [
   ["Verksam 2000-2020.", "Verksam 2000–2020."],
   ["Se s. 3-5 och 300-400 deltagare.", "Se s. 3–5 och 300–400 deltagare."],
   ["Stängt 1.-4.1. och 1-15 juli.", "Stängt 1.–4.1. och 1–15 juli."],
+  ["Kursen hålls 12-14.3.2026 kl. 9.00-16.30.", "Kursen hålls 12–14.3.2026 kl._9.00–16.30."],
   // Where Swedish differs from Finnish: no spaces, also between figures in groups.
   ["Priset är 2 600-2 700 euro.", "Priset är 2_600–2_700 euro."],
   ["Priset är 2 600 - 2 700 €.", "Priset är 2_600–2_700_€."],
@@ -108,6 +112,8 @@ const EN: Case[] = [
   ["It's the client's choice, isn't it?", "It’s the client’s choice, isn’t it?"],
   ["The so-called 'quick fix' of the '90s.", "The so-called ‘quick fix’ of the ’90s."],
   ["Wait for it...", "Wait for it…"],
+  ["Rock 'n' roll.", "Rock ’n’ roll."],
+  ["Call +358 9 1234 567 (9 am-5 pm).", "Call +358 9 1234 567 (9_am-5_pm)."],
   ["Over 1 200 clients.", "Over 1_200 clients."],
 ];
 
@@ -121,6 +127,7 @@ const NEVER = [
   "Vaihde (09) 123 4567, tel. 123-4567.",
   "Call +358 400 123 456.",
   "tfn 02-123 45 67",
+  "Soita +358 (0)40 123 4567 tai +358401234567.",
   // Dates in ISO form, and a year with a month.
   "Päivitetty 2026-11-29.",
   "Updated 2026-11-29T10:00 and again 2026-12.",

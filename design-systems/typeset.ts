@@ -95,8 +95,8 @@ const NOT_AMOUNTS = new RegExp(
     // IBAN.
     String.raw`(?<![\p{L}\d])[A-Z]{2}\d{2}(?: ?[\dA-Z]{4}){2,7}(?: ?[\dA-Z]{1,3})?(?![\p{L}\d])`,
     // Phone numbers: international, after a word for "phone", and national ones that start with 0.
-    String.raw`\+\d[\d ()\u00a0-]{6,18}\d`,
-    String.raw`(?<![\p{L}])(?:puh|puhelin|tel|tfn|telefon|gsm|fax|faksi|phone|mob|mobil)\.?:?${SP}\(?\d[\d ()\u00a0-]{4,18}\d`,
+    String.raw`\+\d{1,3}(?:[ \u00a0-]?(?:\(\d+\)|\d+)){2,7}`,
+    String.raw`(?<![\p{L}])(?:puh|puhelin|tel|tfn|telefon|gsm|fax|faksi|phone|mob|mobil)\.?:?${SP}(?:\(\d+\)|\d+)(?:[ \u00a0-]?(?:\(\d+\)|\d+)){1,7}`,
     String.raw`(?<![\p{L}\d.,:/-])\(?0\d{1,3}\)?(?:[ -]\d{2,8}){1,4}(?!\d)`,
     // Codes: letters joined to figures (A4-12, ABC-123-45), and three or more groups of figures (12-34-56).
     String.raw`(?<![\p{L}\d-])[A-Za-z]{1,8}-?\d+(?:-[A-Za-z\d]+)+(?![\p{L}\d-])`,
@@ -142,7 +142,7 @@ const RULES = Object.fromEntries(
     const rules: Rules = {
       weekdayRange: new RegExp(String.raw`(?<![\p{L}\d-])(${days})(${SP}?)-(${SP}?)(${days})(?![\p{L}\d-])`, "giu"),
       afterWeekdayOrClock: new RegExp(String.raw`(?:^|[^\p{L}])(?:klo|kello|kl\.?|${days})${SP}$`, "iu"),
-      unit: new RegExp(String.raw`(?<=\d) (?=(?:${units})(?![\p{L}\d]))`, "gu"),
+      unit: new RegExp(String.raw`(?<=\d) (?!s\.${SP}\d)(?=(?:${units})(?![\p{L}\d]))`, "gu"),
     };
     return [lang, rules];
   }),
@@ -153,8 +153,8 @@ const FIGURE = String.raw`\d{1,4}(?:[.:]\d{2}|,\d{1,2})?`;
 /** A figure written in groups of three: 1 000, 23 500, 2 429 500. */
 const GROUPED = String.raw`[1-9]\d{0,2}(?:${SP}\d{3})+`;
 
-// "1.-15.6.", "1.3.-22.4.2026": a range of dates. FI-1, FI-2.
-const DATE_RANGE = new RegExp(String.raw`(?<![\d.])(\d{1,2}\.(?:\d{1,2}\.)?(?:\d{4})?)(${SP}?)-(${SP}?)(\d{1,2}\.\d{1,2}\.(?:\d{4})?)(?!\d)`, "g");
+// "1.-15.6.", "1.3.-22.4.2026", "12-14.3.2026": a range of dates. FI-1, FI-2.
+const DATE_RANGE = new RegExp(String.raw`(?<![\d.,:/-])(\d{1,2}(?:\.(?:\d{1,2}\.)?(?:\d{4})?)?)(${SP}?)-(${SP}?)(\d{1,2}\.\d{1,2}\.(?:\d{4})?)(?!\d)`, "g");
 // "2 600 - 2 700", "900-1 200": a range where a side is written in groups.
 const GROUPED_RANGE = new RegExp(String.raw`(?<![\p{L}\d.,:/+–-]|\d${SP})(${GROUPED}|\d{1,3})(${SP}?)-(${SP}?)(${GROUPED}|\d{1,3})(?!\d|[.:]\d|-\d|${SP}\d)`, "gu");
 // "7-15", "7.30-16.00", "10:00-18:00", "2011-2026", "2,5-3,5".
@@ -223,7 +223,7 @@ function quotes(text: string, lang: TypesetLanguage): string {
   const set = (opening: string, closing: string) => (whole: string, inner: string) => (/^\s|\s$/.test(inner) ? whole : `${opening}${inner}${closing}`);
   let out = text.replace(DOUBLE_QUOTED, set(open, close));
   // A phrase in single quotes (SV-4: a quote inside a quote). A lone ' beside a letter is an apostrophe.
-  out = out.replace(SINGLE_QUOTED, set(openSingle, closeSingle));
+  out = out.replace(SINGLE_QUOTED, (whole: string, inner: string) => (inner.length < 2 ? `’${inner}’` : set(openSingle, closeSingle)(whole, inner)));
   out = out.replace(/(?<=\p{L})'|'(?=\p{L})/gu, "’");
   // The '90s.
   return out.replace(/(?<![\p{L}\d])'(?=\d0s(?![\p{L}\d]))/gu, "’");
@@ -232,7 +232,7 @@ function quotes(text: string, lang: TypesetLanguage): string {
 function ranges(text: string, lang: TypesetLanguage): string {
   const rules = RULES[lang];
   const even = (left: string, right: string) => (left === "") === (right === "");
-  let out = text.replace(DATE_RANGE, (whole, a: string, left: string, right: string, b: string) => (even(left, right) ? `${a}${DASH}${b}` : whole));
+  let out = text.replace(DATE_RANGE, (whole, a: string, left: string, right: string, b: string) => (even(left, right) && (a.includes(".") || (left === "" && Number(a) >= 1 && Number(a) < parseInt(b, 10) && parseInt(b, 10) <= 31)) ? `${a}${DASH}${b}` : whole));
   out = out.replace(rules.weekdayRange, (whole, a: string, left: string, right: string, b: string) => (even(left, right) && a.toLowerCase() !== b.toLowerCase() ? `${a}${DASH}${b}` : whole));
   out = out.replace(GROUPED_RANGE, (whole, a: string, left: string, right: string, b: string, at: number, all: string) => {
     const grouped = /\d[ \u00a0]\d/;
