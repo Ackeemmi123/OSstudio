@@ -5,7 +5,7 @@
  * services take its place, so the page never shows an empty frame.
  */
 import type { SiteContent } from "./content";
-import { Action, CHROME, Closing, Frame, Headline, Picture, Proof, Questions, Services, displayTier, find, heroPlace, type PageContext } from "./pages";
+import { Action, CHROME, Closing, Frame, Headline, PHONE_FULL_HERO, Picture, Proof, Questions, Services, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
 import { Signature } from "./signature";
 
 function Hero({ context }: { context: PageContext }) {
@@ -22,7 +22,7 @@ function Hero({ context }: { context: PageContext }) {
       </div>
       {image ? (
         <figure className="hero-image">
-          <Picture asset={image} ratio={16 / 7} {...heroPlace(design, "(max-width: 820px) calc(100vw - 40px), 92vw", [4 / 3, 16 / 7])} widths={[800, 1400, 2000]} first />
+          <Picture asset={image} ratio={16 / 7} {...heroPlace(design, "(max-width: 820px) calc(100vw - 40px), 92vw", [4 / 3, 16 / 7], { ...PHONE_FULL_HERO, frame: [4 / 3, 1.5] })} widths={[800, 1400, 2000]} className={isTall(image) ? "upright" : undefined} first />
         </figure>
       ) : null}
     </section>

@@ -1188,6 +1188,35 @@ const CONCEPT = `
 .hero--full :focus-visible{outline-color:var(--on-deep)}
 .hero--full .pinned{position:absolute;left:auto;right:var(--gut);bottom:clamp(2rem,5vw,4rem);z-index:1;color:var(--ink)}
 
+/*
+ * Phones, in the café, atelier and clinic directions: the picture first, the words under it. A guest wants to see the
+ * place, the work or the people before reading, and a headline over a photo lands on the face on a narrow screen.
+ * The picture's frame is wide and low (5:4, or 4:3 for the atelier's rooms) and never taller than half the screen,
+ * so the headline starts in the first screen. The words come first in the HTML, as on a wide screen: only the
+ * drawn order changes, and nothing in the picture takes focus.
+ * A hero with the photo beside the words keeps it within the gutter, in the direction's own shape. A full hero's
+ * photo goes edge to edge, and its words keep the dark ground under it; no scrim, since nothing lies on the photo.
+ */
+@media (max-width:820px){
+ .d-cafe .hero--arch,.d-atelier .hero--wide,.d-clinic .hero--soft{padding-top:1.25rem}
+ .d-cafe .hero--full,.d-atelier .hero--full,.d-clinic .hero--full{min-height:0;padding-top:0;align-content:start;align-items:start}
+ .d-cafe .hero--full .hero-image::after,.d-atelier .hero--full .hero-image::after,.d-clinic .hero--full .hero-image::after{content:none}
+ .d-cafe .arch img,.d-clinic .hero--soft .hero-image img{aspect-ratio:5/4;height:auto;max-height:50svh}
+ .d-atelier .hero--wide .hero-image img{aspect-ratio:4/3;height:auto;max-height:50svh}
+ .d-cafe .hero-image img.upright,.d-atelier .hero-image img.upright,.d-clinic .hero-image img.upright{object-position:50% 22%}
+ /* Café: the arch and the note are placed by the hero's own grid, so the note can follow the words instead of lying on the photo. */
+ .d-cafe .hero--arch .hero-image{display:contents}
+ .d-cafe .hero--arch .arch{grid-column:1/-1;order:-1;height:auto;margin-bottom:1.75rem}
+ .d-cafe .hero--full .arch{margin-inline:calc(var(--gut) * -1);margin-bottom:2.25rem}
+ .d-cafe .hero--arch .pinned{grid-column:1/-1;position:static;rotate:-1.2deg;width:auto;max-width:20rem;margin-top:2.25rem}
+ .d-atelier .hero--wide .hero-image{grid-column:1/-1;order:-1;position:static;z-index:auto;margin:0 0 2rem}
+ .d-atelier .hero--full .hero-image{margin:0 calc(var(--gut) * -1) 2.5rem}
+ .d-atelier .hero--full{padding-bottom:clamp(3rem,7vw,6.5rem)}
+ .d-clinic .hero--soft .hero-image{order:-1;position:static;z-index:auto}
+ .d-clinic .hero--full .hero-image{margin-inline:calc(var(--gut) * -1);overflow:hidden}
+ .d-clinic .hero--full .hero-image img{border-radius:0}
+}
+
 /* Feel: how photos are treated across the site. */
 /* Natural, chosen on purpose, shows photos as they are, also where a direction would tint them. */
 .f-natural .frame{background:none}
