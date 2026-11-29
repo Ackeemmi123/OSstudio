@@ -24,6 +24,10 @@ const home = (change) => (dir) => {
   const file = path.join(dir, "index.html");
   writeFileSync(file, change(readFileSync(file, "utf8")));
 };
+const stylesheet = (change) => (dir) => {
+  const file = path.join(dir, "site.css");
+  writeFileSync(file, change(readFileSync(file, "utf8")));
+};
 const once = (html, find, replace) => {
   if (!html.includes(find)) throw new Error(`Cannot plant: ${find}`);
   return html.replace(find, replace);
@@ -45,6 +49,7 @@ const DEFECTS = [
   ["a form with no spam trap", "form", home((html) => html.replace(/<div class="trap"[\s\S]*?<\/div>/, ""))],
   ["words left faint by an animation", "motion-hides-words", home((html) => once(html, "</head>", "<style>@keyframes faint{to{opacity:.1}}@media (prefers-reduced-motion:no-preference){main .ledger-row.ledger-row{animation:faint .1s forwards;animation-timeline:auto}}</style></head>"))],
   ["an animation that ignores reduced motion", "motion-not-off", home((html) => once(html, "</head>", "<style>@keyframes sway{to{translate:4px 0}}.hero-why{animation:sway 2s infinite}</style></head>"))],
+  ["font stand-ins sized wrong, so the page jumps when the fonts arrive", "font-swap-shift", stylesheet((css) => { if (!/size-adjust:/.test(css)) throw new Error("Cannot plant: no stand-ins"); return css.replace(/size-adjust:[\d.]+%/g, "size-adjust:140%"); })],
   ["a phone number pushed below the first screen", "call-below-first-screen", home((html) => once(html, '<section class="hero hero--poster"', '<div style="height:1200px"></div><section class="hero hero--poster"')), "norrsken"],
 ];
 
