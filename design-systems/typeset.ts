@@ -64,7 +64,8 @@ const SP = "[ \u00a0]";
 const DASH = "–";
 
 // What is not prose, wherever it stands in a text. It is lifted out before any rule runs and put back untouched.
-const NOT_PROSE = new RegExp(
+// First what leads somewhere: web and e-mail addresses.
+const LINKS = new RegExp(
   [
     // Web addresses, with or without the protocol.
     String.raw`(?:https?:\/\/|www\.)[^\s<>"”]+`,
@@ -73,12 +74,22 @@ const NOT_PROSE = new RegExp(
     String.raw`(?<![\p{L}\d])@[A-Za-z0-9._]+`,
     // A bare domain, with its path.
     String.raw`(?<![\p{L}\d@.-])[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:fi|se|ax|com|org|net|eu|io|no|dk|de|ee|uk|info|app|dev)(?![\p{L}\d-])(?:\/[^\s<>"”]*)?`,
+  ].join("|"),
+  "gu",
+);
+// Then the figures that are not amounts: dates, identity numbers, street numbers, phone numbers, codes.
+const NOT_AMOUNTS = new RegExp(
+  [
     // ISO dates and times: 2026-11-29, 2026-11-29T10:00.
     String.raw`(?<![\d-])\d{4}-\d{2}-\d{2}(?:T[\d:.+-]+Z?)?(?![\d-])`,
     // Finnish business ID (1234567-8), Finnish and Swedish personal and organisation numbers.
     String.raw`(?<![\d-])\d{7}-\d(?![\d-])`,
     String.raw`(?<![\d-])\d{6}[-+A]\d{3}[\dA-Z](?![\dA-Za-z-])`,
     String.raw`(?<![\d-])(?:\d{6}|\d{8})-\d{4}(?![\d-])`,
+    // A street address, from its number on: the number and stair when a postal code follows, or when the word before names a street.
+    String.raw`(?<=\p{L}${SP})\d{1,4}(?:${SP}?[-–]${SP}?\d{1,4})?(?:${SP}?[A-Za-z](?!\p{L}))?(?:${SP}\d{1,3})?,?${SP}(?:[A-Z]{2}-)?(?:\d{5}|\d{3} \d{2})(?!\d)`,
+    String.raw`(?<=\p{L}${SP})(?<=(?:katu|tie|kuja|polku|kaari|rinne|ranta|väylä|tori|aukio|bulevardi|esplanadi|gatan|gata|vägen|väg|gränden|gränd|stigen|stig|allén|esplanaden|torget|backen|[Ss]treet|[Rr]oad|[Aa]venue|[Ll]ane)${SP})\d{1,4}(?:[-–]\d{1,4})?(?:${SP}?[A-Za-z](?!\p{L}))?(?:${SP}\d{1,3})?(?!\d)`,
+    String.raw`(?<![\p{L}\d-])\d{1,4}(?:[-–]\d{1,4})?[A-Za-z]? (?:\p{Lu}[\p{L}.'’-]* ){1,3}(?:Street|Road|Avenue|Lane|Square|Drive|St\.|Rd\.|Ave\.)(?!\p{L})`,
     // IBAN.
     String.raw`(?<![\p{L}\d])[A-Z]{2}\d{2}(?: ?[\dA-Z]{4}){2,7}(?: ?[\dA-Z]{1,3})?(?![\p{L}\d])`,
     // Phone numbers: international, after a word for "phone", and national ones that start with 0.
@@ -155,6 +166,9 @@ const CODE_WORD = new RegExp(String.raw`(?:nro|nr|no|n:o|numero|nummer|number|ko
 
 const PAGE_WORD = new RegExp(String.raw`(?<![\p{L}])(?:s|ss|sid|sidor|sidorna|sivu|sivut|sivuilla|p|pp|pages)\.?${SP}$`, "iu");
 
+const AFTER_A_FIGURE = new RegExp(String.raw`\d${SP}$`);
+const BEFORE_WHAT_IS_COUNTED = new RegExp(String.raw`^(?:${SP}?[%€‰$£]|${SP}\p{L}|-\p{L})`, "u");
+
 const CLOCK = /^(\d{1,2})[.:](\d{2})$/;
 const isClock = (figure: string) => {
   const match = CLOCK.exec(figure);
@@ -180,7 +194,7 @@ function isRange(a: string, b: string, spaced: boolean, before: string, after: s
   // A leading zero is an hour (08–16) or part of a phone number or a code, never an amount.
   if (/^0\d/.test(a) || /^0\d/.test(b)) return isHour(a) && isHour(b) && a.length === 2 && b.length === 2 && (toldByContext || !spaced);
   // Three figures after a figure and a space are the end of a longer number.
-  if (a.length === 3 && new RegExp(String.raw`\d${SP}$`).test(before)) return false;
+  if (a.length === 3 && AFTER_A_FIGURE.test(before)) return false;
   // After "klo", "kl." or a weekday, two hours are opening hours whichever is larger: klo 20–2.
   if (toldByContext && isHour(a) && isHour(b)) return a !== b;
   if (Number(a) >= Number(b)) return false;
@@ -191,21 +205,23 @@ function isRange(a: string, b: string, spaced: boolean, before: string, after: s
   // Pages: s. 123–145, pp. 211–230.
   if (PAGE_WORD.test(before)) return true;
   // Two long numbers are a range when round amounts of something are counted ("100–200 euroa"); alone, or uneven, they are a code or a number to call ("123-4567").
-  if (a.length >= 3 && b.length >= 3) return Number(a) % 5 === 0 && Number(b) % 5 === 0 && new RegExp(String.raw`^(?:${SP}?[%€‰$£]|${SP}\p{L}|-\p{L})`, "u").test(after);
+  if (a.length >= 3 && b.length >= 3) return Number(a) % 5 === 0 && Number(b) % 5 === 0 && BEFORE_WHAT_IS_COUNTED.test(after);
   return true;
 }
+
+/** A phrase between two of the same straight mark, not inside a word or a figure (5" is inches). */
+const pair = (mark: string) => new RegExp(String.raw`(?<![\p{L}\d${mark}])${mark}([^${mark}\n]+)${mark}(?![\p{L}\d${mark}])`, "gu");
+const DOUBLE_QUOTED = pair('"');
+const SINGLE_QUOTED = pair("'");
 
 function quotes(text: string, lang: TypesetLanguage): string {
   // FI-5, SV-4: the same mark at both ends. English: “ to open, ” to close.
   const [open, close] = lang === "en" ? ["“", "”"] : ["”", "”"];
   const [openSingle, closeSingle] = lang === "en" ? ["‘", "’"] : ["’", "’"];
-  const pairs = (value: string, mark: string, opening: string, closing: string) =>
-    value.replace(new RegExp(String.raw`(?<![\p{L}\d${mark}])${mark}([^${mark}\n]+)${mark}(?![\p{L}\d${mark}])`, "gu"), (whole, inner: string) =>
-      /^\s|\s$/.test(inner) ? whole : `${opening}${inner}${closing}`,
-    );
-  let out = pairs(text, '"', open, close);
+  const set = (opening: string, closing: string) => (whole: string, inner: string) => (/^\s|\s$/.test(inner) ? whole : `${opening}${inner}${closing}`);
+  let out = text.replace(DOUBLE_QUOTED, set(open, close));
   // A phrase in single quotes (SV-4: a quote inside a quote). A lone ' beside a letter is an apostrophe.
-  out = pairs(out, "'", openSingle, closeSingle);
+  out = out.replace(SINGLE_QUOTED, set(openSingle, closeSingle));
   out = out.replace(/(?<=\p{L})'|'(?=\p{L})/gu, "’");
   // The '90s.
   return out.replace(/(?<![\p{L}\d])'(?=\d0s(?![\p{L}\d]))/gu, "’");
@@ -261,19 +277,21 @@ export function typeset(text: string, lang: TypesetLanguage): string {
   const known = cache.get(key);
   if (known !== undefined) return known;
 
+  // Each step only where it has something to look at: most of a site's prose has no figure in it.
+  const figures = /\d/.test(text);
   const held: string[] = [];
-  let out = text.replace(NOT_PROSE, (found) => {
+  const hold = (found: string) => (held.length >= HOLD_MOST ? found : HOLD + String.fromCharCode(HOLD_FIRST + held.push(found) - 1));
+  let out = /[@.]/.test(text) ? text.replace(LINKS, hold) : text;
+  if (figures) {
     // "08-16" starts like a phone number and is opening hours: a phone number has seven figures or more.
-    if (/^\(?0\d/.test(found) && /^[\d ()-]+$/.test(found) && found.replace(/\D/g, "").length < 7) return found;
-    if (held.length >= HOLD_MOST) return found;
-    return HOLD + String.fromCharCode(HOLD_FIRST + held.push(found) - 1);
-  });
+    out = out.replace(NOT_AMOUNTS, (found) => (/^\(?0\d/.test(found) && /^[\d ()-]+$/.test(found) && found.replace(/\D/g, "").length < 7 ? found : hold(found)));
+  }
   // FI-6: three full stops are an ellipsis. Four or more are something else (a row of dots to fill in).
   out = out.replace(/(?<!\.)\.\.\.(?!\.)/g, "…");
-  out = quotes(out, lang);
-  out = ranges(out, lang);
-  out = spaces(out, lang);
-  out = out.replace(/\ue000([\ue100-\uf0ff])/g, (_, which: string) => held[which.charCodeAt(0) - HOLD_FIRST]);
+  if (/["']/.test(out)) out = quotes(out, lang);
+  if (/[-–]/.test(out)) out = ranges(out, lang);
+  if (figures) out = spaces(out, lang);
+  if (held.length) out = out.replace(/\ue000([\ue100-\uf0ff])/g, (_, which: string) => held[which.charCodeAt(0) - HOLD_FIRST]);
 
   if (cache.size > 4000) cache.clear();
   cache.set(key, out);

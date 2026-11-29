@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { typeset, typesetStrings, type TypesetLanguage } from "./typeset";
 
@@ -130,6 +133,10 @@ const NEVER = [
   // Postal codes and addresses.
   "Esimerkkikatu 5 A 12, 00100 Helsinki",
   "PL 12, 20100 Turku ja 33100 Tampere",
+  "Käyntiosoite: Esimerkkikatu 5-7 A 12, 00100 Helsinki",
+  "Besök oss på Exempelgatan 12-14 eller Provvägen 3-5 B.",
+  "Visit us at 10-12 Example Street or Example Road 3-5.",
+  "Kontor: Exempelgränd 2-4, 114 55 Stockholm",
   // Codes.
   "Tuote ABC-123 ja A4-12, sarja 12-34-56.",
   "ISBN 978-952-00-0000-0",
@@ -234,5 +241,50 @@ describe("typesetStrings", () => {
     const out = typesetStrings(content, "fi", new Set(["name", "slug", "origin"]));
     expect(shown(JSON.stringify(out))).toBe(JSON.stringify({ name: "Firma 5 %", heading: { text: "Auki 7–15", origin: "brief" }, slug: "auki-7-15", list: ["10_€", { phone: "040-123 4567", note: "2_h" }], count: 3 }));
     expect(content.heading.text).toBe("Auki 7-15");
+  });
+});
+
+describe("the Signature layer's counting figures", () => {
+  // The layer counts a figure up when an element's text holds exactly one whole number
+  // (signature/src/layer/modules/count.ts). It must read a typeset text as it read the written one.
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const source = readFileSync(path.join(here, "../signature/src/layer/modules/count.ts"), "utf8");
+  const built = readFileSync(path.join(here, "../signature/layer-dist/assets.mjs"), "utf8");
+  const number = new RegExp(/const NUMBER = \/(.+)\/g;/.exec(source)![1], "g");
+  /** What the module counts to, as it decides it: one number in the text, and not a decimal. */
+  const countsTo = (text: string) => {
+    const all = text.match(number) ?? [];
+    return all.length !== 1 || /[.,]/.test(all[0]) ? null : { to: Number(all[0].replace(/\D/g, "")), as: all[0] };
+  };
+
+  it("reads the same figure from a typeset text as from the written one", () => {
+    for (const [lang, text, to] of [
+      ["fi", "10 €", 10],
+      ["fi", "15 %", 15],
+      ["sv", "45 min", 45],
+      ["fi", "1 200", 1200],
+      ["fi", "yli 1 200 asiakasta", 1200],
+      ["sv", "2 429 500 kr", 2429500],
+      ["en", "25 years", 25],
+      ["fi", "1998", 1998],
+    ] as const) {
+      expect(countsTo(text)?.to, text).toBe(to);
+      expect(countsTo(typeset(text, lang))?.to, text).toBe(to);
+    }
+    // The groups of a long number keep their no-break space while it counts.
+    expect(countsTo(typeset("1 200", "fi"))?.as).toBe(`1${NBSP}200`);
+  });
+
+  it("still leaves a price, a range and opening hours alone", () => {
+    for (const [lang, text] of [["fi", "89,50 €"], ["fi", "7.30-17"], ["sv", "kl. 8-16"], ["en", "24/7"], ["fi", "2 600 - 2 700 €"]] as const) {
+      expect(countsTo(text), text).toBeNull();
+      expect(countsTo(typeset(text, lang)), text).toBeNull();
+    }
+  });
+
+  it("is built with the same reading of spaces: an ordinary, a no-break and a narrow no-break space", () => {
+    const spaces = " " + NBSP + String.fromCharCode(0x202f);
+    expect(source).toContain(`(?:[${spaces}]`);
+    expect(built).toContain(`(?:[${spaces}]`);
   });
 });
