@@ -12,6 +12,7 @@ import { build as buildAssociation } from "../../../design-systems/association";
 import { SPECULATION_TAG } from "../../../design-systems/navigation";
 import { build as buildServices, FONT_FILES } from "../../../design-systems/services";
 import { ASSOCIATION_PRESET, enhanceSite, presetForDirection, type PresetName } from "../../../signature/layer/enhance.mjs";
+import { firstImpression } from "@/lib/site-spec/first-impression";
 import { servicesSites, type ServicesImage } from "@/lib/site-spec/to-services";
 import type { SiteSpec } from "@/lib/site-spec/schema";
 import { parseSiteSpec } from "@/lib/site-spec/validate";
@@ -272,6 +273,7 @@ export async function buildSite(input: { studioId: string; specVersion: number; 
       pages: built.filter((file) => file.path.endsWith(".html")).map((file) => ({ path: file.path, html: file.text })),
       images: files.filter((file) => file.contentType.startsWith("image/") && !beyondPhone.has(file.path)).map((file) => ({ path: file.path, bytes: file.body.byteLength })),
       industry: spec.strategy.industry,
+      firstImpression: firstImpression(spec),
     }),
     expiresAt: new Date(now.getTime() + BUILD_LINK_DAYS * 86400000),
   };
