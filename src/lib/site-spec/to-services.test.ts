@@ -403,7 +403,8 @@ describe("a clinic: the clinic direction, treatment lengths and the booking bar"
     expect(result.content.services.items[0]).toMatchObject({ duration: "60 min", price: { text: "75 €" } });
     const home = build({ content: result.content, design: result.design }).find((f) => f.path === "index.html")!.text;
     expect(home).toContain("d-clinic");
-    expect(home).toContain('<span class="treatment-time">60 min</span>');
+    // The page sets the length with a no-break space (design-systems/typeset.ts).
+    expect(home).toContain('<span class="treatment-time">60\u00a0min</span>');
     expect(home).not.toContain("book-bar");
   });
 
