@@ -26,14 +26,16 @@
  *        https://kielitoimistonohjepankki.fi/ohje/prosenttimerkki/
  *        Always a space between a number and its unit or the per cent sign: 3 m, 12 kpl, 15 %:n.
  * [FI-5] Kielitoimiston ohjepankki, "Lainausmerkit" https://kielitoimistonohjepankki.fi/ohje/lainausmerkit/
- *        The curved mark ” at both ends.
+ *        The curved mark ” at both ends. "Heittomerkki" https://kielitoimistonohjepankki.fi/ohje/heittomerkki/
+ *        The apostrophe ’ (vaa’an), and the same mark as a half quotation mark.
  * [FI-6] Kielitoimiston ohjepankki, "Kolme pistettä" https://kielitoimistonohjepankki.fi/ohje/47
  *        The ellipsis character; three full stops only where it cannot be had.
  * [FI-7] Kielitoimiston ohjepankki, "Ajanilmaukset: kellonajat" https://kielitoimistonohjepankki.fi/ohje/51
  *        klo 9.15, klo 12–21. (It advises a full stop in a clock time, not a colon. That is the writer's
  *        choice of notation, not typography, so 10:00 stays 10:00.)
- * [SV-1] Myndigheternas skrivregler (Språkrådet, 8th ed.), 13.8.2 and 12.4.1
- *        https://www.regeringen.se/contentassets/cf18bfb62e0c4282ab3e8632080c2fb4/myndigheternas-skrivregler-ds-200938/
+ * [SV-1] Myndigheternas skrivregler (Språkrådet, 8th edition, 2014), 13.8.2 and 12.4.1; read in the copy at
+ *        https://internt.slu.se/globalassets/mw/stod-serv/kommmarkn.for/text-sprak/myndigheternas-skrivregler.pdf
+ *        It follows Svenska skrivregler and refers to it for more.
  *        "Tankstreck (utan mellanslag före eller efter)" for from–to: kl. 8.00–9.00, 2000–2020, s. 3–5,
  *        and also between sides in several words: 1 januari–30 juni 2013.
  *        The same in Språkbruk (Institutet för de inhemska språken), "Tankstreck och bindestreck"

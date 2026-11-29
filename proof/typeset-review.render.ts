@@ -185,6 +185,9 @@ it("lists every text the proof sites show differently once typeset", async () =>
   }
 
   const all = perSite.flatMap((entry) => entry.changes);
+  // Set once is set: typesetting a page's text again changes nothing.
+  const { typeset: again } = await import("../design-systems/typeset");
+  for (const change of all) expect(again(change.after, change.language), change.after).toBe(change.after);
   const count = (changes: Change[], rule: Rule) => changes.reduce((sum, change) => sum + (change.rules[rule] ?? 0), 0);
   const lines = [
     "# Typographic care: what the proof sites show differently",
