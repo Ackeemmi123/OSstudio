@@ -11,7 +11,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { build as buildAssociation } from "../../../design-systems/association";
 import { build as buildServices, FONT_FILES } from "../../../design-systems/services";
 import { ASSOCIATION_PRESET, enhanceSite, presetForDirection, type PresetName } from "../../../signature/layer/enhance.mjs";
-import { servicesContent, type ServicesImage } from "@/lib/site-spec/to-services";
+import { servicesSites, type ServicesImage } from "@/lib/site-spec/to-services";
 import type { SiteSpec } from "@/lib/site-spec/schema";
 import { parseSiteSpec } from "@/lib/site-spec/validate";
 import { webpPictures } from "./images";
@@ -281,7 +281,7 @@ function withSignature<Page extends { path: string; text: string }>(pages: Page[
 
 const RIGHTS: Record<string, string> = { client_owns: "The client's own image", studio_created: "Made by the studio", licensed: "Licensed", other: "Other" };
 
-/** The company design: the spec translated to its content, its pages, and its fonts. */
+/** The company design: the spec translated to its content in each of its languages, their pages, and its fonts. Pictures, fonts and the stylesheet are the site's, shared by every language. */
 function servicesFiles(
   spec: SiteSpec,
   input: { madeBy?: string; production?: { formAction: string; approvedBy?: string; approvedOn?: string } },
@@ -310,13 +310,14 @@ function servicesFiles(
   const mode = input.production
     ? { client: { approvedBy: input.production.approvedBy!.slice(0, 80), approvedOn: (input.production.approvedOn ?? "").slice(0, 10) || deps.now().toISOString().slice(0, 10) } }
     : { prototype: { madeBy: (input.madeBy || "Axivo").slice(0, 60) } };
-  const result = servicesContent(spec, images, mode);
+  // Every language the spec has: the main one where a site in one language is, each other under its code.
+  const result = servicesSites(spec, images, mode);
   if (!result.ok) throw new BuildRefused("The company design needs more before it can build this spec.", result.missing.map((message) => ({ level: "error" as const, message })));
-  const pages = buildServices({ content: result.content, design: result.design, formAction: input.production?.formAction });
+  const pages = result.sites.flatMap((site) => buildServices({ content: site.content, design: site.design, formAction: input.production?.formAction, ...(site.languages ? { languages: site.languages } : {}) }));
   if (deps.font) {
     for (const name of FONT_FILES) files.push({ path: `fonts/${name}`, body: deps.font(name), contentType: name.endsWith(".woff2") ? "font/woff2" : "text/plain; charset=utf-8" });
   }
   if (!spec.brand.concept?.signatureMotion) return pages;
   // Axivo Signature: motion that fits the direction.
-  return withSignature(pages, "services", presetForDirection(result.design.direction), files);
+  return withSignature(pages, "services", presetForDirection(result.sites[0].design.direction), files);
 }

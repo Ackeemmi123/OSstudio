@@ -137,7 +137,7 @@ export interface StudioRepository {
   /** One page drawn with the company design, on the server; or what the design still needs. */
   /** The quality gate on a draft spec, drawn with its design; null for the template. */
   draftQuality?(spec: SiteSpec): Promise<QualityReport | { missing: string[] } | null>;
-  previewServices?(spec: SiteSpec, images: Readonly<Record<string, RenderImageFile>>, pageId: string): Promise<{ html: string } | { missing: string[] }>;
+  previewServices?(spec: SiteSpec, images: Readonly<Record<string, RenderImageFile>>, pageId: string, locale?: string): Promise<{ html: string } | { missing: string[] }>;
   /** Builds a version with its spec's design system, behind a private link. Only server workspaces build. */
   buildSite?(spec: SiteSpecRecord): Promise<SiteBuildRecord>;
   /** A spec version's builds, newest first. */

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { it } from "vitest";
 import { build, FONT_FILES } from "../design-systems/services";
 import { SITES } from "./sites";
-import { STRESS_SITES } from "./sites/stress";
+import { LANGUAGE_SITES, STRESS_SITES } from "./sites/stress";
 
 /**
  * Writes each invented firm's site to proof/out/<name>, as a hosting service
@@ -30,4 +30,6 @@ it("builds every site", () => {
     writeFileSync(path.join(here, "out", `${name}.facts.json`), JSON.stringify(brief.confirmedFacts));
   }
   for (const [name, site] of Object.entries(STRESS_SITES)) write(`stress-${name}`, build(site));
+  // A site in several languages: every language's files in the one folder, the main language's at its top.
+  for (const [name, sites] of Object.entries(LANGUAGE_SITES)) write(`stress-${name}`, sites.flatMap((site) => build(site)));
 });

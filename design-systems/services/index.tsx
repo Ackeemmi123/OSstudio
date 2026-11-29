@@ -9,15 +9,18 @@ import { AtelierHome } from "./atelier";
 import { CafeHome } from "./cafe";
 import { ClinicHome } from "./clinic";
 import { EditorialHome } from "./editorial";
+import { pageFolders } from "./folders";
 import { FormalHome } from "./formal";
 import { AboutPage, CHROME, ContactPage, FormResultPage, MenuPage, NotFoundPage, PrivacyPage, ProjectPage, ProjectsPage, PublicationsPage, ServicePage, type PageContext } from "./pages";
 import { StatementHome } from "./statement";
 import { renderStatic } from "./render";
-import { STYLES } from "./styles";
+import { LANGUAGE_STYLES, STYLES } from "./styles";
 
 export const FONT_FILES = ["fraunces-display-normal.woff2", "fraunces-display-italic.woff2", "instrument-sans-latin-wght-normal.woff2", "bodoni-moda-latin-wght-normal.woff2", "bodoni-moda-latin-wght-italic.woff2", "hanken-grotesk-latin-wght-normal.woff2", "big-shoulders-display-latin-wght-normal.woff2", "archivo-latin-wdth-normal.woff2", "young-serif-latin-normal.woff2", "figtree-latin-wght-normal.woff2", "cormorant-garamond-latin-wght-normal.woff2", "cormorant-garamond-latin-wght-italic.woff2", "work-sans-latin-wght-normal.woff2", "LICENSE-fraunces.txt", "LICENSE-instrument-sans.txt", "LICENSE-bodoni-moda.txt", "LICENSE-hanken-grotesk.txt", "LICENSE-big-shoulders-display.txt", "LICENSE-archivo.txt", "LICENSE-young-serif.txt", "LICENSE-figtree.txt", "LICENSE-cormorant-garamond.txt", "LICENSE-work-sans.txt"];
 
 const HOMES = { editorial: EditorialHome, formal: FormalHome, statement: StatementHome, cafe: CafeHome, atelier: AtelierHome, clinic: ClinicHome };
+
+export { pageFolders };
 
 export interface BuiltFile {
   path: string;
@@ -30,7 +33,8 @@ function escapeHtml(value: string) {
 
 type Render = (node: ReactElement) => string;
 
-function document(site: Site, root: string, seo: SiteContent["home"]["seo"], body: ReactElement, render: Render): string {
+/** `top` is the way from the page to the site's top, where the stylesheet is: the page's own `root`, unless its language has a folder of its own. */
+function document(site: Site, top: string, seo: SiteContent["home"]["seo"], body: ReactElement, render: Render): string {
   const { content, design } = site;
   return [
     "<!doctype html>",
@@ -41,7 +45,7 @@ function document(site: Site, root: string, seo: SiteContent["home"]["seo"], bod
     ...(content.client ? [] : ['<meta name="robots" content="noindex,nofollow">']),
     `<title>${escapeHtml(seo.title)}</title>`,
     `<meta name="description" content="${escapeHtml(seo.description)}">`,
-    `<link rel="stylesheet" href="${root}site.css">`,
+    `<link rel="stylesheet" href="${top}site.css">`,
     `<meta name="generator" content="${design.system}">`,
     "</head>",
     `<body class="d-${design.direction} p-${design.palette}${design.motif ? ` m-${design.motif}` : ""}${design.type ? ` t-${design.type}` : ""}${design.feel ? ` f-${design.feel}` : ""}${design.motion === "lively" ? " mo-lively" : ""}${content.promise.action.by === "phone" && content.business.phone ? " has-call-bar" : ""}${design.direction === "clinic" && content.promise.action.by === "booking" && content.business.booking ? " has-book-bar" : ""}">${render(body)}</body>`,
@@ -91,28 +95,112 @@ function checkClientSite(content: SiteContent) {
   if (unconfirmed) throw new Error(`The number ${unconfirmed.value} is not confirmed by the client.`);
 }
 
-/** Every page as a file. Fonts are copied by whoever writes the files out. */
-/** `render` is for tests that compare the output with React's own server renderer. */
+interface PageEntry {
+  /** What the page is, the same in every language of a site: "about", "service:2". */
+  key: string;
+  folder: string;
+  page: PageContext["page"];
+  seo: SiteContent["home"]["seo"];
+  /** Which service or project, on its own page. */
+  index?: number;
+}
+
+/** A site's pages under its own folder, in the order they are written. The front page and 404 are apart: each direction draws its own front page. */
+function pagesOf(content: SiteContent): PageEntry[] {
+  const chrome = CHROME[content.language];
+  const folders = pageFolders(content);
+  const entry = (key: string, page: PageContext["page"], seo: PageEntry["seo"], index?: number): PageEntry => ({ key, folder: folders[key], page, seo, ...(index === undefined ? {} : { index }) });
+  return [
+    entry("home", "home", content.home.seo),
+    entry("about", "about", content.about.seo),
+    ...(content.publications ? [entry("publications", "publications", content.publications.seo)] : []),
+    ...(content.menuPage ? [entry("menu", "menu", content.menuPage.seo)] : []),
+    ...(content.projects ? [entry("projects", "projects", content.projects.seo)] : []),
+    ...(content.projects?.items ?? []).map((project, i) => entry(`project:${i}`, "project", project.seo, i)),
+    ...content.services.items.flatMap((service, i) => (service.page ? [entry(`service:${i}`, "service", service.page.seo, i)] : [])),
+    entry("contact", "contact", content.contact.seo),
+    entry("privacy", "privacy", content.privacy.seo),
+    entry("sent", "notFound", { title: chrome.sent, description: chrome.sent }),
+    entry("not-sent", "notFound", { title: chrome.notSent, description: chrome.notSent }),
+  ];
+}
+
+/** The stylesheet every page of the site links: the same for every site in one language, with the language link's rules for a site in several. */
+export function stylesheet(site: Pick<Site, "languages">): string {
+  return site.languages ? STYLES + LANGUAGE_STYLES : STYLES;
+}
+
+/**
+ * Every page as a file. Fonts are copied by whoever writes the files out.
+ *
+ * A site in several languages is built once for each (`site.languages`): the main language's files are
+ * where a site in one language has them, with the stylesheet, 404 page and robots.txt; another language's
+ * pages are under its code ("fi/om-oss/index.html"), and it shares the main language's stylesheet.
+ *
+ * `render` is for tests that compare the output with React's own server renderer.
+ */
 export function build(site: Site, render: Render = renderStatic): BuiltFile[] {
   const content = siteContent.parse(site.content);
   siteDesign.parse(site.design);
   checkReferences(content, site.design);
   const parsed = { ...site, content };
-  const context = (page: PageContext["page"], root: string, service?: number): PageContext => ({ content, design: site.design, root, page, formAction: site.formAction, ...(service === undefined ? {} : page === "project" ? { project: service } : { service }) });
+  const { languages } = site;
+  const folderOf = (language: SiteContent["language"]) => (languages && language !== languages.main ? `${language}/` : "");
+  const folder = folderOf(content.language);
+  const entries = pagesOf(content);
+  if (languages) {
+    const codes = languages.others.map((other) => other.language);
+    if (codes.includes(content.language) || new Set(codes).size !== codes.length) throw new Error("A site's other languages are each listed once, without the language of the pages being built.");
+    // Another language's folder is named by its code, so no page of the main language can have that address.
+    const taken = entries.find((entry) => !folder && codes.some((code) => entry.folder === `${code}/`));
+    if (taken) throw new Error(`The page address ${taken.folder.slice(0, -1)} is where the site's ${taken.folder.slice(0, -1)} version lives. Give the page another address.`);
+  }
+  // From a page to the site's top: its own root, or one folder further up from inside a language's folder.
+  const top = (root: string) => (folder ? (root === "./" ? "../" : `${root}../`) : root);
+  const context = (entry: Pick<PageEntry, "key" | "page" | "index">, root: string): PageContext => ({
+    content,
+    design: site.design,
+    root,
+    page: entry.page,
+    formAction: site.formAction,
+    ...(entry.index === undefined ? {} : entry.page === "project" ? { project: entry.index } : { service: entry.index }),
+    ...(languages ? { mainLanguage: languages.main, languages: languages.others.map((other) => ({ language: other.language, href: `${top(root)}${folderOf(other.language)}${other.pages?.[entry.key] ?? ""}` })) } : {}),
+  });
+  const body = (entry: PageEntry, root: string): ReactElement => {
+    const page = context(entry, root);
+    switch (entry.key.split(":")[0]) {
+      case "home":
+        return createElement(HOMES[site.design.direction], { context: page });
+      case "about":
+        return <AboutPage context={page} />;
+      case "publications":
+        return <PublicationsPage context={page} />;
+      case "menu":
+        return <MenuPage context={page} />;
+      case "projects":
+        return <ProjectsPage context={page} />;
+      case "project":
+        return <ProjectPage context={page} />;
+      case "service":
+        return <ServicePage context={page} />;
+      case "contact":
+        return <ContactPage context={page} />;
+      case "privacy":
+        return <PrivacyPage context={page} />;
+      default:
+        return <FormResultPage context={page} sent={entry.key === "sent"} />;
+    }
+  };
+  const pages = entries.map((entry) => {
+    const root = entry.folder ? "../" : "./";
+    return { path: `${folder}${entry.folder}index.html`, text: document(parsed, top(root), entry.seo, body(entry, root), render) };
+  });
+  // One language's pages, for the folder its code names: the stylesheet, 404 page and robots.txt are the main language's.
+  if (folder) return pages;
   return [
-    { path: "site.css", text: STYLES },
-    { path: "index.html", text: document(parsed, "./", content.home.seo, createElement(HOMES[site.design.direction], { context: context("home", "./") }), render) },
-    { path: `${content.about.slug}/index.html`, text: document(parsed, "../", content.about.seo, <AboutPage context={context("about", "../")} />, render) },
-    ...(content.publications ? [{ path: `${content.publications.slug}/index.html`, text: document(parsed, "../", content.publications.seo, <PublicationsPage context={context("publications", "../")} />, render) }] : []),
-    ...(content.menuPage ? [{ path: `${content.menuPage.slug}/index.html`, text: document(parsed, "../", content.menuPage.seo, <MenuPage context={context("menu", "../")} />, render) }] : []),
-    ...(content.projects ? [{ path: `${content.projects.slug}/index.html`, text: document(parsed, "../", content.projects.seo, <ProjectsPage context={context("projects", "../")} />, render) }] : []),
-    ...(content.projects?.items ?? []).map((project, i) => ({ path: `${project.slug}/index.html`, text: document(parsed, "../", project.seo, <ProjectPage context={context("project", "../", i)} />, render) })),
-    ...content.services.items.flatMap((service, i) => (service.page ? [{ path: `${service.page.slug}/index.html`, text: document(parsed, "../", service.page.seo, <ServicePage context={context("service", "../", i)} />, render) }] : [])),
-    { path: `${content.contact.slug}/index.html`, text: document(parsed, "../", content.contact.seo, <ContactPage context={context("contact", "../")} />, render) },
-    { path: `${content.privacy.slug}/index.html`, text: document(parsed, "../", content.privacy.seo, <PrivacyPage context={context("privacy", "../")} />, render) },
-    { path: "sent/index.html", text: document(parsed, "../", { title: CHROME[content.language].sent, description: CHROME[content.language].sent }, <FormResultPage context={context("notFound", "../")} sent />, render) },
-    { path: "not-sent/index.html", text: document(parsed, "../", { title: CHROME[content.language].notSent, description: CHROME[content.language].notSent }, <FormResultPage context={context("notFound", "../")} sent={false} />, render) },
-    { path: "404.html", text: document(parsed, "./", { title: content.notFound.heading, description: content.notFound.text }, <NotFoundPage context={context("notFound", "./")} />, render) },
+    { path: "site.css", text: stylesheet(site) },
+    ...pages,
+    { path: "404.html", text: document(parsed, "./", { title: content.notFound.heading, description: content.notFound.text }, <NotFoundPage context={context({ key: "404", page: "notFound" }, "./")} />, render) },
     ...(content.client ? [] : [{ path: "robots.txt", text: "User-agent: *\nDisallow: /\n" }]),
   ];
 }

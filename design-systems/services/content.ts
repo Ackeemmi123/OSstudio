@@ -269,11 +269,28 @@ export type SignatureKind = NonNullable<SiteDesign["signature"]>;
 
 export type SiteDesign = z.infer<typeof siteDesign>;
 
+/**
+ * A site in several languages is one `Site` per language, each built with this: which language is
+ * the main one, and where the others keep the same pages, so every page can link to itself in them.
+ */
+export interface SiteLanguages {
+  /** The site's main language. Its pages are at the site's top, each other language's under its code ("fi/"); the form's mail to the firm is written in it. */
+  main: SiteContent["language"];
+  /**
+   * The site's other languages, in the order their links are shown. `pages` is where that language keeps each
+   * page, by the page's key (index.tsx pageFolders): its folder under the language's own ("" for the front page).
+   * A page it does not have, or `pages` left out, leads to its front page.
+   */
+  others: { language: SiteContent["language"]; pages?: Record<string, string> }[];
+}
+
 export interface Site {
   content: SiteContent;
   design: SiteDesign;
   /** Where a published client site's form posts: an https address on Studio OS. Default /api/contact. */
   formAction?: string;
+  /** Only for a site in several languages. Without it the site is built exactly as a site in one language always was. */
+  languages?: SiteLanguages;
 }
 
 /** Every string a visitor could read, with the keys that are not visible left out. */

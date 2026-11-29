@@ -174,7 +174,7 @@ function Preview({
     if (!parsed.ok) return null;
     const model = buildRenderModel(parsed.spec, { pageId, locale, showMissing, imageFiles });
     if (design === "services") {
-      const drawn = servicesDrawn?.key === `${record.id}:${model.page.id}` ? servicesDrawn : null;
+      const drawn = servicesDrawn?.key === `${record.id}:${model.page.id}:${model.lang}` ? servicesDrawn : null;
       if (drawn?.html) return { model, html: drawn.html, designError: null };
       return { model, html: renderPreviewDocument(parsed.spec, model), designError: drawn?.problem ?? null, drawing: !drawn };
     }
@@ -190,12 +190,14 @@ function Preview({
   }, [parsed, pageId, locale, showMissing, imageFiles, design, servicesDrawn, record.id]);
 
   const drawPageId = rendered?.model.page.id;
+  // The language chosen in the preview: the company design draws that one, as the association design does.
+  const drawLang = rendered?.model.lang;
   useEffect(() => {
     if (design !== "services" || !parsed.ok || !drawPageId) return;
     let active = true;
-    const key = `${record.id}:${drawPageId}`;
+    const key = `${record.id}:${drawPageId}:${drawLang}`;
     store
-      .read((r) => (r.previewServices ? r.previewServices(parsed.spec, imageFiles, drawPageId) : Promise.resolve({ missing: ["The company design previews only in a signed-in workspace."] })))
+      .read((r) => (r.previewServices ? r.previewServices(parsed.spec, imageFiles, drawPageId, drawLang) : Promise.resolve({ missing: ["The company design previews only in a signed-in workspace."] })))
       .then(
         (drawn) => active && setServicesDrawn("html" in drawn ? { key, html: drawn.html } : { key, problem: `It still needs: ${drawn.missing.join(" ")}` }),
         (error: unknown) => active && setServicesDrawn({ key, problem: errorMessage(error) }),
@@ -203,7 +205,7 @@ function Preview({
     return () => {
       active = false;
     };
-  }, [design, parsed, drawPageId, imageFiles, record.id, store]);
+  }, [design, parsed, drawPageId, drawLang, imageFiles, record.id, store]);
 
   return (
     <div className="flex flex-col gap-5">

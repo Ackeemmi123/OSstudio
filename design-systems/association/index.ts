@@ -17,7 +17,7 @@
  * - The page the spec's main call to action leads to is the menu's button.
  */
 import { siteSpecSchema, type SiteSpec, type SiteSpecPage, type SiteSpecSection } from "@/lib/site-spec/schema";
-import { SITE_LOCALES } from "@/lib/site-spec/catalog";
+import { missingTranslations, missingTranslationsMessage } from "@/lib/site-spec/translations";
 import { STYLES } from "./styles";
 
 export interface AssociationOptions {
@@ -427,31 +427,6 @@ function document(site: Site, page: SiteSpecPage | null, title: string, descript
   ].filter((line) => line !== "").join("\n");
 }
 
-/**
- * Texts the site's main language has and another language lacks, as paths into the spec
- * ("pages.2.title"). A site in two languages is built only when every text is in both.
- */
-export function missingTranslations(spec: SiteSpec, locale: Locale): string[] {
-  const main = spec.locales.default;
-  const missing: string[] = [];
-  const isText = (value: object) => {
-    const keys = Object.keys(value);
-    return keys.length > 0 && keys.every((key) => (SITE_LOCALES as readonly string[]).includes(key)) && Object.values(value).every((entry) => typeof entry === "string");
-  };
-  const walk = (value: unknown, path: string) => {
-    if (Array.isArray(value)) return value.forEach((entry, i) => walk(entry, `${path}.${i}`));
-    if (!value || typeof value !== "object") return;
-    if (isText(value)) {
-      const texts = value as Text;
-      if (texts[main]?.trim() && !texts[locale]?.trim()) missing.push(path.slice(1));
-      return;
-    }
-    for (const [key, entry] of Object.entries(value)) if (key !== "locales") walk(entry, `${path}.${key}`);
-  };
-  walk(spec, "");
-  return missing;
-}
-
 /** The pages of one language, under its root, with its own events, sent and not-sent pages. */
 function buildLanguage(site: Site, files: BuiltFile[]): void {
   const { spec, locale, chrome, root } = site;
@@ -483,7 +458,7 @@ export function build(input: unknown, options: AssociationOptions): BuiltFile[] 
   const languages = options.language ? [options.language] : all;
   for (const locale of languages.filter((locale) => locale !== main)) {
     const missing = missingTranslations(spec, locale);
-    if (missing.length) throw new Error(`The site is in ${all.join(" and ")}, but ${missing.length} ${missing.length === 1 ? "text has" : "texts have"} no ${locale} version yet (${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ", …" : ""}). Write them, or take ${locale} off the site's languages.`);
+    if (missing.length) throw new Error(missingTranslationsMessage(spec, locale, missing));
   }
   const siteFor = (locale: Locale): Site => ({ spec, options, locale, root: rootOf(spec, locale), chrome: CHROME[locale], pagesById: new Map(spec.pages.map((page) => [page.id, page])), ctaPageId: spec.strategy.primaryCta?.targetPageId });
   const first = siteFor(main);

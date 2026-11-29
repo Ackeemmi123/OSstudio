@@ -17,7 +17,8 @@ function error(status: number, message: string) {
  * preview asks for the page here. Nothing is stored; the person must be a
  * member of the studio.
  *
- * application/json: studioId, spec, images (file id → signed link, width, height), pageId.
+ * application/json: studioId, spec, images (file id → signed link, width, height), pageId, and
+ * locale (which of the site's languages to draw; its main one when left out).
  */
 export async function POST(request: Request) {
   const supabase = serverSupabase();
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
   if (text.length > MAX_BODY) return error(413, "The spec is too large to preview.");
   const body = (() => {
     try {
-      return JSON.parse(text) as { studioId?: unknown; spec?: unknown; images?: unknown; pageId?: unknown };
+      return JSON.parse(text) as { studioId?: unknown; spec?: unknown; images?: unknown; pageId?: unknown; locale?: unknown };
     } catch {
       return null;
     }
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
   const { data: studio } = await asUser.from("studios").select("name, brand").eq("id", studioId).maybeSingle();
   const madeBy = String((studio?.brand as { name?: string } | null)?.name || studio?.name || "").trim() || "the agency";
   try {
-    return Response.json(servicesPreview(parsed.spec, images, body.pageId, madeBy));
+    return Response.json(servicesPreview(parsed.spec, images, body.pageId, madeBy, typeof body.locale === "string" ? body.locale : undefined));
   } catch (cause) {
     return Response.json({ missing: [cause instanceof Error ? cause.message : "The company design could not draw this spec."] });
   }

@@ -9,8 +9,10 @@
  */
 import { PRIVACY_ADDRESS } from "./standard-texts";
 import { isPlaceholderText } from "./texts";
-import type { SiteContent, SiteDesign } from "../../../design-systems/services/content";
-import type { SiteLocale } from "./catalog";
+import type { SiteContent, SiteDesign, SiteLanguages } from "../../../design-systems/services/content";
+import { pageFolders } from "../../../design-systems/services/folders";
+import { SITE_LOCALE_LABELS, type SiteLocale } from "./catalog";
+import { missingTranslations, missingTranslationsMessage } from "./translations";
 import type { SiteSpec, SiteSpecPage, SiteSpecSection, SiteSpecSource } from "./schema";
 
 type Statement = { text: string; origin: "brief" | "ai_draft" | "person" | "client_confirmed" };
@@ -181,8 +183,13 @@ export function signatureFor(
   }
 }
 
-export function servicesContent(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode): ServicesResult {
-  const locale = spec.locales.default;
+/**
+ * The spec in one of its languages (its main one unless another is asked for). What each part is
+ * (which page is About, which list is the first steps) is read from the main language, so every
+ * language of a site has the same pages and parts, each with its own words and addresses.
+ */
+export function servicesContent(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode, locale: SiteLocale = spec.locales.default): ServicesResult {
+  const main = spec.locales.default;
   const w = WORDS[locale];
   const missing: string[] = [];
   const need = (label: string, text: string, max: number, origin: Statement["origin"]): Statement => {
@@ -199,14 +206,16 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
     (within ? within.sections : all.map((entry) => entry.section)).find((s): s is Extract<SiteSpecSection, { kind: K }> => s.kind === kind);
   const pageOf = (test: (page: SiteSpecPage) => boolean) => pages.slice(1).find(test);
   const slugOf = (page: SiteSpecPage) => t(page.slug, locale) || page.id;
+  // What a page is, is told by its address in the main language.
+  const named = (page: SiteSpecPage) => t(page.slug, main) || page.id;
 
   // Pages
-  const aboutPage = pageOf((p) => ABOUT.test(slugOf(p)) || ABOUT.test(p.id)) ?? pageOf((p) => p.sections.some((s) => s.kind === "team"));
+  const aboutPage = pageOf((p) => ABOUT.test(named(p)) || ABOUT.test(p.id)) ?? pageOf((p) => p.sections.some((s) => s.kind === "team"));
   const contactPage = pageOf((p) => p.sections.some((s) => s.kind === "contact"));
-  const privacyPage = pageOf((p) => PRIVACY.test(slugOf(p)) || PRIVACY.test(p.id));
-  const publicationsPage = pageOf((p) => PUBLICATIONS.test(slugOf(p)) || PUBLICATIONS.test(p.id));
-  const projectsSpecPage = pageOf((p) => (PROJECTS.test(slugOf(p)) || PROJECTS.test(p.id)) && p.sections.some((s) => s.kind === "gallery"));
-  const menuSpecPage = pageOf((p) => (MENU.test(slugOf(p)) || MENU.test(p.id)) && p.sections.some((s) => s.kind === "services"));
+  const privacyPage = pageOf((p) => PRIVACY.test(named(p)) || PRIVACY.test(p.id));
+  const publicationsPage = pageOf((p) => PUBLICATIONS.test(named(p)) || PUBLICATIONS.test(p.id));
+  const projectsSpecPage = pageOf((p) => (PROJECTS.test(named(p)) || PROJECTS.test(p.id)) && p.sections.some((s) => s.kind === "gallery"));
+  const menuSpecPage = pageOf((p) => (MENU.test(named(p)) || MENU.test(p.id)) && p.sections.some((s) => s.kind === "services"));
   if (!aboutPage) missing.push("Add an About page (its address starting with om, about or meista).");
   if (!contactPage) missing.push("Add a Contact page with a contact section.");
   if (!privacyPage) missing.push("Add a Privacy page (its address containing integritet, privacy or tietosuoja).");
@@ -252,7 +261,7 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
 
   // Reasons and first steps: the first two feature lists, home first.
   const features = [...home.sections, ...pages.slice(1).flatMap((p) => p.sections)].filter((s): s is Extract<SiteSpecSection, { kind: "features" }> => s.kind === "features");
-  const stepsSection = features.find((s) => s.variant === "list" || /steg|step|går det till|vaihe|edetään|process/i.test(t(s.heading, locale))) ?? features[1];
+  const stepsSection = features.find((s) => s.variant === "list" || /steg|step|går det till|vaihe|edetään|process/i.test(t(s.heading, main))) ?? features[1];
   const reasonsSection = features.find((s) => s !== stepsSection);
   const points = (section: Extract<SiteSpecSection, { kind: "features" }> | undefined, label: string) => {
     const items = (section?.items ?? []).slice(0, 4).map((item, i) => ({
@@ -564,7 +573,8 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
     pageSlugs.push(project.slug);
   }
 
-  if (missing.length) return { ok: false, missing: [...new Set(missing)] };
+  // In another language than the main one, each line says which.
+  if (missing.length) return { ok: false, missing: [...new Set(missing)].map((message) => (locale === main ? message : `${SITE_LOCALE_LABELS[locale]} version: ${message}`)) };
   const signature = signatureFor(spec, locale, imageId);
 
   const content = {
@@ -614,4 +624,54 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
   if (menuSpecPage && menuPage) pagesMap[menuSpecPage.id] = `${menuPage.slug}/index.html`;
   if (projectsSpecPage && projects) pagesMap[projectsSpecPage.id] = `${projects.slug}/index.html`;
   return { ok: true, content, design, pages: pagesMap };
+}
+
+/** One language of a site as the company design builds it, and the folder its pages go in: "" for the main language, "fi/" for another. */
+export interface ServicesSite {
+  locale: SiteLocale;
+  folder: string;
+  content: SiteContent;
+  design: SiteDesign;
+  /** Which built file shows each page of the spec, under `folder`. */
+  pages: Record<string, string>;
+  /** Only when the spec has several languages: the main one, and where the others keep each page. */
+  languages?: SiteLanguages;
+}
+
+export type ServicesSitesResult = { ok: true; sites: ServicesSite[] } | { ok: false; missing: string[] };
+
+/**
+ * The spec in every language it has (`spec.locales.available`), the main language first. A spec in
+ * one language gives exactly what `servicesContent` gives. A spec in several is built only when
+ * every text of the main language is in each of the others; otherwise this says which are not.
+ *
+ * `only`: just this language, for Studio OS's preview, which draws one at a time. The others then
+ * need not be finished: the main language can be previewed before the translation is written.
+ */
+export function servicesSites(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode, only?: SiteLocale): ServicesSitesResult {
+  const main = spec.locales.default;
+  const all = [main, ...spec.locales.available.filter((locale) => locale !== main)];
+  const wanted = only ? all.filter((locale) => locale === only) : all;
+  const missing: string[] = [];
+  const results = new Map<SiteLocale, Extract<ServicesResult, { ok: true }>>();
+  for (const locale of all) {
+    const asked = wanted.includes(locale);
+    const untranslated = locale === main ? [] : missingTranslations(spec, locale);
+    if (untranslated.length) {
+      if (asked) missing.push(missingTranslationsMessage(spec, locale, untranslated));
+      continue;
+    }
+    const result = servicesContent(spec, images, mode, locale);
+    if (result.ok) results.set(locale, result);
+    else if (asked) missing.push(...result.missing);
+  }
+  if (missing.length) return { ok: false, missing };
+  return {
+    ok: true,
+    sites: wanted.map((locale) => {
+      const { content, design, pages } = results.get(locale)!;
+      const others = all.filter((other) => other !== locale).map((other) => ({ language: other, ...(results.has(other) ? { pages: pageFolders(results.get(other)!.content) } : {}) }));
+      return { locale, folder: locale === main ? "" : `${locale}/`, content, design, pages, ...(all.length > 1 ? { languages: { main, others } } : {}) };
+    }),
+  };
 }
