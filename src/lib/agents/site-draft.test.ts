@@ -199,7 +199,7 @@ describe("the client's own answers", () => {
 
 describe("site draft helpers", () => {
   it("makes slugs from Nordic text", () => {
-    expect(slugify("Om Förvaltningssällskapet & oss")).toBe("om-forvaltningssallskapet-oss");
+    expect(slugify("Om Exempelsällskapet Åboland & oss")).toBe("om-exempelsallskapet-aboland-oss");
   });
 
   it("counts PDF pages", () => {

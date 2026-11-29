@@ -48,7 +48,7 @@ export function monthlyReport(input: ReportInput): { subject: string; text: stri
     const lines = [
       `Hei!`,
       "",
-      `Tässä verkkosivustonne ${site} kuukausikatsaus: ${month}.`,
+      `Tässä verkkosivustonne ${site} kuukausiraportti: ${month}.`,
       "",
       uptime === null ? "Sivusto: tarkistuksia ei vielä ole tältä kuukaudelta." : uptime === 100 ? `Sivusto: toiminnassa koko kuukauden (${facts.checks} päivittäistä tarkistusta).` : `Sivusto: toiminnassa ${uptime} % tarkistuksista (${facts.checksOk}/${facts.checks}). Korjasimme havaitut ongelmat.`,
       input.speed?.performance != null ? `Nopeus puhelimella: ${input.speed.performance}/100${input.speed.lcpSeconds != null ? `, pääsisältö näkyy ${input.speed.lcpSeconds.toFixed(1).replace(".", ",")} sekunnissa` : ""}.` : "",
@@ -61,7 +61,7 @@ export function monthlyReport(input: ReportInput): { subject: string; text: stri
       "",
       `Terveisin\n${input.studio}`,
     ];
-    return { subject: `${input.client}: verkkosivuston kuukausikatsaus, ${month}`, text: lines.filter((l, i, all) => l || all[i - 1]).join("\n") };
+    return { subject: `${input.client}: verkkosivuston kuukausiraportti, ${month}`, text: lines.filter((l, i, all) => l || all[i - 1]).join("\n") };
   }
   if (locale === "en") {
     const lines = [

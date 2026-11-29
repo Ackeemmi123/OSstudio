@@ -3,9 +3,9 @@ import { monthlyReport, previousMonth } from "./report";
 
 const base = {
   locale: "sv" as const,
-  client: "Förvaltningssällskapet",
+  client: "Leipomo Rantala",
   studio: "Axivo",
-  siteUrl: "https://forvaltningssallskapet.fi",
+  siteUrl: "https://leipomorantala.example",
   month: "2026-12-01",
   facts: { checks: 31, checksOk: 31, forms: 4, formsBefore: 1, published: [] },
   speed: { performance: 97, accessibility: 100, lcpSeconds: 1.4 },
@@ -16,8 +16,8 @@ const base = {
 describe("the monthly report", () => {
   it("says in Swedish that the site was up, how quick it is, and how many messages came", () => {
     const { subject, text } = monthlyReport(base);
-    expect(subject).toBe("Förvaltningssällskapet: månadsrapport för webbplatsen, december 2026");
-    expect(text).toContain("Här är månadsrapporten för er webbplats forvaltningssallskapet.fi: december 2026.");
+    expect(subject).toBe("Leipomo Rantala: månadsrapport för webbplatsen, december 2026");
+    expect(text).toContain("Här är månadsrapporten för er webbplats leipomorantala.example: december 2026.");
     expect(text).toContain("Webbplatsen: uppe hela månaden (31 dagliga kontroller).");
     expect(text).toContain("Hastighet på mobil: 97/100, huvudinnehållet syns efter 1,4 sekunder.");
     expect(text).toContain("Meddelanden via formulären: 4 (månaden innan: 1).");
@@ -33,8 +33,11 @@ describe("the monthly report", () => {
   });
 
   it("speaks Finnish and English, and points to the client's portal when there is one", () => {
-    expect(monthlyReport({ ...base, locale: "fi", portalUrl: "https://studio.example/p/x" }).text).toContain("Kertokaa siitä sivullanne https://studio.example/p/x");
-    expect(monthlyReport({ ...base, locale: "en" }).subject).toBe("Förvaltningssällskapet: your website's monthly report, December 2026");
+    const fi = monthlyReport({ ...base, locale: "fi", portalUrl: "https://studio.example/p/x" });
+    expect(fi.subject).toBe("Leipomo Rantala: verkkosivuston kuukausiraportti, joulukuu 2026");
+    expect(fi.text).toContain("Tässä verkkosivustonne leipomorantala.example kuukausiraportti: joulukuu 2026.");
+    expect(fi.text).toContain("Kertokaa siitä sivullanne https://studio.example/p/x");
+    expect(monthlyReport({ ...base, locale: "en" }).subject).toBe("Leipomo Rantala: your website's monthly report, December 2026");
   });
 
   it("reports on the month before", () => {

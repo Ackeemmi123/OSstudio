@@ -109,8 +109,8 @@ describe("reading a web page", () => {
   });
 
   it("keeps the text and leaves scripts, styles and markup out", () => {
-    const { title, text } = htmlText('<html><head><title>Nomad &amp; co</title><meta name="description" content="Inredning i Helsingfors"><style>p{}</style></head><body><nav><a href="/">Hem</a></nav><h1>Rum</h1><p>Vi <b>skapar</b> rum.</p><script>alert(1)</script></body></html>');
-    expect(title).toBe("Nomad & co");
+    const { title, text } = htmlText('<html><head><title>Studio Example &amp; co</title><meta name="description" content="Inredning i Helsingfors"><style>p{}</style></head><body><nav><a href="/">Hem</a></nav><h1>Rum</h1><p>Vi <b>skapar</b> rum.</p><script>alert(1)</script></body></html>');
+    expect(title).toBe("Studio Example & co");
     expect(text).toContain("Inredning i Helsingfors");
     expect(text).toContain("## Rum");
     expect(text).toContain("Vi skapar rum.");
