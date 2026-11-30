@@ -106,6 +106,13 @@ describe("the review bar in the site's language", () => {
     expect(BAR_WORDS.fi.welcomeDraft).not.toMatch(/Hyväksy\./);
   });
 
+  it("shows numbered markers on the page and keeps line breaks", () => {
+    const html = reviewBar(TOKEN, { name: "Axivo", website: null, email: null, color: "#123456", logoUrl: null }, "fi", true);
+    expect(html).toContain(".rv-pin{");
+    expect(html).toContain("white-space:pre-line");
+    expect(html).toContain(BAR_WORDS.fi.next);
+  });
+
   it("saves the approval statement in the language the client saw", async () => {
     const { d, calls } = deps();
     expect((await postApproval(TOKEN, { name: "Liisa", email: "liisa@example.fi", agree: true, lang: "fi" }, d)).status).toBe(201);
