@@ -316,12 +316,15 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
   };
   const servicesSection = firstOf("services");
   if (!servicesSection || !servicesSection.items.length) missing.push("Add a services section with at least one service.");
+  // A simple list may name a service without a line about it; the name then stands for both.
+  const simple = servicesSection?.variant === "simple";
   const services = {
     label: (t(servicesSection?.eyebrow, locale) || w.services).slice(0, 60),
     heading: need("The services section's heading", t(servicesSection?.heading, locale), 110, originOf(servicesSection?.source)),
+    ...(simple ? { layout: "simple" as const } : {}),
     items: (servicesSection?.items ?? []).slice(0, 8).map((item, i) => ({
       name: need(`Service ${i + 1}: title`, t(item.title, locale), 60, originOf(item.source ?? servicesSection?.source)),
-      text: need(`Service ${i + 1}: text`, t(item.body, locale), 320, originOf(item.source ?? servicesSection?.source)),
+      text: need(`Service ${i + 1}: text`, t(item.body, locale) || (simple ? t(item.title, locale) : ""), 320, originOf(item.source ?? servicesSection?.source)),
       ...(t(item.price, locale) ? { price: need(`Service ${i + 1}: price`, t(item.price, locale), 50, originOf(item.source)) } : {}),
       ...(t(item.diets, locale) ? { diets: t(item.diets, locale).slice(0, 40) } : {}),
       ...(t(item.duration, locale) ? { duration: t(item.duration, locale).slice(0, 30) } : {}),

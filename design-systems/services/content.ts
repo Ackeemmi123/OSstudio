@@ -80,6 +80,8 @@ export const siteContent = z.strictObject({
   services: z.strictObject({
     label: words(60),
     heading: statement(110),
+    /** "simple": a light, plain list of the services instead of the direction's large rows. A service whose text repeats its name shows the name only. */
+    layout: z.enum(["simple"]).optional(),
     items: z
       .array(
         z.strictObject({
@@ -256,7 +258,7 @@ export type Asset = SiteContent["assets"][number];
 export const siteDesign = z.strictObject({
   system: z.literal("services@0.1"),
   direction: z.enum(["editorial", "formal", "statement", "cafe", "atelier", "clinic"]),
-  palette: z.enum(["pine", "oxblood", "signal", "harbor", "dry", "measure", "brick", "verdigris", "ember", "cobalt", "gold", "navy", "timber", "plum", "hazard", "slate", "forest", "indigo", "steel", "terracotta", "teal", "ochre", "sage", "mist"]),
+  palette: z.enum(["pine", "oxblood", "signal", "harbor", "dry", "measure", "brick", "verdigris", "ember", "cobalt", "gold", "navy", "timber", "plum", "hazard", "slate", "forest", "indigo", "steel", "terracotta", "teal", "ochre", "sage", "mist", "moss"]),
   /** Only the statement direction takes a type choice: its condensed face is the default. */
   type: z.enum(["wide", "grotesk"]).optional(),
   /** One recurring idea from the firm's own trade. Optional, and it adds nothing to what the page says. */
