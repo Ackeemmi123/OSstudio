@@ -19,7 +19,7 @@ export const DESIGN_SYSTEM_LABELS: Record<DesignSystem, string> = { template: "S
 
 /** The company design's style choices (design-systems/services/content.ts siteDesign; a test keeps them equal). */
 export const SERVICES_DIRECTIONS = ["editorial", "formal", "statement", "cafe", "atelier", "clinic"] as const;
-export const SERVICES_PALETTES = ["pine", "oxblood", "signal", "harbor", "dry", "measure", "brick", "verdigris", "ember", "cobalt", "gold", "navy", "timber", "plum", "hazard", "slate", "forest", "indigo", "steel", "terracotta", "teal", "ochre", "sage", "mist"] as const;
+export const SERVICES_PALETTES = ["pine", "oxblood", "signal", "harbor", "dry", "measure", "brick", "verdigris", "ember", "cobalt", "gold", "navy", "timber", "plum", "hazard", "slate", "forest", "indigo", "steel", "terracotta", "teal", "ochre", "sage", "mist", "moss"] as const;
 export const SERVICES_TYPES = ["wide", "grotesk"] as const;
 export const SERVICES_MOTIFS = ["pipe", "drain", "scale", "ripple", "courses"] as const;
 /** The concept: what sets one firm's company-design site apart from another's in the same direction. */
@@ -94,6 +94,7 @@ export const SERVICES_PALETTE_NOTES: Record<(typeof SERVICES_PALETTES)[number], 
   ochre: "ochre earth tones on warm paper; rustic and handmade",
   sage: "light sage green throughout, deep green text and buttons; light, calm and natural",
   mist: "light blue-grey throughout, deep blue text and buttons; light, clear and trustworthy",
+  moss: "soft mid green, a shade deeper than sage, with deep green text and buttons; calm and grounded",
 };
 /** The trade each motif comes from. */
 export const SERVICES_MOTIF_NOTES: Record<(typeof SERVICES_MOTIFS)[number], string> = {
@@ -112,7 +113,7 @@ export const SECTION_VARIANTS = {
   text: ["single_column", "two_column"],
   text_media: ["image_right", "image_left"],
   features: ["grid_3", "grid_4", "list"],
-  services: ["cards", "list", "detailed"],
+  services: ["cards", "list", "detailed", "simple"],
   products: ["grid_3", "grid_4"],
   testimonials: ["quotes", "carousel"],
   gallery: ["grid", "masonry"],
@@ -156,6 +157,7 @@ export const VARIANT_LABELS: Record<string, string> = {
   list: "List",
   cards: "Cards",
   detailed: "Detailed",
+  simple: "Simple list",
   quotes: "Quotes",
   carousel: "Carousel",
   grid: "Grid",

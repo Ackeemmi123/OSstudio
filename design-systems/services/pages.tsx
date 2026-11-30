@@ -358,6 +358,20 @@ export function longestWord(text: string): number {
 export function Services({ content }: { content: SiteContent }) {
   const { services } = content;
   const one = services.items.length === 1;
+  if (services.layout === "simple")
+    return (
+      <section className="services services--simple" aria-labelledby="services">
+        <SectionHead id="services" label={services.label} heading={services.heading.text} />
+        <ul className="service-list">
+          {services.items.map((service) => (
+            <li key={service.name.text}>
+              <span className="service-name">{service.page ? <a href={`${service.page.slug}/`}>{service.name.text}</a> : service.name.text}</span>
+              {service.text.text !== service.name.text ? <span className="service-text">{service.text.text}</span> : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
   return (
     <section className={one ? "services services--one" : "services"} aria-labelledby="services">
       <SectionHead id="services" label={services.label} heading={services.heading.text} />

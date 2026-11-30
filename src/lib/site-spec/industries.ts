@@ -34,7 +34,7 @@ export const INDUSTRY_PROFILES: Record<Industry, IndustryProfile> = {
     label: "Law, accounting and finance",
     examples: "law firms, accountants, auditors, financial advisers",
     directions: ["formal", "editorial"],
-    palettes: ["navy", "oxblood", "slate", "forest", "pine", "gold", "mist", "sage"],
+    palettes: ["navy", "oxblood", "slate", "forest", "pine", "gold", "mist", "sage", "moss"],
     motifs: ["scale", "ripple"],
     defaults: [
       { direction: "formal", palette: "navy", motif: "scale" },

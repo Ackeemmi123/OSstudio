@@ -42,6 +42,34 @@ describe("drawing a spec with the company design", () => {
     expect(withSecond("statement", "services").secondAction).toBeUndefined();
   });
 
+  it("draws a simple list of services when the spec asks for one, and leaves other variants as they were", () => {
+    const draw = (variant: "simple" | "list", withoutText: boolean) => {
+      const spec = companySpec();
+      spec.brand.servicesStyle = { direction: "formal", palette: "moss" };
+      const services = spec.pages[0].sections.find((s) => s.kind === "services");
+      if (services?.kind !== "services") throw new Error("The services template has services on its home page.");
+      services.variant = variant;
+      if (withoutText) services.items[0].body = {};
+      const result = servicesContent(spec, {}, { prototype: { madeBy: "Axivo" } });
+      return { result, name: services.items[1].title.sv ?? "" };
+    };
+    const simple = draw("simple", true);
+    if (!simple.result.ok) throw new Error(simple.result.missing.join(" "));
+    expect(siteContent.safeParse(simple.result.content).success).toBe(true);
+    expect(simple.result.content.services.layout).toBe("simple");
+    const home = build({ content: simple.result.content, design: simple.result.design }).find((file) => file.path === "index.html")?.text ?? "";
+    expect(home).toContain('class="service-list"');
+    expect(home).toContain(`<span class="service-name">${simple.name}</span>`);
+    expect(home).not.toContain('class="ledger"');
+    expect(home).toContain("p-moss");
+    // Without its text, a service in any other variant is still something to write.
+    const list = draw("list", true);
+    expect(list.result.ok).toBe(false);
+    const listed = draw("list", false);
+    if (!listed.result.ok) throw new Error(listed.result.missing.join(" "));
+    expect(listed.result.content.services.layout).toBeUndefined();
+  });
+
   it("uses the style the spec chose", () => {
     const spec = companySpec();
     spec.brand.servicesStyle = { direction: "statement", palette: "ember", motif: "pipe" };
