@@ -3,6 +3,7 @@
  * of colour, with a motif from the firm's own world. The year a firm began
  * becomes part of the composition, if the firm has said it.
  */
+import { ShopTeaser } from "./shop-pages";
 import type { SiteContent } from "./content";
 import { Action, Closing, FirstSteps, Frame, Headline, Picture, Proof, Questions, Reasons, Services, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
 import { Signature } from "./signature";
@@ -80,6 +81,7 @@ export function FormalHome({ context }: { context: PageContext }) {
       {/* The founding year is the signature's to tell when the concept chose it. */}
       {context.design.signature === "year" ? null : <Memory content={content} />}
       <FirstSteps content={content} />
+      <ShopTeaser context={context} />
       <Proof content={content} />
       <Questions content={content} />
       <Closing content={content} formAction={context.formAction} mainLanguage={context.mainLanguage} />

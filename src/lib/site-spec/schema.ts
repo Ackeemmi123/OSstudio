@@ -139,7 +139,28 @@ export const sectionSchema = z.discriminatedUnion("kind", [
       .max(24),
   }),
   /** Shown on the page. The shop platform, not the spec, owns the live catalogue. */
-  section("products", { heading: localized(120), items: z.array(item({ title: localized(80), body: localized(1000, true), price: localized(60).optional(), assetId: idSchema.optional() })).max(24) }),
+  /**
+   * With the spec's `shop`, the company design sells each item: `amount` is its price in cents with VAT, `vatRate` the
+   * rate inside it, `checkoutId` the variant as the shop platform knows it (public, not a key), `grams` its weight for
+   * the price per kilo. All optional: without them a product is shown as before, and `price` stays a written text.
+   */
+  section("products", {
+    heading: localized(120),
+    items: z
+      .array(
+        item({
+          title: localized(80),
+          body: localized(1000, true),
+          price: localized(60).optional(),
+          assetId: idSchema.optional(),
+          amount: z.number().int().positive().max(10_000_000).optional(),
+          vatRate: z.union([z.literal(25.5), z.literal(13.5), z.literal(10), z.literal(0)]).optional(),
+          checkoutId: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40).optional(),
+          grams: z.number().int().positive().max(100_000).optional(),
+        }),
+      )
+      .max(24),
+  }),
   /** `consent`: the person quoted agreed to be shown. The company design shows only those. */
   section("testimonials", { heading: localized(120), mediaAssetId: idSchema.optional(), items: z.array(item({ quote: localized(600, true), author: text(80), consent: z.boolean().optional() })).max(12) }),
   /** On a projects page (the company design), a gallery is one project: its page address, year, place, the firm's role and its story. */
@@ -305,6 +326,20 @@ export const siteSpecSchema = z.strictObject({
       season: z.strictObject({ label: localized(40), title: localized(70), text: localized(200), price: localized(40).optional() }).optional(),
       books: z.strictObject({ label: localized(60), heading: localized(110), items: z.array(z.strictObject({ title: localized(140), detail: localized(140), year: z.string().regex(/^\d{4}$/), href: webLink.optional() })).max(8) }).optional(),
       source: sourceSchema.optional(),
+    })
+    .optional(),
+  /**
+   * A shop in the company design: who sells (a consumer must be told), what delivery costs, and the shop platform
+   * whose hosted checkout takes the payment in the client's own account. Without a platform a prototype uses the
+   * test checkout. Absent: the site sells nothing, as before. Never a key or a token: only public addresses.
+   */
+  shop: z
+    .strictObject({
+      legalName: text(80),
+      businessId: text(20),
+      deliveryNote: localized(160),
+      platform: z.enum(["shopify"]).optional(),
+      domain: z.string().max(120).regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/).optional(),
     })
     .optional(),
   assets: z.array(assetSchema).max(SPEC_LIMITS.assets),

@@ -3,6 +3,7 @@
  * person you could phone. It has its own order, and it leans on the founder
  * when there is a photo of them, and on the words when there is not.
  */
+import { ShopTeaser } from "./shop-pages";
 import type { SiteContent } from "./content";
 import { Action, Closing, FirstSteps, Frame, Headline, Picture, Proof, Questions, Reasons, Services, displayTier, find, heroPlace, type PageContext } from "./pages";
 import { Signature } from "./signature";
@@ -73,6 +74,7 @@ export function EditorialHome({ context }: { context: PageContext }) {
       <Hero context={context} />
       <Reasons content={content} heading={content.about.heading.text} />
       <Signature context={context} />
+      <ShopTeaser context={context} />
       <Proof content={content} />
       <Services content={content} />
       <FirstSteps content={content} />

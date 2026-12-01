@@ -30,6 +30,12 @@ To look at a site: `python3 -m http.server 3210 --directory proof/out`
   briefs AI drafting will later start from.
 - `proof/sites/association.ts`: an invented allotment society, as a website spec,
   for the association design. `npm run proof:build` writes it to `proof/out/koivuranta`.
+- `proof/sites/kajo.ts`: an invented coffee roastery with a shop, for the company design's shop pages
+  (`design-systems/services/shop.ts`). `npm run proof:build` writes it to `proof/out/kajo`. Its buy links lead to
+  the test checkout, pages of the site itself; a client's shop links the shop platform's hosted checkout instead.
+  Its pictures are drawn and in its own folder, so serve the folder itself:
+  `node proof/shop/serve.mjs proof/out/kajo 3391`, then `node proof/shop/measure.mjs` for screenshots, axe and
+  page weight in `proof/out/reports/kajo` (`LIGHTHOUSE=1` adds Lighthouse, from `signature/node_modules`).
 - `proof/qa`: the QA runner and the planted defects.
 - `proof/outreach`: the reusable outreach template, one A4 sheet and one email per
   firm. Firm details and concepts stay in git-ignored `proof/concepts`.

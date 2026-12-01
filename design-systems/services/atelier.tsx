@@ -5,6 +5,7 @@
  * photo stands above the sentence. With no gallery, the
  * services take its place, so the page never shows an empty frame.
  */
+import { ShopTeaser } from "./shop-pages";
 import type { SiteContent } from "./content";
 import { Action, CHROME, Closing, Frame, Headline, PHONE_FULL_HERO, Picture, Proof, Questions, Services, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
 import { Signature } from "./signature";
@@ -89,6 +90,7 @@ export function AtelierHome({ context }: { context: PageContext }) {
       <Signature context={context} />
       <Approach content={content} />
       {hasGallery ? <Services content={content} /> : null}
+      <ShopTeaser context={context} />
       <Proof content={content} />
       <Questions content={content} />
       <Closing content={content} formAction={context.formAction} mainLanguage={context.mainLanguage} />

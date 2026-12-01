@@ -6,6 +6,7 @@
  * the way to book stays at hand. Everything
  * comes from the content; nothing is drawn when it is missing.
  */
+import { ShopTeaser } from "./shop-pages";
 import type { SiteContent } from "./content";
 import { Action, CHROME, Closing, Frame, Headline, OpeningHours, Picture, Proof, Questions, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
 import { Signature } from "./signature";
@@ -124,6 +125,7 @@ export function ClinicHome({ context }: { context: PageContext }) {
       <Treatments content={content} />
       <Signature context={context} />
       <Visit content={content} />
+      <ShopTeaser context={context} />
       <Proof content={content} />
       <Questions content={content} />
       <Closing content={content} formAction={context.formAction} mainLanguage={context.mainLanguage} />
