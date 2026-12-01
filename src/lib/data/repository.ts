@@ -91,6 +91,8 @@ export interface StudioRepository {
   requestBenchmark?(clientId: string, projectId: string, competitors: string[]): Promise<AgentRunRecord>;
   /** Asks the Design agent for warmer wordings of a saved spec version's texts. Proposals only. */
   requestWarmText?(clientId: string, projectId: string, specId: string, options: { force?: boolean; focus?: string[]; aiConsent: true }): Promise<AgentRunRecord>;
+  /** Asks the Design agent for a spec change from one open review comment. A proposal only: a person applies it. */
+  requestCommentChange?(commentId: string, specId: string, options: { force?: boolean; aiConsent: true }): Promise<AgentRunRecord>;
   /** Asks the Design agent to translate the texts a saved spec version's other languages lack. Proposals only. */
   requestTranslation?(clientId: string, projectId: string, specId: string, options: { force?: boolean; aiConsent: true }): Promise<AgentRunRecord>;
   /** This month's AI spend across all agents, for owners. Only server workspaces have one. */
@@ -141,7 +143,8 @@ export interface StudioRepository {
   draftQuality?(spec: SiteSpec): Promise<QualityReport | { missing: string[] } | null>;
   previewServices?(spec: SiteSpec, images: Readonly<Record<string, RenderImageFile>>, pageId: string, locale?: string): Promise<{ html: string } | { missing: string[] }>;
   /** Builds a version with its spec's design system, behind a private link. Only server workspaces build. */
-  buildSite?(spec: SiteSpecRecord): Promise<SiteBuildRecord>;
+  /** `sameLinkAs`: an earlier build whose address should show this build from now on, with its comments. */
+  buildSite?(spec: SiteSpecRecord, options?: { sameLinkAs?: SiteBuildRecord }): Promise<SiteBuildRecord>;
   /** A spec version's builds, newest first. */
   listSiteBuilds?(specId: string): Promise<SiteBuildRecord[]>;
   /** Turns a build's link off for good. */

@@ -485,7 +485,7 @@ export function SiteSpecEditor({
               <p className="rounded-[var(--radius-surface)] border border-dashed border-line-strong px-5 py-4 text-[13.5px] text-ink-subtle">
                 Version {record.version} is not approved yet. Once it is, it can be built for the client&apos;s approval and published from here. Until then, a draft link shows the client how it looks.
               </p>
-              <SiteBuilds record={record} />
+              <SiteBuilds record={record} draft={draft} editing={editing} flush={() => saver.flush()} />
             </>
           ) : (
             <p className="rounded-[var(--radius-surface)] border border-dashed border-line-strong px-5 py-4 text-[13.5px] text-ink-subtle">

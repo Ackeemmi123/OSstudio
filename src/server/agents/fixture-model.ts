@@ -3,6 +3,7 @@ import type { PlanInput, PlanModelOutput } from "@/lib/agents/plan";
 import { textSources, type SiteDraftInput, type SiteDraftModelOutput } from "@/lib/agents/site-draft";
 import type { TranslateInput } from "@/lib/agents/translate";
 import type { WarmTextInput } from "@/lib/agents/warm-text";
+import type { CommentChangeInput, CommentChangeModelOutput } from "@/lib/site-spec/comment-change";
 import { CONTEXT_FIELD_KEYS, type ProposalTarget } from "@/lib/domain/types";
 import { ModelError, type AgentModel, type ModelAnswer } from "./model";
 
@@ -25,7 +26,7 @@ export class FixtureModel implements AgentModel {
   readonly runner = "fixture";
   readonly model = "test-fixture";
   readonly test = true;
-  readonly maxOutputTokens = { intake: 16000, plan: 4000, draft: 48000, warm: 12000, translate: 32000 };
+  readonly maxOutputTokens = { intake: 16000, plan: 4000, draft: 48000, warm: 12000, translate: 32000, change: 4000 };
 
   async analyze(input: IntakeInput, signal: AbortSignal): Promise<ModelAnswer> {
     if (signal.aborted) throw new ModelError("The analysis took too long and was stopped.", true, "nothing");
@@ -84,6 +85,27 @@ export class FixtureModel implements AgentModel {
     const usage = { inputTokens: Math.ceil(characters / 4) + 1500, outputTokens: Math.ceil(characters / 3), cacheReadTokens: 0, cacheWriteTokens: 0 };
     const translations = input.texts.map((t) => ({ path: t.path, text: `${t.language}: ${t.text}`.slice(0, t.maxLength), note: "" }));
     return { output: { translations }, usage, servedBy: this.model };
+  }
+
+  /**
+   * Comment to change, by fixed rules on the comment's words: an e-mail address in the comment
+   * replaces the page's address everywhere; words in quotes become the clicked text; anything
+   * else gets a question back. A comment containing "FIXTURE_FAIL" makes it fail.
+   */
+  async proposeChange(input: CommentChangeInput, signal: AbortSignal): Promise<ModelAnswer> {
+    if (signal.aborted) throw new ModelError("The request took too long and was stopped.", true, "nothing");
+    if (input.comment.body.includes("FIXTURE_FAIL")) throw new ModelError("The test provider was asked to fail.", true, "nothing");
+    const characters = input.texts.reduce((sum, t) => sum + t.text.length, 0) + input.comment.body.length;
+    const usage = { inputTokens: Math.ceil(characters / 4) + 900, outputTokens: 150, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    const email = /[\w.+-]+@[\w-]+\.[\w.-]*\w/;
+    const quoted = /["“”«»]([^"“”«»]{2,300})["“”«»]/.exec(input.comment.body)?.[1];
+    const clicked = input.texts.find((t) => t.commented && !t.list);
+    const newEmail = email.exec(input.comment.body)?.[0];
+    const oldEmail = newEmail ? input.texts.map((t) => email.exec(t.text)?.[0]).find((found) => found && found !== newEmail) : undefined;
+    let output: CommentChangeModelOutput = { edits: [], reply: "", question: "Mitä tähän pitäisi muuttaa? (test)" };
+    if (newEmail && oldEmail) output = { edits: [{ op: "replace", path: "*", find: oldEmail, text: newEmail }], reply: `Sähköpostiosoite vaihdettu: ${newEmail}. (test)`, question: "" };
+    else if (quoted && clicked) output = { edits: [{ op: "set", path: clicked.path, find: "", text: quoted }], reply: "Teksti vaihdettu ehdotukseenne. (test)", question: "" };
+    return { output, usage, servedBy: this.model };
   }
 
   async draftSite(input: SiteDraftInput, signal: AbortSignal): Promise<ModelAnswer> {

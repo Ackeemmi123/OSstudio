@@ -625,6 +625,8 @@ export interface SiteBuildRecord {
   /** The client's written approval of this build, if given. */
   approval: { name: string; role: string; email: string; at: string } | null;
   comments: SiteReviewComment[];
+  /** Shown on an earlier draft build's link, whose comments stay with that build. */
+  sameLink?: boolean;
   /** Questions for the client on the link; they answer once, and the answers become source material. */
   clientQuestions: string[];
   questionsAnsweredAt: string | null;

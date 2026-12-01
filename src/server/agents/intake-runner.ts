@@ -7,7 +7,7 @@
  * stores the result as proposals for a person to review. Every run is
  * recorded with its inputs, outputs, status and errors.
  */
-import { intakeIdempotencyKey, type AgentRunRecord, type EntityRef, type IntakeResult, type PlanResult } from "@/lib/agents/contract";
+import { intakeIdempotencyKey, type AgentRunRecord, type CommentChangeResult, type EntityRef, type IntakeResult, type PlanResult } from "@/lib/agents/contract";
 import type { TranslateResult } from "@/lib/agents/translate";
 import type { WarmTextResult } from "@/lib/agents/warm-text";
 import type { BenchmarkResult } from "@/lib/benchmark/result";
@@ -43,7 +43,7 @@ export interface NewRun {
 
 export interface RunPatch {
   status: AgentRunRecord["status"];
-  result?: IntakeResult | PlanResult | SiteDraftResult | WarmTextResult | TranslateResult | BenchmarkResult | null;
+  result?: IntakeResult | PlanResult | SiteDraftResult | WarmTextResult | TranslateResult | BenchmarkResult | CommentChangeResult | null;
   outputs?: EntityRef[];
   error?: { message: string; retryable: boolean } | null;
   /** What the model call used, when one was made and the provider said. */

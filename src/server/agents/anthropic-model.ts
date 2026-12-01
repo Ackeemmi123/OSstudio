@@ -12,6 +12,8 @@ import { translateModelOutput, type TranslateInput } from "@/lib/agents/translat
 import { buildTranslateMessage, TRANSLATE_SYSTEM_PROMPT } from "@/lib/agents/translate-prompt";
 import { warmTextModelOutput, type WarmTextInput } from "@/lib/agents/warm-text";
 import { buildWarmTextMessage, WARM_TEXT_SYSTEM_PROMPT } from "@/lib/agents/warm-text-prompt";
+import { buildCommentChangeMessage, COMMENT_CHANGE_SYSTEM_PROMPT } from "@/lib/agents/comment-change-prompt";
+import { commentChangeModelOutput, type CommentChangeInput } from "@/lib/site-spec/comment-change";
 import { ModelError, type AgentModel, type ModelAnswer, type Spent } from "./model";
 
 /** Where the API key is sent. Never taken from ANTHROPIC_BASE_URL implicitly. */
@@ -24,7 +26,7 @@ export const ANTHROPIC_API_URL = "https://api.anthropic.com";
 export class AnthropicModel implements AgentModel {
   readonly runner = "anthropic";
   readonly test = false;
-  readonly maxOutputTokens = { intake: 16000, plan: 4000, draft: 48000, warm: 12000, translate: 32000 };
+  readonly maxOutputTokens = { intake: 16000, plan: 4000, draft: 48000, warm: 12000, translate: 32000, change: 4000 };
   private readonly client: Anthropic;
 
   constructor(
@@ -91,6 +93,14 @@ export class AnthropicModel implements AgentModel {
     );
   }
 
+  /** One comment's edits: a short answer, low effort, under the ordinary timeout. */
+  proposeChange(input: CommentChangeInput, signal: AbortSignal): Promise<ModelAnswer> {
+    return this.call(
+      { system: COMMENT_CHANGE_SYSTEM_PROMPT, message: buildCommentChangeMessage(input), schema: commentChangeModelOutput, maxTokens: this.maxOutputTokens.change, effort: "low" },
+      signal,
+    );
+  }
+
   /** Up to a few hundred texts come back, so the answer is streamed. Its schema is small enough for a strict output format. */
   translateTexts(input: TranslateInput, signal: AbortSignal): Promise<ModelAnswer> {
     return this.call(
@@ -103,7 +113,7 @@ export class AnthropicModel implements AgentModel {
     request: {
       system: string;
       message: string | Anthropic.Beta.Messages.BetaContentBlockParam[];
-      schema: typeof intakeModelOutput | typeof planModelOutput | typeof siteDraftModelOutput | typeof warmTextModelOutput | typeof translateModelOutput;
+      schema: typeof intakeModelOutput | typeof planModelOutput | typeof siteDraftModelOutput | typeof warmTextModelOutput | typeof translateModelOutput | typeof commentChangeModelOutput;
       maxTokens: number;
       effort: "low" | "medium";
       stream?: boolean;

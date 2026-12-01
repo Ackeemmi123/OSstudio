@@ -475,6 +475,10 @@ export class SupabaseRepository implements StudioRepository {
     return this.runAgent(this.agentEndpoint.replace(/\/intake$/, "/warm-text"), { clientId, projectId, specId, force: options.force ?? false, aiConsent: options.aiConsent, ...(options.focus?.length ? { focus: options.focus } : {}) }, "The text pass could not be started.");
   }
 
+  requestCommentChange(commentId: string, specId: string, options: { force?: boolean; aiConsent: true }): Promise<AgentRunRecord> {
+    return this.runAgent(this.agentEndpoint.replace(/\/intake$/, "/comment-change"), { commentId, specId, force: options.force ?? false, aiConsent: options.aiConsent }, "The change could not be proposed.");
+  }
+
   requestTranslation(clientId: string, projectId: string, specId: string, options: { force?: boolean; aiConsent: true }): Promise<AgentRunRecord> {
     return this.runAgent(this.agentEndpoint.replace(/\/intake$/, "/translate"), { clientId, projectId, specId, force: options.force ?? false, aiConsent: options.aiConsent }, "The translation could not be started.");
   }
@@ -635,7 +639,7 @@ export class SupabaseRepository implements StudioRepository {
     return { missing: body.missing ?? [] };
   }
 
-  async buildSite(spec: SiteSpecRecord): Promise<SiteBuildRecord> {
+  async buildSite(spec: SiteSpecRecord, options: { sameLinkAs?: SiteBuildRecord } = {}): Promise<SiteBuildRecord> {
     if (!this.current.canWrite) throw new RepositoryError("You have read-only access to this studio. Ask an owner for member access.", "permission");
     const { data } = await this.client.auth.getSession();
     const token = data.session?.access_token;
@@ -645,7 +649,7 @@ export class SupabaseRepository implements StudioRepository {
       response = await this.fetchImpl("/api/site-builds", {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ studioId: this.studioId, specId: spec.id }),
+        body: JSON.stringify({ studioId: this.studioId, specId: spec.id, ...(options.sameLinkAs ? { sameLinkAs: options.sameLinkAs.id } : {}) }),
       });
     } catch {
       throw new RepositoryError("Studio OS could not reach the server. Check your connection and try again.", "network");
@@ -677,7 +681,8 @@ export class SupabaseRepository implements StudioRepository {
       specId: row.spec_id,
       specVersion: row.spec_version,
       designSystem: row.design_system,
-      link: `/s/${row.share_token}/`,
+      link: `/s/${sameLinkOf(row.checks) ?? row.share_token}/`,
+      ...(sameLinkOf(row.checks) ? { sameLink: true } : {}),
       checks: (Array.isArray(row.checks) ? row.checks : []).filter((c: { level?: string }) => c.level === "warning" || c.level === "error"),
       quality: (Array.isArray(row.checks) ? row.checks : []).find((c: { level?: string }) => c.level === "quality") ?? null,
       fileCount: row.file_count,
@@ -1349,3 +1354,8 @@ function toNextStep(row: Record<string, unknown>): NextStep {
   };
 }
 
+/** The earlier link a build is shown on (src/server/site-builds/same-link.ts), from its checks. */
+function sameLinkOf(checks: unknown): string | null {
+  const found = (Array.isArray(checks) ? checks : []).find((c: { level?: string; token?: unknown }) => c?.level === "link" && typeof c.token === "string") as { token: string } | undefined;
+  return found && /^[A-Za-z0-9_-]{32,64}$/.test(found.token) ? found.token : null;
+}

@@ -8,6 +8,7 @@
 import type { ShownBrand } from "@/lib/domain/agency-brand";
 import { pageLanguage, reviewBar, withReviewBar } from "@/server/site-reviews/bar";
 import { contentTypeOf } from "./build";
+import { parsePointer, pointerPath } from "./same-link";
 
 export interface ServedBuild {
   storagePrefix: string;
@@ -98,9 +99,22 @@ export function withBase(html: string, prefix: string, file: string): string {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (head) => `${head}${tag}`) : html;
 }
 
+/**
+ * The build a link shows: its own, or the newer build its pointer names (same-link.ts).
+ * Turning off either turns off the link; the newer build's expiry counts.
+ */
+async function shownBuild(token: string, deps: ServeDeps): Promise<ServedBuild | null> {
+  const own = await deps.find(token);
+  if (!own || own.revokedAt) return own;
+  const pointer = parsePointer(await deps.read(pointerPath(own.storagePrefix.split("/")[0], token)).catch(() => null));
+  if (!pointer || pointer.current === token) return own;
+  const newer = await deps.find(pointer.current);
+  return newer ?? own;
+}
+
 export async function serveBuild(token: string, segments: readonly string[], deps: ServeDeps): Promise<Response> {
   if (!TOKEN.test(token)) return text(404, "This link does not exist.");
-  const build = await deps.find(token);
+  const build = await shownBuild(token, deps);
   if (!build) return text(404, "This link does not exist.");
   if (build.revokedAt) return closed(build, deps, "revoked");
   if (new Date(build.expiresAt) <= deps.now()) return closed(build, deps, "expired");
