@@ -348,7 +348,8 @@ test("starts a first draft from a template, with instructions to write and the b
   await page.getByLabel("Single page").check();
   await expect(page.getByTestId("draft-size")).toContainText("2 pages");
   await page.getByLabel("Online shop").check();
-  await expect(page.getByTestId("draft-size")).toContainText("6 pages");
+  // Home, Shop, Terms of sale, About, FAQ, Contact, Privacy.
+  await expect(page.getByTestId("draft-size")).toContainText("7 pages");
   await page.getByLabel("Services business").check();
   await page.getByLabel("Swedish").check();
 
@@ -412,7 +413,7 @@ test("says what the online shop template does not set up, and that legal text is
   await expect(limits).toContainText("privacy page and consent text are placeholders");
   await expect(limits).not.toContainText("payments");
   await page.getByLabel("Online shop").check();
-  await expect(limits).toContainText("Products, prices, payments, shipping and shop integrations are not set up");
+  await expect(limits).toContainText("no shop platform is connected by this");
   await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Website spec v1" })).toBeVisible();
   await page.getByLabel("Previewing", { exact: true }).selectOption("shop");
