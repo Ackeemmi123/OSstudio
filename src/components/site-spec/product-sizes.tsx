@@ -156,7 +156,7 @@ export function ProductSizes({
                 disabled={!editable}
                 onChange={(cents) => changeSize(v, (target) => void (cents === undefined ? delete target.amount : (target.amount = cents)))}
               />
-              <Field id={numberId} label={several ? `${name}: variant number` : "Variant number"} hint={numberHint} error={numberError}>
+              <Field id={numberId} label={several ? `${name}: Shopify variant number` : "Shopify variant number"} hint={numberHint} error={numberError}>
                 <TextInput
                   id={numberId}
                   inputMode="numeric"
