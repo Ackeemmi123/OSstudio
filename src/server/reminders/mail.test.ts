@@ -5,7 +5,7 @@ const ORIGIN = "https://studio.example";
 const entry = (over: Partial<DigestEntry> = {}): DigestEntry => ({
   userId: "u",
   email: "a@example.com",
-  name: "Alexander Hammarén",
+  name: "Aino Esimerkki",
   studio: "Axivo",
   steps: [],
   tasks: [],
@@ -24,7 +24,7 @@ describe("the morning e-mail", () => {
       ORIGIN,
     );
     expect(mail.subject).toBe("Today in Studio OS: 3 things to do");
-    expect(mail.text).toContain("Good morning, Alexander.");
+    expect(mail.text).toContain("Good morning, Aino.");
     expect(mail.text).toContain("Tuesday 24 November");
     const overdue = mail.text.indexOf("Overdue");
     const today = mail.text.indexOf("Today\n");
