@@ -302,7 +302,9 @@ describe("the monthly AI budget", () => {
       return answer(input, signal);
     });
     const pending = ids.map((clientId) => run(store, { model, clientId }));
-    await until(() => model.calls === 1);
+    // Both others refused before the winner finishes: each run hashes its material first, which can take a
+    // while on a busy machine, and a run that only asked after the winner had settled would find room.
+    await until(() => model.calls === 1 && store.runs.filter((r) => r.status === "failed").length === 2);
     // Exactly one reservation is open, whichever client won.
     const each = [store.client!, ...store.otherClients].map((client) => worstCaseMicros("claude-opus-5-5", intakeRequestBytes(buildIntakeInput(client, [])), 16_000));
     expect(each).toContain(store.reservedMicros);
