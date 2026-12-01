@@ -192,6 +192,18 @@ export function Action({ context, className = "button" }: { context: PageContext
   return <a className={className} href={page === "home" ? "#form" : `${root}#form`}>{action.label}</a>;
 }
 
+/**
+ * Where the main action stays within reach on a phone. There is always exactly one such place:
+ * a call is a bar at the foot of the screen in every direction, the clinic's booking is its own bar,
+ * and everything else is a button in the header, which then stays at the top of the screen.
+ */
+export function persistentAction(content: SiteContent, design: SiteDesign): "call-bar" | "book-bar" | "header" {
+  const { action } = content.promise;
+  if (action.by === "phone" && content.business.phone) return "call-bar";
+  if (design.direction === "clinic" && action.by === "booking" && content.business.booking) return "book-bar";
+  return "header";
+}
+
 function Menu({ context, footer }: { context: PageContext; footer?: boolean }) {
   const { content, root, page } = context;
   const at = (target: PageContext["page"]) => (page === target ? ("page" as const) : undefined);
@@ -238,12 +250,13 @@ export function Frame({ context, children }: { context: PageContext; children: R
   const { business } = content;
   // Only a site in several languages has these; a site in one is written exactly as before.
   const languages = context.languages?.length ? context.languages : null;
+  const persistent = persistentAction(content, design);
   return (
     <>
       <a className="skip" href="#main">{chrome.skip}</a>
       {content.client ? null : <p className="test-note">{content.prototype ? chrome.prototypeNote.replace("{madeBy}", content.prototype.madeBy) : content.concept ? chrome.conceptNote : chrome.testNote}</p>}
       <header className={languages ? "site-header site-header--languages" : "site-header"}>
-        <a className="mark" href={root}>{business.name}</a>
+        <a className="mark" href={root} style={{ "--n": business.name.length } as CSSProperties}>{business.name}</a>
         <nav className="menu-wide" aria-label={chrome.mainNav}>
           <Menu context={context} />
           {languages ? (
@@ -258,6 +271,8 @@ export function Frame({ context, children }: { context: PageContext; children: R
         </nav>
         {/* On a phone the language stays in sight, beside the menu's button. */}
         {languages ? <nav className="languages-narrow" aria-label={chrome.languages}><Languages context={context} /></nav> : null}
+        {/* On a phone the main action stands beside the menu's button, and the header stays in reach. Only where no bar at the foot already carries it. */}
+        {persistent === "header" ? <Action context={context} className="button button--small top-action" /> : null}
         <details className="menu-narrow">
           <summary>{chrome.menu}</summary>
           <nav aria-label={chrome.mainNav}>
@@ -278,8 +293,8 @@ export function Frame({ context, children }: { context: PageContext; children: R
         <nav aria-label={chrome.footerNav}><Menu context={context} footer /></nav>
         {business.legalName ? <p className="footer-legal">{business.legalName}{business.businessId ? `, ${business.businessId}` : ""}</p> : null}
       </footer>
-      {content.promise.action.by === "phone" && business.phone ? <a className="call-bar" href={tel(business.phone)}>{content.promise.action.label}</a> : null}
-      {design.direction === "clinic" && content.promise.action.by === "booking" && business.booking ? <a className="book-bar" href={business.booking.href} rel="noopener">{content.promise.action.label}</a> : null}
+      {persistent === "call-bar" ? <a className="call-bar" href={tel(business.phone!)}>{content.promise.action.label}</a> : null}
+      {persistent === "book-bar" ? <a className="book-bar" href={business.booking!.href} rel="noopener">{content.promise.action.label}</a> : null}
     </>
   );
 }

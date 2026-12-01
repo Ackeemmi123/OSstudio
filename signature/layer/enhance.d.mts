@@ -11,6 +11,8 @@ export interface LayerRule {
   when?: string;
   /** Skip on pages where this selector matches something. */
   unless?: string;
+  /** For `cta`: the link does not float while an element this selector matches is laid out (the site's own persistent action). */
+  unlessShown?: string;
   /** Selectors: `inner` (reveal), `end` (cta), `row` and `thumb` (list). */
   options?: Record<string, string>;
 }

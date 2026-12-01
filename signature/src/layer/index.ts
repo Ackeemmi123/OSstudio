@@ -42,6 +42,12 @@ export interface LayerRule {
   /** Skip on pages where this selector matches something. */
   unless?: string;
   /**
+   * For `cta` only: the floating link stays away while any element this selector matches is laid out
+   * (the site's own persistent action: a button in a sticky header, a bar at the foot of the screen).
+   * It is asked again whenever the window changes size, since such an action is often a phone's only.
+   */
+  unlessShown?: string;
+  /**
    * Module options, all selectors: `inner` (reveal: the picture inside the
    * frame, default the first img or video), `end` (cta: sections where the
    * floating link gives way), `row` and `thumb` (list: the rows and each
@@ -308,6 +314,7 @@ export function start(config: LayerConfig): void {
   const first: [HTMLElement, DOMRect][] = [];
   let cta: HTMLAnchorElement | null = null;
   let ends = "";
+  let yieldTo = "";
 
   for (const rule of config.rules.filter(allowed)) {
     const options = rule.options ?? {};
@@ -373,6 +380,7 @@ export function start(config: LayerConfig): void {
       } else if (rule.module === "cta" && !cta && element instanceof HTMLAnchorElement) {
         cta = element;
         ends = options.end ?? "";
+        yieldTo = rule.unlessShown ?? "";
       }
     }
   }
@@ -414,6 +422,18 @@ export function start(config: LayerConfig): void {
       hold();
       if ("ResizeObserver" in window) new ResizeObserver(hold).observe(link);
       if (ends) document.querySelectorAll<HTMLElement>(ends).forEach((end) => (end.dataset.sgCtaEnd = ""));
+      // Never a second persistent action: while the site shows its own (a button in a sticky header, a bar at the foot),
+      // the link does not float. Not yet floating, it is never taken over; already taken over, it stays in its place unseen.
+      const yields = () => !!yieldTo && [...document.querySelectorAll(yieldTo)].some((own) => own.getClientRects().length > 0);
+      let retry: (() => void) | null = null;
+      if (yieldTo) {
+        const again = () => {
+          wrapper.classList.toggle("sgl-yield", yields());
+          retry?.();
+        };
+        again();
+        addEventListener("resize", again);
+      }
       // It takes over only once nothing around the link is arriving or waiting: an element that is being moved is what
       // a floating (fixed) link inside it would be placed against, and the link would jump when the arrival ended.
       void afterLoad()
@@ -421,11 +441,12 @@ export function start(config: LayerConfig): void {
         .then(({ mountCta }) => {
           const mount = () => {
             const holder = link.closest<HTMLElement>("[data-sgl]");
-            if ((holder && holder.dataset.sglS !== "done") || !html.classList.contains("sgl")) return;
+            if ((holder && holder.dataset.sglS !== "done") || !html.classList.contains("sgl") || wrapper.classList.contains("is-ready") || yields()) return;
             whenFree = null;
             mountCta(wrapper);
           };
           whenFree = mount;
+          retry = mount;
           mount();
         });
     }

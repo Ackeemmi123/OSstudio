@@ -123,8 +123,8 @@ describe("a company site in several languages", () => {
       }
     }
     // The name in the header leads to the language's own front page.
-    expect(header(page(files, "fi/meista/index.html"))).toContain('<a class="mark" href="../">');
-    expect(header(page(files, "fi/index.html"))).toContain('<a class="mark" href="./">');
+    expect(header(page(files, "fi/meista/index.html"))).toContain('<a class="mark" href="../" style="--n:20">');
+    expect(header(page(files, "fi/index.html"))).toContain('<a class="mark" href="./" style="--n:20">');
   });
 
   it("sets the link at the end of the menu before the button, and beside the menu's button on a phone, in all six directions", () => {
@@ -134,7 +134,7 @@ describe("a company site in several languages", () => {
       for (const path of ["index.html", "fi/meista/index.html"]) {
         const top = header(page(files, path));
         const label = path.startsWith("fi/") ? "Kielet" : "Languages";
-        expect(top, `${direction} ${path}`).toMatch(new RegExp(`<nav class="menu-wide" aria-label="[^"]+"><ul>.*?</ul><div class="menu-tail"><div class="menu-languages" role="group" aria-label="${label}"><ul class="languages" data-count="1"><li><a href="[^"]+" hreflang="\\w+" lang="\\w+">[^<]+</a></li></ul></div><a class="button button--small"[^>]*>[^<]+</a></div></nav><nav class="languages-narrow" aria-label="${label}"><ul class="languages" data-count="1">.*?</ul></nav><details class="menu-narrow">`));
+        expect(top, `${direction} ${path}`).toMatch(new RegExp(`<nav class="menu-wide" aria-label="[^"]+"><ul>.*?</ul><div class="menu-tail"><div class="menu-languages" role="group" aria-label="${label}"><ul class="languages" data-count="1"><li><a href="[^"]+" hreflang="\\w+" lang="\\w+">[^<]+</a></li></ul></div><a class="button button--small"[^>]*>[^<]+</a></div></nav><nav class="languages-narrow" aria-label="${label}"><ul class="languages" data-count="1">.*?</ul></nav><a class="button button--small top-action"[^>]*>[^<]+</a><details class="menu-narrow">`));
         expect(page(files, path)).toContain(`<body class="d-${direction} `);
       }
     }

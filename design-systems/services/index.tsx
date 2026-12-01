@@ -11,7 +11,7 @@ import { ClinicHome } from "./clinic";
 import { EditorialHome } from "./editorial";
 import { pageFolders } from "./folders";
 import { FormalHome } from "./formal";
-import { AboutPage, CHROME, ContactPage, FormResultPage, MenuPage, NotFoundPage, PrivacyPage, ProjectPage, ProjectsPage, PublicationsPage, ServicePage, type PageContext } from "./pages";
+import { AboutPage, CHROME, ContactPage, FormResultPage, MenuPage, NotFoundPage, PrivacyPage, ProjectPage, ProjectsPage, PublicationsPage, ServicePage, persistentAction, type PageContext } from "./pages";
 import { StatementHome } from "./statement";
 import { renderStatic } from "./render";
 import { LANGUAGE_STYLES, STYLES } from "./styles";
@@ -58,7 +58,7 @@ function document(site: Site, top: string, seo: SiteContent["home"]["seo"], body
     `<meta name="generator" content="${design.system}">`,
     SPECULATION_TAG,
     "</head>",
-    `<body class="d-${design.direction} p-${design.palette}${design.motif ? ` m-${design.motif}` : ""}${design.type ? ` t-${design.type}` : ""}${design.feel ? ` f-${design.feel}` : ""}${design.motion === "lively" ? " mo-lively" : ""}${content.promise.action.by === "phone" && content.business.phone ? " has-call-bar" : ""}${design.direction === "clinic" && content.promise.action.by === "booking" && content.business.booking ? " has-book-bar" : ""}">${render(body)}</body>`,
+    `<body class="d-${design.direction} p-${design.palette}${design.motif ? ` m-${design.motif}` : ""}${design.type ? ` t-${design.type}` : ""}${design.feel ? ` f-${design.feel}` : ""}${design.motion === "lively" ? " mo-lively" : ""}${{ "call-bar": " has-call-bar", "book-bar": " has-book-bar", header: " has-top-action" }[persistentAction(content, design)]}">${render(body)}</body>`,
     "</html>",
   ].join("\n");
 }

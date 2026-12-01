@@ -1,6 +1,6 @@
 {
-  "version": "7507108096",
-  "source": "2cf34f1215d906cff44ee8a0daa4b5f2d6f108c66e3742c3bab3f93ff5672a5e",
+  "version": "97d8616886",
+  "source": "d9c298a91ed922496021826cd715e57cdab41bb1716dc52d90bb8f0b51d80add",
   "inputs": [
     "src/engine/heading.ts",
     "src/engine/motion.ts",
@@ -27,15 +27,15 @@
     },
     {
       "name": "layer.css",
-      "bytes": 5477,
-      "gzip": 1526,
-      "sha256": "6871a13d1670636c6b56ed8428a5caf66b08cd23188146ef1d8749bd582d0d0b"
+      "bytes": 5523,
+      "gzip": 1538,
+      "sha256": "e4b8f29ee6b0b0e382484de53294d851f254d76edde42b093e472266a68a180b"
     },
     {
       "name": "layer.js",
-      "bytes": 11241,
-      "gzip": 4400,
-      "sha256": "8ba2c805c2e9f08fa2104789dc7ade25355f4cfcc989541ca7b7608a55f86876"
+      "bytes": 11495,
+      "gzip": 4494,
+      "sha256": "9b36e03c61d3473f8f808b3594dbf2762fae88d64b9519d6798790f67ad4208d"
     },
     {
       "name": "list.js",

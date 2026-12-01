@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { build, eventsOf, parseWhen, previewPage, richText } from "./index";
 import { siteSpecSchema } from "@/lib/site-spec/schema";
 import { enhanceSite } from "../../signature/layer/enhance.mjs";
+import association from "../../signature/layer/maps/association.mjs";
 import { SPECULATION_RULES, SPECULATION_TAG, withoutSpeculationRules } from "../navigation";
 import { elementsWith, pageTransitions, speculationRulesOf, topLevelRules, transitionNames } from "../navigation-checks";
 
@@ -316,6 +317,25 @@ describe("association design system", () => {
     expect(home).toMatch(/<nav class="nav"[^>]*>.*<a class="btn" href="\/bli-medlem\/">Bli medlem<\/a><\/nav>/);
     expect(richText("E-post: info@example.org\nInstagram: @paahittad")).toContain('<a href="https://www.instagram.com/paahittad/">@paahittad</a>');
     expect(richText("1. ett\n2. två")).toBe("<ol><li>ett</li><li>två</li></ol>");
+  });
+
+  it("keeps the main action beside the menu's button on a phone: one, the same link, in the header that stays", () => {
+    const built = build(spec(), options);
+    const css = page(built, "site.css");
+    for (const file of built.filter((one) => one.path.endsWith(".html"))) {
+      // The same link as the wide menu's button, once, between the languages and the menu's button.
+      expect(file.text.match(/<a class="btn top-cta" href="\/bli-medlem\/"[^>]*>Bli medlem<\/a><details class="menu">/g), file.path).toHaveLength(1);
+      expect(file.text.match(/<header class="top">/g), file.path).toHaveLength(1);
+    }
+    expect(css).toContain(".top{background:var(--bg);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}");
+    expect(css).toContain(".top-cta{display:none}");
+    expect(css).toContain("html{scroll-padding-top:88px}");
+    const phone = css.slice(css.indexOf("@media (max-width:920px){.nav{display:none}"));
+    expect(phone).toMatch(/\.btn\.top-cta\{display:flex;[^}]*min-height:44px/);
+    // The copy inside the open menu goes, so there is never a second one on screen.
+    expect(phone).toContain(".menu nav a.btn{display:none}");
+    // The Signature layer adds no floating copy to this design.
+    expect(JSON.stringify(association.rules)).not.toContain('"cta"');
   });
 
   it("refuses an image without a file", () => {
