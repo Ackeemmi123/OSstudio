@@ -102,6 +102,23 @@ const section = <K extends keyof typeof SECTION_VARIANTS, S extends z.ZodRawShap
 
 const item = <S extends z.ZodRawShape>(shape: S) => z.strictObject({ id: idSchema, source: sourceSchema.optional(), ...shape });
 
+/** A price in cents, VAT included: what a consumer pays. Whole cents, so nothing is ever rounded. */
+const cents = z.number().int().positive().max(10_000_000);
+/** A product's variant as the shop platform knows it: public, and never a key. */
+const checkoutId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use the shop platform's variant number.").max(40);
+const grams = z.number().int().positive().max(100_000);
+
+/** One size or kind of a product, such as 250 g or 1 kg: its own price, its variant on the shop platform and its weight. */
+const variantSchema = z.strictObject({
+  id: idSchema,
+  /** What sets it apart, like 250 g. Needed when a product has several. */
+  label: localized(40),
+  amount: cents.optional(),
+  checkoutId: checkoutId.optional(),
+  grams: grams.optional(),
+  soldOut: z.boolean().optional(),
+});
+
 export const sectionSchema = z.discriminatedUnion("kind", [
   section("hero", {
     heading: localized(120),
@@ -143,6 +160,8 @@ export const sectionSchema = z.discriminatedUnion("kind", [
    * With the spec's `shop`, the company design sells each item: `amount` is its price in cents with VAT, `vatRate` the
    * rate inside it, `checkoutId` the variant as the shop platform knows it (public, not a key), `grams` its weight for
    * the price per kilo. All optional: without them a product is shown as before, and `price` stays a written text.
+   * A product sold in several sizes lists them in `variants` instead of the single `amount`, `checkoutId` and `grams`;
+   * `vatRate` stays the product's. `noWithdrawal`: why the 14-day right of withdrawal does not cover it, in the seller's words.
    */
   section("products", {
     heading: localized(120),
@@ -153,10 +172,15 @@ export const sectionSchema = z.discriminatedUnion("kind", [
           body: localized(1000, true),
           price: localized(60).optional(),
           assetId: idSchema.optional(),
-          amount: z.number().int().positive().max(10_000_000).optional(),
+          amount: cents.optional(),
           vatRate: z.union([z.literal(25.5), z.literal(13.5), z.literal(10), z.literal(0)]).optional(),
-          checkoutId: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40).optional(),
-          grams: z.number().int().positive().max(100_000).optional(),
+          checkoutId: checkoutId.optional(),
+          grams: grams.optional(),
+          variants: z.array(variantSchema).min(1).max(12).optional(),
+          noWithdrawal: localized(240).optional(),
+        }).refine((product) => !product.variants || (product.amount === undefined && product.checkoutId === undefined && product.grams === undefined), {
+          message: "Give the price in the product's sizes or in the product, not both.",
+          path: ["variants"],
         }),
       )
       .max(24),
@@ -238,6 +262,11 @@ export const formSchema = z.strictObject({
 });
 
 const integration = z.strictObject({ enabled: z.boolean(), note: text(300, true).optional() });
+
+/** The shop platforms whose hosted checkout a shop can hand the buyer to. */
+export const SHOP_PLATFORMS = ["shopify"] as const;
+/** A shop's address alone, as the company design takes it: no https://, no path. */
+export const SHOP_DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 export const siteSpecSchema = z.strictObject({
   specVersion: z.literal(SITE_SPEC_VERSION),
@@ -338,8 +367,8 @@ export const siteSpecSchema = z.strictObject({
       legalName: text(80),
       businessId: text(20),
       deliveryNote: localized(160),
-      platform: z.enum(["shopify"]).optional(),
-      domain: z.string().max(120).regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/).optional(),
+      platform: z.enum(SHOP_PLATFORMS).optional(),
+      domain: z.string().max(120).regex(SHOP_DOMAIN, "Use the shop's address alone, like shop.example.fi.").optional(),
     })
     .optional(),
   assets: z.array(assetSchema).max(SPEC_LIMITS.assets),
@@ -362,3 +391,6 @@ export type SiteSpecForm = z.infer<typeof formSchema>;
 export type SiteSpecSource = z.infer<typeof sourceSchema>;
 export type LocalizedText = Partial<Record<(typeof SITE_LOCALES)[number], string>>;
 export type SiteSpecButton = z.infer<typeof button>;
+export type SiteSpecProduct = Extract<SiteSpecSection, { kind: "products" }>["items"][number];
+export type SiteSpecVariant = z.infer<typeof variantSchema>;
+export type SiteSpecShop = NonNullable<SiteSpec["shop"]>;

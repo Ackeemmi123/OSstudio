@@ -13,6 +13,7 @@ import type { SiteContent, SiteDesign, SiteLanguages } from "../../../design-sys
 import { pageFolders } from "../../../design-systems/services/folders";
 import { SITE_LOCALE_LABELS, type SiteLocale } from "./catalog";
 import { missingTranslations, missingTranslationsMessage } from "./translations";
+import { inLanguage, productName, productVariants, shopPages, shopProblems } from "./shop";
 import type { SiteSpec, SiteSpecPage, SiteSpecSection, SiteSpecSource } from "./schema";
 
 type Statement = { text: string; origin: "brief" | "ai_draft" | "person" | "client_confirmed" };
@@ -52,9 +53,6 @@ const PAGE_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const SECOND_ACTION_GOES_TO: Partial<Record<string, SiteSpecSection["kind"]>> = { editorial: "services", formal: "services" };
 const MENU = /^(meny|menu|ruokalista|lista|matsedel|lounas|lunch|ruoka)/;
 const PROJECTS = /^(projekt|projects|portfolio|kohteet|tyot|tyomme|arbeten|referens|work)/;
-/** A shop's products page and its terms page, by their addresses. */
-const SHOP = /^(kauppa|verkkokauppa|shop|store|butik|webshop)/;
-const TERMS = /(toimitusehdot|ehdot|villkor|terms)/;
 
 /** A page address from a name: lower case, without accents, words joined by hyphens. */
 export function slugFrom(name: string): string {
@@ -226,6 +224,10 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
   const publicationsPage = pageOf((p) => PUBLICATIONS.test(named(p)) || PUBLICATIONS.test(p.id));
   const projectsSpecPage = pageOf((p) => (PROJECTS.test(named(p)) || PROJECTS.test(p.id)) && p.sections.some((s) => s.kind === "gallery"));
   const menuSpecPage = pageOf((p) => (MENU.test(named(p)) || MENU.test(p.id)) && p.sections.some((s) => s.kind === "services"));
+  // A shop's pages (shop.ts), only with the spec's `shop`.
+  const shopParts = spec.shop ? shopPages(spec) : {};
+  const shopSpecPage = shopParts.products?.page;
+  const termsSpecPage = shopParts.terms?.page;
   if (!aboutPage) missing.push("Add an About page (its address starting with om, about or meista).");
   if (!contactPage) missing.push("Add a Contact page with a contact section.");
   if (!privacyPage) missing.push("Add a Privacy page (its address containing integritet, privacy or tietosuoja).");
@@ -270,7 +272,8 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
     headline: need("The hero's heading", headline, 110, heroOrigin),
     ...(turn && headline.endsWith(turn) ? { turn: turn.slice(0, 60) } : {}),
     why: need("The hero's subheading", t(hero?.subheading, locale), 280, heroOrigin),
-    action: { label: (t(button?.label, locale) || w.contact).slice(0, 36), by: bookingHref ? "booking" : "form" },
+    // The main button leads where the hero's first button does: the shop, the booking service, or the form.
+    action: { label: (t(button?.label, locale) || w.contact).slice(0, 36), by: shopSpecPage && hero?.buttons[0]?.targetPageId === shopSpecPage.id ? "shop" : bookingHref ? "booking" : "form" },
     ...(secondAction ? { secondAction } : {}),
     ...(t(hero?.reassurance, locale) ? { reassurance: need("The hero's reassurance line", t(hero?.reassurance, locale), 140, heroOrigin) } : {}),
     ...(imageId(hero?.mediaAssetId) ? { imageId: imageId(hero?.mediaAssetId) } : {}),
@@ -594,26 +597,23 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
   }
 
   // The shop: only with the spec's `shop`. A page whose address says so holds the products; another holds the terms.
-  const shopSpecPage = spec.shop ? pageOf((p) => (SHOP.test(named(p)) || p.id === "shop") && p.sections.some((s) => s.kind === "products")) : undefined;
-  const termsSpecPage = spec.shop ? pageOf((p) => TERMS.test(named(p)) || TERMS.test(p.id)) : undefined;
   let shop: SiteContent["shop"];
   if (spec.shop) {
-    const products = shopSpecPage ? firstOf("products", shopSpecPage) : undefined;
-    if (!shopSpecPage || !products?.items.length) missing.push("The shop needs a page (its address starting with kauppa, shop or butik) with a products section.");
+    const products = shopParts.products?.section;
     const termsParts = (termsSpecPage?.sections ?? []).filter((s): s is Extract<SiteSpecSection, { kind: "text" }> => s.kind === "text");
-    if (termsParts.length < 4) missing.push("The shop needs a terms page (its address containing toimitusehdot, villkor or terms) with four text sections in this order: delivery, withdrawal and returns, payment, complaints.");
+    // What the shop lacks is the same list the checks before approval show (shop.ts).
+    for (const problem of shopProblems(spec, locale, { client: "client" in mode })) missing.push(problem.message);
     if (!address || !email) missing.push("A shop must say who the seller is: add the address to the contact section and an email address to its text.");
-    if (mode && "client" in mode && !(spec.shop.platform && spec.shop.domain)) missing.push("A client's shop needs its shop platform and the shop's address (Site settings). The test checkout is for prototypes only.");
     const slugs = new Set<string>();
     const items = (products?.items ?? []).map((item, i) => {
       const name = t(item.title, locale);
-      const where = `Product ${i + 1}${name ? ` (${name})` : ""}`;
-      if (item.amount === undefined || item.vatRate === undefined || !item.checkoutId) missing.push(`${where}: give its price in cents with VAT, its VAT rate and the shop platform's variant.`);
+      const where = productName(item, i, locale);
       const slug = slugFrom(name) || item.id;
       if (slugs.has(slug)) missing.push(`${where}: another product has the same name.`);
       slugs.add(slug);
       const body = paragraphs(t(item.body, locale));
       const picture = imageId(item.assetId?.slice(0, 40));
+      const noWithdrawal = t(item.noWithdrawal, locale);
       return {
         slug,
         name: need(`${where}: the name`, name, 80, originOf(item.source)),
@@ -621,23 +621,35 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
         details: body.slice(1, 5).map((paragraph) => ({ text: paragraph.slice(0, 800), origin: originOf(item.source) })),
         ...(picture ? { imageId: picture } : {}),
         vatRate: item.vatRate ?? 25.5,
-        variants: [{ id: item.checkoutId ?? item.id, price: item.amount ?? 1, ...(item.grams ? { contents: { amount: item.grams, unit: "g" as const } } : {}) }],
+        ...(noWithdrawal ? { noWithdrawal: need(`${where}: why it has no right of withdrawal`, noWithdrawal, 240, originOf(item.source)) } : {}),
+        // Either form of a product, one size or several, is the same list here.
+        variants: productVariants(item).map((variant) => {
+          const label = t(variant.label, locale);
+          return {
+            id: variant.checkoutId ?? variant.id,
+            ...(label ? { label: label.slice(0, 40) } : {}),
+            price: variant.amount ?? 1,
+            ...(variant.grams ? { contents: { amount: variant.grams, unit: "g" as const } } : {}),
+            ...(variant.soldOut ? { soldOut: true } : {}),
+          };
+        }),
         seo: { title: `${name} | ${siteNameText}`.slice(0, 70), description: (body[0] ?? name).slice(0, 170) },
       };
     });
+    const lead = (shopSpecPage?.sections ?? []).filter((s): s is Extract<SiteSpecSection, { kind: "text" | "text_media" }> => s.kind === "text" || s.kind === "text_media").flatMap((s) => paragraphs(t(s.body, locale)))[0];
     const part = (index: number, fallback: string) => {
       const section = termsParts[index];
       return { heading: (t(section?.heading, locale) || fallback).slice(0, 80), paragraphs: paragraphs(t(section?.body, locale)).slice(0, 8).map((paragraph) => ({ text: paragraph.slice(0, 800), origin: "person" as const })) };
     };
-    if (termsParts.slice(0, 4).some((section) => !paragraphs(t(section.body, locale)).length)) missing.push("The shop's terms page: each of its four sections needs text.");
     if (shopSpecPage && termsSpecPage && items.length) {
       const title = t(shopSpecPage.title, locale) || "Shop";
       const termsTitle = t(termsSpecPage.title, locale) || "Terms";
       shop = {
         slug: slugOf(shopSpecPage).slice(0, 30),
         menuLabel: title.slice(0, 24),
-        label: title.slice(0, 60),
+        label: (t(products?.eyebrow, locale) || title).slice(0, 60),
         heading: need("The shop page's products heading", t(products?.heading, locale), 110, "person"),
+        ...(lead ? { lead: need("The shop page's text", lead, 300, "person") } : {}),
         checkout: spec.shop.platform && spec.shop.domain ? { platform: spec.shop.platform, domain: spec.shop.domain } : { platform: "test" },
         deliveryNote: need("The shop's delivery note (what delivery costs)", t(spec.shop.deliveryNote, locale), 160, "person"),
         products: items,
@@ -656,7 +668,7 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
   }
 
   // In another language than the main one, each line says which.
-  if (missing.length) return { ok: false, missing: [...new Set(missing)].map((message) => (locale === main ? message : `${SITE_LOCALE_LABELS[locale]} version: ${message}`)) };
+  if (missing.length) return { ok: false, missing: [...new Set(missing)].map((message) => inLanguage(message, locale, main)) };
   const signature = signatureFor(spec, locale, imageId);
 
   const content = {
