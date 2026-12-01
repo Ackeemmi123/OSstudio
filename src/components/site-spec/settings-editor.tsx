@@ -17,9 +17,10 @@ import { newForm } from "@/lib/site-spec/edit";
 import type { SiteSpec } from "@/lib/site-spec/schema";
 import { ImagesEditor, type ImageLibrary } from "./images-editor";
 import { LocalizedInput } from "./localized-input";
+import { ShopSettings } from "./shop-settings";
 import type { SpecEditing } from "./site-spec-editor";
 
-/** Languages, site-wide search texts, images (with the client's image library), forms and integrations. */
+/** Languages, site-wide search texts, images (with the client's image library), forms, the shop and integrations. */
 export function SettingsEditor({ spec, clientId, editing, library }: { spec: SiteSpec; clientId: string; editing: SpecEditing; library: ImageLibrary }) {
   const { editable, change } = editing;
   const locales = spec.locales.available;
@@ -141,6 +142,8 @@ export function SettingsEditor({ spec, clientId, editing, library }: { spec: Sit
           </Button>
         ) : null}
       </fieldset>
+
+      <ShopSettings spec={spec} editing={editing} />
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-[13px] font-medium text-ink">Features the site needs</legend>

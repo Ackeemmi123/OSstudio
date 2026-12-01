@@ -88,9 +88,12 @@ describe("a shop in a website spec", () => {
     const spec = shopSpec();
     const products = spec.pages.flatMap((p) => p.sections).find((section) => section.kind === "products");
     if (products?.kind !== "products") throw new Error("Expected products");
-    const { amount: _amount, checkoutId: _checkoutId, grams: _grams, ...coffee } = products.items[0];
+    const coffee = products.items[0];
     products.items[0] = {
-      ...coffee,
+      id: coffee.id,
+      title: coffee.title,
+      body: coffee.body,
+      vatRate: coffee.vatRate,
       noWithdrawal: { sv: "Rostas efter beställning, så den har ingen ångerrätt." },
       variants: [
         { id: "variant-1", label: { sv: "250 g" }, amount: 990, checkoutId: "1001", grams: 250 },

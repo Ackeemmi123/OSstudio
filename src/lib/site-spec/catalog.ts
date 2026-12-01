@@ -207,7 +207,8 @@ export const SPEC_LIMITS = {
  * the schema in schema.ts defines the same fields.
  */
 export type SectionFieldType = "text" | "longText" | "url" | "buttons" | "button" | "image" | "images" | "form" | "items";
-export type ItemFieldType = "text" | "longText" | "plain" | "image" | "document" | "consent";
+/** `vatRate` and `variants`: a product's VAT rate and its sizes with their prices, for a product the shop sells. */
+export type ItemFieldType = "text" | "longText" | "plain" | "image" | "document" | "consent" | "vatRate" | "variants";
 
 export interface SectionFieldDefinition {
   key: string;
@@ -227,6 +228,11 @@ export interface ItemFieldDefinition {
   /** Optional fields shown together, folded away until needed. */
   group?: string;
   hint?: string;
+  /**
+   * For the products a shop sells (Site settings › Shop): "selling" fields are shown only there;
+   * "notSelling" ones only elsewhere, or while they still hold something to clear.
+   */
+  shop?: "selling" | "notSelling";
 }
 
 const HEADING: SectionFieldDefinition = { key: "heading", label: "Heading", type: "text" };
@@ -269,7 +275,21 @@ export const ITEM_FIELDS: Partial<Record<SectionKind, ItemFieldDefinition[]>> = 
     { key: "whoFor", label: "Who it is for", type: "longText", group: "Own page" },
     { key: "matters", label: "Typical matters, one per line", type: "longText", group: "Own page" },
   ],
-  products: [{ key: "title", label: "Product", type: "text" }, { key: "body", label: "Description", type: "longText" }, { key: "price", label: "Price (only if the client confirmed it)", type: "text" }, { key: "assetId", label: "Photo", type: "image" }],
+  products: [
+    { key: "title", label: "Product", type: "text" },
+    { key: "body", label: "Description", type: "longText" },
+    { key: "price", label: "Price (only if the client confirmed it)", type: "text", shop: "notSelling", hint: "The shop shows the prices in euros below, not this text. Clear it." },
+    { key: "assetId", label: "Photo", type: "image" },
+    { key: "vatRate", label: "VAT rate", type: "vatRate", shop: "selling" },
+    { key: "variants", label: "Sizes and prices", type: "variants", shop: "selling" },
+    {
+      key: "noWithdrawal",
+      label: "No right of withdrawal, because…",
+      type: "longText",
+      shop: "selling",
+      hint: "Only when the law allows it, such as a product made to order or one that spoils quickly. Shown on the product's page. Empty: the 14-day right applies.",
+    },
+  ],
   testimonials: [{ key: "quote", label: "Quote", type: "longText" }, { key: "author", label: "Who said it", type: "plain" }, { key: "consent", label: "They agreed, in writing, to be quoted on the site", type: "consent" }],
   team: [
     { key: "name", label: "Name", type: "plain" },

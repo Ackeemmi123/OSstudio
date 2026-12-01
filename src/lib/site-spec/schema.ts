@@ -105,7 +105,8 @@ const item = <S extends z.ZodRawShape>(shape: S) => z.strictObject({ id: idSchem
 /** A price in cents, VAT included: what a consumer pays. Whole cents, so nothing is ever rounded. */
 const cents = z.number().int().positive().max(10_000_000);
 /** A product's variant as the shop platform knows it: public, and never a key. */
-const checkoutId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use the shop platform's variant number.").max(40);
+export const CHECKOUT_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const checkoutId = z.string().regex(CHECKOUT_ID, "Use the shop platform's variant number.").max(40);
 const grams = z.number().int().positive().max(100_000);
 
 /** One size or kind of a product, such as 250 g or 1 kg: its own price, its variant on the shop platform and its weight. */

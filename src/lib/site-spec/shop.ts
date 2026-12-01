@@ -53,6 +53,16 @@ export function isShopProducts(spec: SiteSpec, pageIndex: number, sectionIndex: 
   return products?.pageIndex === pageIndex && products.sectionIndex === sectionIndex;
 }
 
+/** A shop's address as people paste it, reduced to the address alone: "https://Kauppa.example.fi/collections" → "kauppa.example.fi". */
+export function shopDomainFrom(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z]+:\/\//, "")
+    .replace(/[/?#].*$/, "")
+    .replace(/\.$/, "");
+}
+
 /* -------------------------------------------------------------------------- */
 /* Prices                                                                     */
 /* -------------------------------------------------------------------------- */

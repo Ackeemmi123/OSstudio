@@ -5,7 +5,8 @@
  */
 import type { Client, ContextFieldKey, SiteAssetRecord } from "@/lib/domain/types";
 import { SECTION_VARIANTS, type SectionKind } from "./catalog";
-import type { SiteSpec, SiteSpecAsset, SiteSpecButton, SiteSpecForm, SiteSpecPage, SiteSpecSection, SiteSpecSource } from "./schema";
+import type { SiteSpec, SiteSpecAsset, SiteSpecButton, SiteSpecForm, SiteSpecPage, SiteSpecProduct, SiteSpecSection, SiteSpecShop, SiteSpecSource, SiteSpecVariant } from "./schema";
+import { productVariants } from "./shop";
 import { isPlaceholderText } from "./texts";
 import { assetIdsOf, buttonsOf } from "./validate";
 
@@ -108,6 +109,31 @@ export function newPlaceholderImage(spec: SiteSpec, description: string): SiteSp
 
 export function newForm(spec: SiteSpec): SiteSpecForm {
   return { id: freshId(spec, "form"), purpose: "contact", fields: ["name", "email", "message"], consentText: {}, recipient: "client_contact" };
+}
+
+/** A shop with nothing filled in yet: the seller and the delivery note are for a person to write. */
+export function newShop(): SiteSpecShop {
+  return { legalName: "", businessId: "", deliveryNote: {} };
+}
+
+/** Another size of a product, with nothing filled in yet. */
+export function newVariant(spec: SiteSpec): SiteSpecVariant {
+  return { id: freshId(spec, "variant"), label: {} };
+}
+
+/**
+ * A product's sizes as a list it owns, ready to change. A product written in the single-size form
+ * (or not priced yet) gets that one size as its first, under the product's own id, so the editor's
+ * fields for it stay where they are while the person types.
+ */
+export function ownVariants(product: SiteSpecProduct): SiteSpecVariant[] {
+  if (!product.variants?.length) {
+    product.variants = productVariants(product);
+    delete product.amount;
+    delete product.checkoutId;
+    delete product.grams;
+  }
+  return product.variants;
 }
 
 /** Moves an entry one place up (-1) or down (+1). Returns a new array. */

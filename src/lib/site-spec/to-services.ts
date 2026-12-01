@@ -11,7 +11,7 @@ import { PRIVACY_ADDRESS } from "./standard-texts";
 import { isPlaceholderText } from "./texts";
 import type { SiteContent, SiteDesign, SiteLanguages } from "../../../design-systems/services/content";
 import { pageFolders } from "../../../design-systems/services/folders";
-import { SITE_LOCALE_LABELS, type SiteLocale } from "./catalog";
+import type { SiteLocale } from "./catalog";
 import { missingTranslations, missingTranslationsMessage } from "./translations";
 import { inLanguage, productName, productVariants, shopPages, shopProblems } from "./shop";
 import type { SiteSpec, SiteSpecPage, SiteSpecSection, SiteSpecSource } from "./schema";
