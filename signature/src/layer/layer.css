@@ -138,6 +138,10 @@
 .sgl-cta {
   display: inline-block;
 }
+/* The site shows its own persistent action (rule option `unlessShown`): the floating link is not drawn. In its place it is as always. */
+.sgl-cta.sgl-yield.is-floating > a {
+  display: none;
+}
 
 /* The picture that follows the pointer over a list: the layer gives it a size; a site may set its own. */
 .sgl .sg-reveal-float {

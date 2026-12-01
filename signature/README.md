@@ -253,7 +253,10 @@ only gets the wipe, not the settling.
 
 `when` and `unless` are selectors tested against the page (a rule for one
 direction, or not where the site already has a bar at the foot of the
-screen). `presets` is what `--preset auto` reads. Rules for modules the
+screen). `unlessShown` is for `cta` alone: the link does not float while an
+element the selector matches is laid out, such as the site's own action
+button in a phone's sticky header. It is asked again when the window changes
+size, so there is never a second persistent action. `presets` is what `--preset auto` reads. Rules for modules the
 preset does not allow are skipped, so one map serves every preset.
 
 The shipped map for Website Factory's services system is

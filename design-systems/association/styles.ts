@@ -51,6 +51,10 @@ p{margin:0 0 14px}p,li,dd{text-wrap:pretty}
 .btn[disabled]{opacity:.55;cursor:not-allowed}
 .nav .btn{padding:8px 14px;margin-left:8px}
 .menu{display:none}
+/* On a phone the main action (join, or get in touch) stands beside the menu's button, in the header that is always on screen.
+   The copy inside the open menu goes: it is the same link. Anchors and focused elements stop below the header. */
+.top-cta{display:none}
+html{scroll-padding-top:88px}
 /* Links to the same page in the other languages of the site: quiet, beside the menu, on every screen. */
 .nav{margin-left:auto}
 .langs{display:flex;flex:none;gap:4px;font-family:var(--head);font-size:13px;white-space:nowrap}
@@ -60,7 +64,10 @@ p{margin:0 0 14px}p,li,dd{text-wrap:pretty}
 .menu summary{list-style:none;font-weight:700;cursor:pointer;padding:10px 14px;border:2px solid var(--ink);border-radius:var(--r)}
 .menu summary::-webkit-details-marker{display:none}.menu[open] summary{background:var(--ink);color:var(--bg)}
 .menu nav{position:absolute;right:0;top:54px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.14);min-width:240px;padding:8px;display:flex;flex-direction:column;font-family:var(--head)}
-.menu nav a{color:var(--ink);text-decoration:none;padding:12px 14px}.menu nav a.btn{color:#fff;margin-top:6px}}
+.menu nav a{color:var(--ink);text-decoration:none;padding:12px 14px}.menu nav a.btn{display:none}
+.bar{gap:10px}.brand{min-width:0}
+.btn.top-cta{display:flex;align-items:center;flex:0 0 auto;max-width:42vw;min-height:44px;padding:4px 14px;line-height:1.15;text-wrap:balance}
+.langs+.top-cta{margin-left:0}}
 .hero{padding:var(--space) 0;border-bottom:1px solid var(--line)}
 .hero.has-media .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}
 .hero-media{width:100%;max-width:520px;margin-left:auto}

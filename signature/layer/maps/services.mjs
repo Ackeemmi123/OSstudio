@@ -62,7 +62,9 @@ export default {
     { module: "rise", select: ".sig-days > li, .sig-places > li, .sig-numbers > div, .sig-card, .sig-book, .sig-events > li" },
     { module: "rise", select: ".memory-story, .letter-lead, .letter-story, .signature, .quote blockquote, .crew-words, .story > p, .visit-card, .desk, .work-more, .project-next, .closing-words > p, .closing-details, .contact-details, .menu-note" },
 
-    // The page's own main action floats once its place is out of view. Not where the site already has a bar at the foot of the screen.
-    { module: "cta", select: ".hero-actions > a.button, .hero-call > a.button", unless: "body.has-call-bar, body.has-book-bar", options: { end: CTA_ENDS } },
+    // The page's own main action floats once its place is out of view. Not where the site already has a bar at the foot of the
+    // screen, and not while the site's own button in the phone header is shown (`.top-action`, design-systems/services/styles.ts):
+    // there is never a second persistent action. On a wide screen that button is not laid out, and the link floats as before.
+    { module: "cta", select: ".hero-actions > a.button, .hero-call > a.button", unless: "body.has-call-bar, body.has-book-bar", unlessShown: ".top-action", options: { end: CTA_ENDS } },
   ],
 };

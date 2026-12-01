@@ -1277,7 +1277,47 @@ const NAVIGATION = `
 }
 `;
 
-export const STYLES = `${FONTS}${PALETTES}${DIRECTIONS}${BASE}${ROOMS}${CONCEPT}${NAVIGATION}`;
+/**
+ * On a phone the main action is always within reach, in exactly one place. A call, or the clinic's booking,
+ * is the bar at the foot of the screen (above). Everything else is this (`body.has-top-action`): the same
+ * link as the hero's, as a compact button beside the menu's button, in a header that stays at the top of
+ * the screen. It is plain CSS, so it works without scripts, and nothing slides in.
+ *
+ * - A firm's name and a label of three or four words do not fit one line of a phone beside a menu button,
+ *   so the header has two lines: the name, then the button and the menu. Only the second stays: the header
+ *   is stuck one name-line above the screen's top (`--mark-row`, a height that is known because the name is
+ *   always one line: its size gives way to the number of letters, `--n`, and to the width of the screen).
+ * - The header gets a background of its own, and a hairline where the direction has none, so the page does
+ *   not show through. Anchors and focused elements stop below it (`scroll-padding-top`).
+ * - The copy of the button inside the open menu goes: the one beside it is the same link.
+ * - It comes after NAVIGATION on purpose: the header keeps its one `view-transition-name`, and `sticky`
+ *   replaces the `relative` it was given there (both make it a layer above the page, z-index 5).
+ */
+const PHONE_ACTION = `
+.top-action{display:none}
+@media (max-width:820px){
+ :root:has(>.has-top-action){scroll-padding-top:4.75rem}
+ .has-top-action{--mark-row:2.5rem;--mark-size:1.45rem;--mark-wide:.6}
+ .d-editorial.has-top-action{--mark-size:1.3rem;--mark-wide:.56}
+ .d-formal.has-top-action{--mark-size:.92rem;--mark-wide:.9}
+ .d-statement.has-top-action{--mark-size:1.7rem;--mark-wide:.5}
+ .d-statement.t-grotesk.has-top-action{--mark-wide:.62}
+ .d-statement.t-wide.has-top-action{--mark-wide:.72}
+ .d-cafe.has-top-action{--mark-size:1.4rem;--mark-wide:.62}
+ .d-atelier.has-top-action{--mark-size:1.5rem;--mark-wide:.5}
+ body.has-top-action .site-header{position:sticky;top:calc(var(--mark-row) * -1);z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:0 .6rem;padding-block:0;background:var(--paper)}
+ body.d-formal.has-top-action .site-header,body.d-statement.has-top-action .site-header{background:var(--deep)}
+ .d-atelier.has-top-action .site-header,.d-clinic.has-top-action .site-header{border-bottom:1px solid var(--line)}
+ .has-top-action .site-header .mark{flex:0 0 100%;min-width:0;height:var(--mark-row);line-height:var(--mark-row);font-size:min(var(--mark-size),calc((100vw - 2 * var(--gut)) / (var(--n,20) * var(--mark-wide))));text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .has-top-action .site-header .top-action{display:flex;align-items:center;justify-content:center;flex:0 1 auto;min-width:0;min-height:44px;margin-block:.5rem;padding:.35rem 1.1rem;font-size:.92rem;line-height:1.15;text-align:center;text-wrap:balance}
+ .has-top-action .menu-narrow{flex:none;margin:.5rem 0 .5rem auto}
+ .has-top-action .menu-narrow nav{max-height:calc(100dvh - 4.5rem);overflow-y:auto}
+ .has-top-action .menu-narrow .button{display:none}
+ .has-top-action .stack li{top:3.75rem}
+}
+`;
+
+export const STYLES = `${FONTS}${PALETTES}${DIRECTIONS}${BASE}${ROOMS}${CONCEPT}${NAVIGATION}${PHONE_ACTION}`;
 
 /**
  * On a phone the language link takes a thin line of its own at the top of the header, across the whole
@@ -1335,5 +1375,12 @@ export const LANGUAGE_STYLES = `
  .d-editorial .site-header--languages .menu-narrow{grid-column:3}
 }
 @media (max-width:560px){${languageLine(".site-header--languages")}
+ /* With the header's button (PHONE_ACTION): the language line leaves the screen with the name, and the line with the button stays. */
+ body.has-top-action .site-header--languages{top:calc((var(--mark-row) + 2.45rem + 1px) * -1)}
+}
+/* Between a phone and the wide menu, the language stands on the button's line, beside the menu's button. */
+@media (min-width:561px) and (max-width:820px){
+ .has-top-action .site-header--languages .languages-narrow{order:1;margin-left:auto}
+ .has-top-action .site-header--languages .menu-narrow{order:2;margin-left:0}
 }
 `;
