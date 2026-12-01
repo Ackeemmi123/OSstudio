@@ -8,8 +8,23 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const clean = (value, max) => String(value ?? "").replace(/\r/g, "").trim().slice(0, max);
 
+/**
+ * Feedback from an accessibility statement's form must be answered within 14 days (the Act on the
+ * Provision of Digital Services; Traficom). The client's email says by which day, in Helsinki.
+ */
+export const ACCESSIBILITY_REPLY_DAYS = 14;
+const helsinkiDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Helsinki", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** The last day to answer feedback received at `receivedMs`, as YYYY-MM-DD in Helsinki. */
+export function accessibilityReplyBy(receivedMs) {
+  const [y, m, d] = helsinkiDay.format(receivedMs).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + ACCESSIBILITY_REPLY_DAYS)).toISOString().slice(0, 10);
+}
+
+const finnishDate = (day) => day.split("-").map(Number).reverse().join(".");
+
 /** Returns the page to send the visitor to. A filled spam trap looks like success, so bots learn nothing. */
-export async function handleContact(fields, env, send) {
+export async function handleContact(fields, env, send, now = Date.now()) {
   if (clean(fields.website, 200)) return "/sent/";
   const name = clean(fields.name, LIMITS.name).replace(/\n/g, " ");
   const email = clean(fields.email, LIMITS.email);
@@ -17,9 +32,20 @@ export async function handleContact(fields, env, send) {
   const message = clean(fields.message, LIMITS.message);
   if (!name || !message || !EMAIL.test(email)) return "/not-sent/";
   if (!env.CONTACT_TO || !env.CONTACT_FROM || !env.RESEND_API_KEY) return "/not-sent/";
-  const text = [`Nimi / Name: ${name}`, `Sähköposti / Email: ${email}`, phone ? `Puhelin / Phone: ${phone}` : "", "", message].filter((line, i) => i !== 2 || line).join("\n");
+  const lines = [`Nimi / Name: ${name}`, `Sähköposti / Email: ${email}`, phone ? `Puhelin / Phone: ${phone}` : "", "", message].filter((line, i) => i !== 2 || line);
+  let subject = `Verkkosivujen viesti: ${name}`;
+  if (clean(fields.form, 40) === "accessibility") {
+    const due = finnishDate(accessibilityReplyBy(now));
+    subject = `Saavutettavuuspalaute, vastaa viimeistään ${due} / Tillgänglighetsrespons, svara senast ${due}`;
+    lines.unshift(
+      `Saavutettavuuspalaute sivuston saavutettavuusselosteen lomakkeelta. Laki edellyttää vastausta ${ACCESSIBILITY_REPLY_DAYS} päivän kuluessa: vastaa viimeistään ${due}.`,
+      `Tillgänglighetsrespons från formuläret i webbplatsens tillgänglighetsutlåtande. Lagen kräver svar inom ${ACCESSIBILITY_REPLY_DAYS} dagar: svara senast ${due}.`,
+      "",
+    );
+  }
+  const text = lines.join("\n");
   try {
-    await send({ from: env.CONTACT_FROM, to: env.CONTACT_TO, reply_to: email, subject: `Verkkosivujen viesti: ${name}`, text });
+    await send({ from: env.CONTACT_FROM, to: env.CONTACT_TO, reply_to: email, subject, text });
     return "/sent/";
   } catch {
     // The visitor's words are never logged.
