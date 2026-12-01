@@ -28,6 +28,11 @@ describe("the monthly report", () => {
   it("is honest about checks that failed, and leaves out what was not measured", () => {
     const { text } = monthlyReport({ ...base, facts: { ...base.facts, checksOk: 30 }, speed: null, quality: null });
     expect(text).toContain("uppe vid 96,8 % av kontrollerna (30/31)");
+    // A failed check is reported as it was, never with a claim that someone fixed it.
+    for (const locale of ["fi", "sv", "en"] as const) {
+      const report = monthlyReport({ ...base, locale, facts: { ...base.facts, checksOk: 30 } }).text;
+      expect(report, locale).not.toMatch(/Korjasimme|fixed what we found|åtgärdat/);
+    }
     expect(text).not.toContain("Hastighet");
     expect(text).not.toContain("kvalitetskontroll");
   });
