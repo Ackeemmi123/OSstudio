@@ -3,6 +3,8 @@
  * page, see the comments and answers, and approve the version in writing.
  * Each open comment shows as a numbered marker beside the part it is about;
  * a marker opens the comment, with steps to the previous and next one.
+ * The bar, its panel and the markers (OWN) are never a part to comment on,
+ * so a marker opens its comment in comment mode too.
  * Plain script with no library, added to each page as it is served. It
  * builds every element with textContent, so nothing a person typed is ever
  * read as HTML. Words are in the site's language (Finnish, Swedish or English),
@@ -80,7 +82,8 @@ function approve(){var box=el("input",{id:"rv-agree",type:"checkbox"});var check
 function questions(){var qs=state.questions||[];var fields=qs.map(function(q,i){return field("rv-q"+i,q,"textarea");});open(W.questionsTitle,[el("p",{cls:"rv-quiet",text:W.questionsNote})].concat(fields,[field("rv-qname",W.yourName,"text",remember("name")),trap(),row([el("button",{type:"button",text:W.cancel}),el("button",{type:"button",cls:"rv-main",text:W.sendAnswers})])]));var b=panel.querySelectorAll(".rv-row button");b[0].onclick=close;b[1].onclick=function(){var answers=qs.map(function(q,i){return val("rv-q"+i);});if(!answers.some(function(x){return x.trim();})){error(W.answerOne);return;}b[1].disabled=true;remember("name",val("rv-qname"));send("/answers",{author:val("rv-qname"),answers:answers,website:val("rv-website")}).then(function(){close();state.questions=[];state.answered=true;open(W.thanks+"!",[el("p",{text:W.gotAnswers}),row([el("button",{type:"button",cls:"rv-main",text:W.close})])]);panel.querySelector("button").onclick=close;draw();}).catch(function(e){b[1].disabled=false;error(e.message);});};}
 function setMode(on){mode=on;document.documentElement.style.cursor=on?"crosshair":"";if(!on&&hovered){hovered.classList.remove("rv-hover");hovered=null;}draw();}
 var PICK="h1,h2,h3,h4,h5,h6,p,li,img,figure,blockquote,a,button,td,th,label,section";
-function pick(e){var t=e.target;if(!t||!t.closest||t.closest("#rv-bar,#rv-panel"))return null;return t.closest(PICK);}
+var OWN="#rv-bar,#rv-panel,.rv-pins";
+function pick(e){var t=e.target;if(!t||!t.closest||t.closest(OWN))return null;return t.closest(PICK);}
 document.addEventListener("mouseover",function(e){if(!mode)return;var t=pick(e);if(hovered&&hovered!==t)hovered.classList.remove("rv-hover");hovered=t;if(t)t.classList.add("rv-hover");},true);
 document.addEventListener("click",function(e){if(!mode)return;var t=pick(e);if(!t)return;e.preventDefault();e.stopPropagation();t.classList.remove("rv-hover");commentOn(t);},true);
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(mode)setMode(false);close();}});

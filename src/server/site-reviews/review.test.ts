@@ -144,6 +144,23 @@ describe("the review bar script", () => {
     expect(config.name).toBe(name);
   });
 
+  it("never takes a click on the bar, its panel or a marker as a part to comment on", () => {
+    const html = reviewBar(TOKEN, { name: "Byrå", website: null, email: null, color: "#123456", logoUrl: null }, "en");
+    const line = (pattern: RegExp) => html.match(pattern)?.[0] ?? "";
+    const pick = new Function(`${line(/^var PICK=.*$/m)}\n${line(/^var OWN=.*$/m)}\n${line(/^function pick\(e\)\{.*$/m)}\nreturn pick;`)() as (e: { target: unknown }) => unknown;
+    // A stand-in element: `closest` finds the element itself or one around it that one of the selectors names.
+    const element = (...around: string[]) => {
+      const self = { closest: (selectors: string) => (selectors.split(",").some((s) => around.includes(s)) ? self : null) };
+      return self;
+    };
+    const heading = element("h2");
+    expect(pick({ target: heading })).toBe(heading);
+    // A numbered marker is a button in the markers' layer: in comment mode it opens its comment.
+    expect(pick({ target: element("button", ".rv-pins") })).toBeNull();
+    expect(pick({ target: element("button", "#rv-bar") })).toBeNull();
+    expect(pick({ target: element("p", "#rv-panel") })).toBeNull();
+  });
+
   it("takes the client's answers, trimmed, and refuses an empty set", async () => {
     const { d, calls } = deps();
     expect((await postAnswers(TOKEN, { author: " Sara ", answers: [" Vi öppnade 2019. ", ""] }, d)).status).toBe(201);
