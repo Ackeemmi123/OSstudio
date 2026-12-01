@@ -1,6 +1,7 @@
 import type { IntakeInput, IntakeModelOutput } from "@/lib/agents/intake";
 import type { PlanInput, PlanModelOutput } from "@/lib/agents/plan";
 import { textSources, type SiteDraftInput, type SiteDraftModelOutput } from "@/lib/agents/site-draft";
+import type { TranslateInput } from "@/lib/agents/translate";
 import type { WarmTextInput } from "@/lib/agents/warm-text";
 import { CONTEXT_FIELD_KEYS, type ProposalTarget } from "@/lib/domain/types";
 import { ModelError, type AgentModel, type ModelAnswer } from "./model";
@@ -24,7 +25,7 @@ export class FixtureModel implements AgentModel {
   readonly runner = "fixture";
   readonly model = "test-fixture";
   readonly test = true;
-  readonly maxOutputTokens = { intake: 16000, plan: 4000, draft: 48000, warm: 12000 };
+  readonly maxOutputTokens = { intake: 16000, plan: 4000, draft: 48000, warm: 12000, translate: 32000 };
 
   async analyze(input: IntakeInput, signal: AbortSignal): Promise<ModelAnswer> {
     if (signal.aborted) throw new ModelError("The analysis took too long and was stopped.", true, "nothing");
@@ -69,6 +70,20 @@ export class FixtureModel implements AgentModel {
       ...(second ? [{ path: second.path, text: `${second.text} Sedan 1999.`, reason: "Lägger till ett årtal. (test)" }] : []),
     ];
     return { output: { summary: "Testförslag från testleverantören.", suggestions }, usage, servedBy: this.model };
+  }
+
+  /**
+   * Translation: every text comes back as itself with the target language in
+   * front ("Swedish: ..."), stand-ins kept. A text containing "FIXTURE_FAIL"
+   * makes it fail.
+   */
+  async translateTexts(input: TranslateInput, signal: AbortSignal): Promise<ModelAnswer> {
+    if (signal.aborted) throw new ModelError("The request took too long and was stopped.", true, "nothing");
+    if (input.texts.some((t) => t.text.includes("FIXTURE_FAIL"))) throw new ModelError("The test provider was asked to fail.", true, "nothing");
+    const characters = input.texts.reduce((sum, t) => sum + t.text.length, 0);
+    const usage = { inputTokens: Math.ceil(characters / 4) + 1500, outputTokens: Math.ceil(characters / 3), cacheReadTokens: 0, cacheWriteTokens: 0 };
+    const translations = input.texts.map((t) => ({ path: t.path, text: `${t.language}: ${t.text}`.slice(0, t.maxLength), note: "" }));
+    return { output: { translations }, usage, servedBy: this.model };
   }
 
   async draftSite(input: SiteDraftInput, signal: AbortSignal): Promise<ModelAnswer> {

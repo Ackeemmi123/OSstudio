@@ -8,6 +8,8 @@ import { buildPlanMessage, PLAN_SYSTEM_PROMPT } from "@/lib/agents/plan-prompt";
 import type { CallAttempt, TokenUsage } from "@/lib/agents/pricing";
 import { siteDraftModelOutput, type SiteDraftInput } from "@/lib/agents/site-draft";
 import { buildSiteDraftMessage, SITE_DRAFT_SYSTEM_PROMPT } from "@/lib/agents/site-draft-prompt";
+import { translateModelOutput, type TranslateInput } from "@/lib/agents/translate";
+import { buildTranslateMessage, TRANSLATE_SYSTEM_PROMPT } from "@/lib/agents/translate-prompt";
 import { warmTextModelOutput, type WarmTextInput } from "@/lib/agents/warm-text";
 import { buildWarmTextMessage, WARM_TEXT_SYSTEM_PROMPT } from "@/lib/agents/warm-text-prompt";
 import { ModelError, type AgentModel, type ModelAnswer, type Spent } from "./model";
@@ -22,7 +24,7 @@ export const ANTHROPIC_API_URL = "https://api.anthropic.com";
 export class AnthropicModel implements AgentModel {
   readonly runner = "anthropic";
   readonly test = false;
-  readonly maxOutputTokens = { intake: 16000, plan: 4000, draft: 48000, warm: 12000 };
+  readonly maxOutputTokens = { intake: 16000, plan: 4000, draft: 48000, warm: 12000, translate: 32000 };
   private readonly client: Anthropic;
 
   constructor(
@@ -85,11 +87,19 @@ export class AnthropicModel implements AgentModel {
     );
   }
 
+  /** Up to a few hundred texts come back, so the answer is streamed. Its schema is small enough for a strict output format. */
+  translateTexts(input: TranslateInput, signal: AbortSignal): Promise<ModelAnswer> {
+    return this.call(
+      { system: TRANSLATE_SYSTEM_PROMPT, message: buildTranslateMessage(input), schema: translateModelOutput, maxTokens: this.maxOutputTokens.translate, effort: "medium", stream: true, timeoutMs: this.draftTimeoutMs },
+      signal,
+    );
+  }
+
   private async call(
     request: {
       system: string;
       message: string | Anthropic.Beta.Messages.BetaContentBlockParam[];
-      schema: typeof intakeModelOutput | typeof planModelOutput | typeof siteDraftModelOutput | typeof warmTextModelOutput;
+      schema: typeof intakeModelOutput | typeof planModelOutput | typeof siteDraftModelOutput | typeof warmTextModelOutput | typeof translateModelOutput;
       maxTokens: number;
       effort: "low" | "medium";
       stream?: boolean;

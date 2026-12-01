@@ -71,6 +71,13 @@ Task suggestions (the coordination agent) are sent less: the project type, the
 playbook's task titles and the brief's values, without the company or contact
 name, email, website or store address, and without any source material.
 
+Translation (the Design agent's "Translate the missing texts") is sent only
+the saved spec's texts that another language lacks, in the main language, each
+with its maximum length; a few of the studio's earlier translations in the
+same spec; the business name and industry. The contact person's name, email
+addresses and phone numbers in those texts are replaced by stand-ins such as
+`{{P1}}` before the call and put back after it. No source material is sent.
+
 Server logs for a failed run record only an error code and message, never
 database details, which can quote client material.
 
