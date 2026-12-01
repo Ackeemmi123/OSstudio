@@ -61,6 +61,7 @@ function groupOf(spec: SiteSpec, path: string, split: ReadonlySet<number>): { ke
   if (path.startsWith("forms")) return legal;
   if (path.startsWith("seo")) return search;
   if (path.startsWith("assets")) return { key: "images", order: 500, label: "Images" };
+  if (path === "shop" || path.startsWith("shop.")) return { key: "shop", order: 600, label: "Shop: the seller and the checkout", note: "In Site settings › Shop. A consumer must be told who sells, and a client's shop needs its own checkout." };
   return { key: "start", order: 0, label: "Start here: goal and brand", first: true };
 }
 

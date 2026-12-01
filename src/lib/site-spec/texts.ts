@@ -66,6 +66,7 @@ export function visibleTexts(spec: SiteSpec): SpecText[] {
             const text = (item[field.key] as string | undefined)?.trim();
             if (text) found.push({ path: itemPath, name, locale: null, text });
           } else if (field.type === "text" || field.type === "longText") localized(item[field.key] as LocalizedText | undefined, itemPath, name);
+          else if (field.type === "variants") ((item[field.key] as { label: LocalizedText }[] | undefined) ?? []).forEach((variant, v) => localized(variant.label, `${itemPath}.${v}.label`, `${where}: a size's label`));
         }
       });
     });
@@ -78,5 +79,17 @@ export function visibleTexts(spec: SiteSpec): SpecText[] {
     localized(form.replyNote, `forms.${f}.replyNote`, "A form's note on what happens next");
     for (const name of form.fields) localized(form.fieldLabels?.[name], `forms.${f}.fieldLabels.${name}`, "A form's field label");
   });
+  if (spec.shop) {
+    // Shown beside every price, written once for every language or in each.
+    localized(spec.shop.deliveryNote, "shop.deliveryNote", "The shop's delivery note");
+    const seller = [
+      ["legalName", "The seller's legal name"],
+      ["businessId", "The seller's business ID"],
+    ] as const;
+    for (const [key, name] of seller) {
+      const text = spec.shop[key].trim();
+      if (text) found.push({ path: `shop.${key}`, name, locale: null, text });
+    }
+  }
   return found;
 }

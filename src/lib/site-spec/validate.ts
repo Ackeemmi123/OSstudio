@@ -13,6 +13,7 @@ import { CONTEXT_FIELD_LABELS } from "@/lib/domain/labels";
 import type { Client, SiteAssetRecord } from "@/lib/domain/types";
 import { SECTION_LABELS, SITE_LOCALE_LABELS, SITE_LOCALES, SPEC_LIMITS, type SiteLocale } from "./catalog";
 import { hasInstructionInside, isPlaceholderText, visibleTexts } from "./texts";
+import { inLanguage, shopProblems } from "./shop";
 import { servicesSites } from "./to-services";
 import { siteSpecSchema, type LocalizedText, type SiteSpec, type SiteSpecButton, type SiteSpecPage, type SiteSpecSection } from "./schema";
 
@@ -99,6 +100,11 @@ export function referenceIssues(spec: SiteSpec): SpecIssue[] {
   }
   for (const { section, path } of sections) {
     for (const id of duplicates(itemIdsOf(section))) issues.push({ path: `${path}.items`, message: `The id "${id}" is used twice.` });
+    if (section.kind === "products") {
+      section.items.forEach((product, i) => {
+        for (const id of duplicates((product.variants ?? []).map((variant) => variant.id))) issues.push({ path: `${path}.items.${i}.variants`, message: `The id "${id}" is used twice.` });
+      });
+    }
   }
 
   if (duplicates(spec.locales.available).length) issues.push({ path: "locales.available", message: "A language is listed twice." });
@@ -264,6 +270,12 @@ export function approvalBlockers(spec: SiteSpec, client: Pick<Client, "id" | "co
         finishStarted(section.reassurance, `${sectionPath}.reassurance`, `${where}: the reassurance`);
       }
       if (section.kind === "services" || section.kind === "products") section.items.forEach((entry, i) => finishStarted(entry.price, `${sectionPath}.items.${i}.price`, `${where}: a price`));
+      if (section.kind === "products") {
+        section.items.forEach((entry, i) => {
+          finishStarted(entry.noWithdrawal, `${sectionPath}.items.${i}.noWithdrawal`, `${where}: why a product has no right of withdrawal`);
+          (entry.variants ?? []).forEach((variant, v) => finishStarted(variant.label, `${sectionPath}.items.${i}.variants.${v}.label`, `${where}: a size's label`));
+        });
+      }
     });
   });
 
@@ -302,9 +314,14 @@ export function approvalBlockers(spec: SiteSpec, client: Pick<Client, "id" | "co
   }
   // The company design needs its own parts: what it cannot draw would be left out of the built site.
   if (spec.brand.designSystem === "services@0.1") {
+    // The shop's own gaps lead to the field to fill; the build would only say them again, once per language.
+    const main = spec.locales.default;
+    const shop = shopProblems(spec, main, { client: true });
+    blockers.push(...shop);
+    const said = new Set(locales.flatMap((locale) => (locale === main ? shop : shopProblems(spec, locale, { client: true })).map((problem) => inLanguage(problem.message, locale, main))));
     // In every language the site has: a build makes them all, and refuses while one is unfinished.
     const drawn = servicesSites(spec, {}, { client: { approvedBy: "check", approvedOn: "2000-01-01" } });
-    if (!drawn.ok) for (const message of drawn.missing) blockers.push({ path: "brand.designSystem", message: `Company design: ${message}` });
+    if (!drawn.ok) for (const message of drawn.missing) if (!said.has(message)) blockers.push({ path: "brand.designSystem", message: `Company design: ${message}` });
   }
   return blockers;
 }

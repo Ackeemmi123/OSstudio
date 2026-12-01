@@ -16,9 +16,11 @@ import {
   type SectionFieldDefinition,
 } from "@/lib/site-spec/catalog";
 import { move, newItem, removeSection } from "@/lib/site-spec/edit";
-import type { LocalizedText, SiteSpec, SiteSpecButton, SiteSpecSection } from "@/lib/site-spec/schema";
+import type { LocalizedText, SiteSpec, SiteSpecButton, SiteSpecProduct, SiteSpecSection } from "@/lib/site-spec/schema";
+import { isShopProducts, VAT_RATE_LABELS, VAT_RATES, type VatRate } from "@/lib/site-spec/shop";
 import { DocumentPicker } from "./document-picker";
 import { LocalizedInput } from "./localized-input";
+import { ProductSizes } from "./product-sizes";
 import type { SpecEditing } from "./site-spec-editor";
 import { SourceTag } from "./strategy-editor";
 
@@ -139,7 +141,7 @@ export function SectionEditor({
         );
       }
       case "items":
-        return <ItemsEditor key={key} path={path} spec={spec} section={section} editable={editable} edit={edit} />;
+        return <ItemsEditor key={key} path={path} spec={spec} section={section} selling={isShopProducts(spec, pageIndex, sectionIndex)} editable={editable} edit={edit} />;
     }
   };
 
@@ -270,13 +272,47 @@ function ButtonEditor({ id, path, spec, button, disabled, onChange }: { id: stri
   );
 }
 
-function ItemsEditor({ path, spec, section, editable, edit }: { path: string; spec: SiteSpec; section: SiteSpecSection; editable: boolean; edit: (apply: (target: Values) => void) => void }) {
-  const fields = ITEM_FIELDS[section.kind] ?? [];
+/** Is there anything in this value a person wrote or chose? */
+function isFilled(value: unknown): boolean {
+  if (typeof value === "string") return value.trim() !== "";
+  if (typeof value === "number" || typeof value === "boolean") return true;
+  if (Array.isArray(value)) return value.length > 0;
+  return Boolean(value && typeof value === "object" && Object.values(value).some((v) => typeof v === "string" && v.trim() !== ""));
+}
+
+function ItemsEditor({ path, spec, section, selling, editable, edit }: { path: string; spec: SiteSpec; section: SiteSpecSection; selling: boolean; editable: boolean; edit: (apply: (target: Values) => void) => void }) {
   const items = (section as unknown as { items: Values[] }).items;
   const limit = ITEM_LIMITS[section.kind] ?? 0;
+  // Products the shop sells get their prices and sizes; a price written as text is then left to clear.
+  const fieldsFor = (item: Values) => (ITEM_FIELDS[section.kind] ?? []).filter((def) => (def.shop === "selling" ? selling : def.shop === "notSelling" ? !selling || isFilled(item[def.key]) : true));
   const itemField = (def: ItemFieldDefinition, item: Values, i: number) => {
     const key = `item-${item.id as string}-${def.key}`;
     const set = (value: unknown) => edit((t) => void ((t.items as Values[])[i][def.key] = value));
+    if (def.type === "vatRate") {
+      const vat = item[def.key] as VatRate | undefined;
+      return (
+        <Field key={key} id={key} label={def.label} hint="The rate included in the prices.">
+          <Select
+            id={key}
+            value={vat === undefined ? "" : String(vat)}
+            disabled={!editable}
+            aria-describedby={`${key}-hint`}
+            data-spec-path={`${path}.items.${i}.${def.key}`}
+            onChange={(e) => edit((t) => void (e.target.value ? ((t.items as Values[])[i][def.key] = Number(e.target.value)) : delete (t.items as Values[])[i][def.key]))}
+          >
+            <option value="">Choose the rate</option>
+            {VAT_RATES.map((rate) => (
+              <option key={rate} value={String(rate)}>
+                {VAT_RATE_LABELS[rate]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      );
+    }
+    if (def.type === "variants") {
+      return <ProductSizes key={key} spec={spec} product={item as unknown as SiteSpecProduct} path={`${path}.items.${i}`} editable={editable} change={(apply) => edit((t) => apply((t.items as unknown as SiteSpecProduct[])[i]))} />;
+    }
     if (def.type === "plain") {
       return (
         <Field key={key} id={key} label={def.label}>
@@ -308,47 +344,60 @@ function ItemsEditor({ path, spec, section, editable, edit }: { path: string; sp
       const itemTitle = (item.title as LocalizedText | undefined)?.[spec.locales.default] ?? "";
       return <DocumentPicker key={key} id={key} label={def.label} value={item[def.key] as string | undefined} title={itemTitle} disabled={!editable} onChange={(id) => edit((t) => void (id ? ((t.items as Values[])[i][def.key] = id) : delete (t.items as Values[])[i][def.key]))} />;
     }
-    return <LocalizedInput key={key} label={def.label} path={`${path}.items.${i}.${def.key}`} value={(item[def.key] as LocalizedText) ?? {}} locales={spec.locales.available} multiline={def.type === "longText"} disabled={!editable} onChange={set} />;
+    return (
+      <LocalizedInput
+        key={key}
+        label={def.label}
+        hint={def.group || (def.shop === "notSelling" && !selling) ? undefined : def.hint}
+        path={`${path}.items.${i}.${def.key}`}
+        value={(item[def.key] as LocalizedText) ?? {}}
+        locales={spec.locales.available}
+        multiline={def.type === "longText"}
+        disabled={!editable}
+        onChange={set}
+      />
+    );
   };
   return (
     <div className="flex flex-col gap-3" data-spec-path={`${path}.items`}>
-      {items.map((item, i) => (
-        <div key={item.id as string} className="flex flex-col gap-3 rounded-[var(--radius-control)] border border-line p-3">
-          {fields.filter((def) => !def.group).map((def) => itemField(def, item, i))}
-          {[...new Set(fields.flatMap((def) => (def.group ? [def.group] : [])))].map((group) => {
-            const inGroup = fields.filter((def) => def.group === group);
-            const filled = inGroup.some((def) => {
-              const value = item[def.key];
-              return typeof value === "string" ? value.trim() !== "" : value && typeof value === "object" && Object.values(value).some((v) => typeof v === "string" && v.trim() !== "");
-            });
-            const hint = inGroup.find((def) => def.hint)?.hint;
-            return (
-              <details key={group} open={filled || undefined} className="rounded-[var(--radius-control)] border border-dashed border-line px-3 py-2">
-                <summary className="cursor-pointer text-[13px] font-medium text-ink">
-                  {group} <span className="font-normal text-ink-subtle">(optional)</span>
-                </summary>
-                <div className="mt-3 flex flex-col gap-3">
-                  {hint ? <p className="text-[12.5px] text-ink-subtle">{hint}</p> : null}
-                  {inGroup.map((def) => itemField(def, item, i))}
-                </div>
-              </details>
-            );
-          })}
-          {editable ? (
-            <div className="flex gap-1">
-              <IconButton label="Move up" disabled={i === 0} onClick={() => edit((t) => void (t.items = move(t.items as Values[], i, -1)))}>
-                <ArrowUp />
-              </IconButton>
-              <IconButton label="Move down" disabled={i === items.length - 1} onClick={() => edit((t) => void (t.items = move(t.items as Values[], i, 1)))}>
-                <ArrowDown />
-              </IconButton>
-              <Button size="xs" variant="ghost" onClick={() => edit((t) => void (t.items as Values[]).splice(i, 1))}>
-                Remove
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      ))}
+      {selling ? <p className="text-[12.5px] text-ink-subtle">These products are sold in the shop (Site settings › Shop). Each has its own page with its sizes, prices and a link to the checkout.</p> : null}
+      {items.map((item, i) => {
+        const fields = fieldsFor(item);
+        return (
+          <div key={item.id as string} className="flex flex-col gap-3 rounded-[var(--radius-control)] border border-line p-3" data-spec-path={`${path}.items.${i}`}>
+            {fields.filter((def) => !def.group).map((def) => itemField(def, item, i))}
+            {[...new Set(fields.flatMap((def) => (def.group ? [def.group] : [])))].map((group) => {
+              const inGroup = fields.filter((def) => def.group === group);
+              const filled = inGroup.some((def) => isFilled(item[def.key]));
+              const hint = inGroup.find((def) => def.hint)?.hint;
+              return (
+                <details key={group} open={filled || undefined} className="rounded-[var(--radius-control)] border border-dashed border-line px-3 py-2">
+                  <summary className="cursor-pointer text-[13px] font-medium text-ink">
+                    {group} <span className="font-normal text-ink-subtle">(optional)</span>
+                  </summary>
+                  <div className="mt-3 flex flex-col gap-3">
+                    {hint ? <p className="text-[12.5px] text-ink-subtle">{hint}</p> : null}
+                    {inGroup.map((def) => itemField(def, item, i))}
+                  </div>
+                </details>
+              );
+            })}
+            {editable ? (
+              <div className="flex gap-1">
+                <IconButton label="Move up" disabled={i === 0} onClick={() => edit((t) => void (t.items = move(t.items as Values[], i, -1)))}>
+                  <ArrowUp />
+                </IconButton>
+                <IconButton label="Move down" disabled={i === items.length - 1} onClick={() => edit((t) => void (t.items = move(t.items as Values[], i, 1)))}>
+                  <ArrowDown />
+                </IconButton>
+                <Button size="xs" variant="ghost" onClick={() => edit((t) => void (t.items as Values[]).splice(i, 1))}>
+                  Remove
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
       {editable && items.length < limit ? (
         <Button size="xs" className="self-start" onClick={() => edit((t) => void (t.items as Values[]).push(newItem(spec, section.kind)))}>
           Add an item

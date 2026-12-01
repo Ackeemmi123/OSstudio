@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { setContextField } from "@/lib/domain/clients";
 import { testDeps } from "@/lib/domain/test-helpers";
 import { SECTION_KINDS } from "./catalog";
-import { attachFile, freshId, move, newForm, newImageFromFile, newItem, newPage, newPlaceholderImage, newSection, refreshFromBrief, slugify } from "./edit";
+import { attachFile, freshId, move, newForm, newImageFromFile, newItem, newPage, newPlaceholderImage, newSection, newShop, newVariant, ownVariants, refreshFromBrief, slugify } from "./edit";
 import { briefClient, completeSpec } from "./test-helpers";
 import { approvalBlockers, parseSiteSpec } from "./validate";
 
@@ -81,5 +81,33 @@ describe("stored images in a spec", () => {
     spec.assets.push(newImageFromFile(spec, { ...file, rightsBasis: "licensed" }));
     expect(spec.assets[1]).toMatchObject({ origin: "licensed", description: "Front of the shop", alt: {} });
     expect(parseSiteSpec(spec).ok).toBe(true);
+  });
+
+  it("turns a one-price product into sizes without moving its first one, and keeps the draft valid", () => {
+    const spec = completeSpec(briefClient());
+    const section = newSection(spec, "products");
+    if (section.kind !== "products") throw new Error("Expected products");
+    section.items.push({ id: "coffee", title: { en: "Coffee (TEST)" }, body: { en: "Light roast." }, amount: 990, checkoutId: "1001", grams: 250, vatRate: 13.5 });
+    spec.pages[0].sections.push(section);
+    spec.shop = newShop();
+    const product = section.items[0];
+    // The first size keeps the product's id, so the field a person is typing in stays where it is.
+    const sizes = ownVariants(product);
+    expect(sizes).toEqual([{ id: "coffee", label: {}, amount: 990, checkoutId: "1001", grams: 250 }]);
+    expect(product).not.toHaveProperty("amount");
+    expect(product).not.toHaveProperty("checkoutId");
+    expect(product).not.toHaveProperty("grams");
+    expect(ownVariants(product)).toBe(sizes);
+    sizes.push(newVariant(spec));
+    expect(sizes[1]).toEqual({ id: "variant-1", label: {} });
+    expect(newVariant(spec).id).toBe("variant-2");
+    const parsed = parseSiteSpec(spec);
+    expect(parsed.ok ? [] : parsed.issues).toEqual([]);
+    // A product with nothing priced yet starts as one empty size.
+    const fresh = { id: "mug", title: {}, body: {} };
+    expect(ownVariants(fresh)).toEqual([{ id: "mug", label: {} }]);
+    // Two sizes with one id cannot be saved.
+    sizes[1].id = "coffee";
+    expect(parseSiteSpec(spec)).toMatchObject({ ok: false, issues: [{ message: 'The id "coffee" is used twice.' }] });
   });
 });

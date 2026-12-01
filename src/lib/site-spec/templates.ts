@@ -7,13 +7,16 @@
  * When the client has an e-mail, the contact form and privacy page start from the
  * studio's standard texts (standard-texts.ts), which a warning asks the client to
  * read; without one they say outright that they are placeholders. The shop says
- * nothing is connected: a template must not read as if those things were done.
+ * nothing is connected: a template must not read as if those things were done. It
+ * starts the shop (`spec.shop`) with its products page and the terms page's four parts,
+ * and leaves every price, the seller and the checkout for a person to fill in.
  *
  * It uses no AI. Only confirmed brief values are copied, each with its source.
  */
 import { standardTexts } from "./standard-texts";
 import type { Client, Project } from "@/lib/domain/types";
 import { type SectionKind, type SiteLocale } from "./catalog";
+import { newShop } from "./edit";
 import { startingSpec, type StartingSpec } from "./from-brief";
 import type { LocalizedText, SiteSpec, SiteSpecAsset, SiteSpecPage, SiteSpecSection, SiteSpecSource } from "./schema";
 
@@ -22,7 +25,11 @@ export type SiteTemplate = (typeof SITE_TEMPLATES)[number];
 
 export const SITE_TEMPLATE_LABELS: Record<SiteTemplate, { label: string; pages: string; note?: string }> = {
   services: { label: "Services business", pages: "Home, About, Contact, Privacy" },
-  shop: { label: "Online shop", pages: "Home, Shop, About, FAQ, Contact, Privacy", note: "Only describes the pages. Products, prices, payments, shipping and shop integrations are not set up by this." },
+  shop: {
+    label: "Online shop",
+    pages: "Home, Shop, Terms of sale, About, FAQ, Contact, Privacy",
+    note: "Starts the products and the terms page to fill in. Prices, the seller and the checkout are written in the editor; no shop platform is connected by this.",
+  },
   single: { label: "Single page", pages: "One long page, plus Privacy" },
 };
 
@@ -36,6 +43,7 @@ type Words = Record<SiteLocale, string>;
 const WORDS = {
   home: { en: "Home", sv: "Hem", fi: "Etusivu" },
   shop: { en: "Shop", sv: "Butik", fi: "Kauppa" },
+  terms: { en: "Terms of sale", sv: "Köpvillkor", fi: "Toimitusehdot" },
   about: { en: "About", sv: "Om oss", fi: "Tietoa meistä" },
   faq: { en: "FAQ", sv: "Vanliga frågor", fi: "Usein kysyttyä" },
   contact: { en: "Contact", sv: "Kontakt", fi: "Yhteystiedot" },
@@ -49,6 +57,7 @@ const WORDS = {
 
 const SLUGS = {
   shop: { en: "shop", sv: "butik", fi: "kauppa" },
+  terms: { en: "terms", sv: "kopvillkor", fi: "toimitusehdot" },
   about: { en: "about", sv: "om-oss", fi: "tietoa-meista" },
   faq: { en: "faq", sv: "vanliga-fragor", fi: "usein-kysyttya" },
   contact: { en: "contact", sv: "kontakt", fi: "yhteystiedot" },
@@ -96,7 +105,8 @@ function builder(client: Client, project: Pick<Project, "projectType">, locales:
         case "services":
           return { id, title: all(`[Service ${i + 1}: its plain name]`), body: all("[Who it is for, what they get, and the result they can expect]"), price: all("[Only a price the client confirmed, or clear this field]") };
         case "products":
-          return { id, title: all(`[Product ${i + 1}: its plain name]`), body: all("[What it is and who it suits, in one or two sentences]"), price: all("[Only a price the client confirmed, or clear this field]"), assetId: image(`Product ${i + 1}, once the client has chosen what to show`) };
+          // Sold in the shop: its price, VAT rate and variant number are filled in the editor, never guessed here.
+          return { id, title: all(`[Product ${i + 1}: its plain name]`), body: all("[What it is and who it suits, in one or two sentences. A blank line, then details for its own page]"), assetId: image(`Product ${i + 1}, once the client has chosen what to show`) };
         case "testimonials":
           return { id, quote: all("[A real customer's words, used with their permission. If there are none yet, remove this section]"), author: "[Their name and, if they agree, company]" };
         case "team":
@@ -138,7 +148,21 @@ function builder(client: Client, project: Pick<Project, "projectType">, locales:
   const standard = standardTexts(client, locales);
   const privacyText = () => section({ kind: "text", variant: "single_column", heading: words(WORDS.privacyHeading), body: standard?.privacy ?? all(`[PLACEHOLDER, NOT A PRIVACY NOTICE. Write ${name}'s own notice with them: what is collected, why, for how long, who receives it, and whom to ask. It needs client-specific details and legal review before publishing.]`) });
   /** Says outright that nothing is connected, so a draft cannot be read as a working shop. */
-  const shopStatus = () => section({ kind: "text", variant: "single_column", heading: all("[What this shop sells, in one line]"), body: all("[NOT SET UP: no products, prices, payments, shipping or shop platform are connected. Say what will be sold and how customers will buy, once the client has decided.]") });
+  const shopStatus = () =>
+    section({
+      kind: "text",
+      variant: "single_column",
+      heading: all("[What this shop sells, in one line]"),
+      body: all("[NOT SET UP: no products, prices, payments, shipping or shop platform are connected. Fill in the products below and the shop in Site settings, then replace this with a line under the shop's heading: what is sold and how it reaches the buyer.]"),
+    });
+  /** The terms a consumer must be able to read before buying, one text section per part, in the company design's order. */
+  const terms = () =>
+    [
+      ["[Delivery]", "[Where the shop delivers, how, how long it takes and what it costs, exactly as the client confirms it]"],
+      ["[Withdrawal and returns]", "[The consumer's 14-day right of withdrawal: how to cancel, how to return, who pays the return and when the money comes back. Name the products it does not cover. Needs legal review]"],
+      ["[Payment]", "[That the prices include VAT, and how the buyer pays at the shop platform's checkout, as the client confirms it]"],
+      ["[Complaints]", "[What to do when something is wrong, and where a consumer can turn if you cannot agree. Needs legal review]"],
+    ].map(([heading, body]) => section({ kind: "text", variant: "single_column", heading: all(heading), body: all(body) }));
 
   const page = (id: string, title: Words, slug: Words | null, nav: SiteSpecPage["nav"], sections: SiteSpecSection[]): SiteSpecPage => ({
     id,
@@ -153,7 +177,7 @@ function builder(client: Client, project: Pick<Project, "projectType">, locales:
     sections,
   });
 
-  return { standard, name, all, words, assets, buttonTo, points, steps, page, hero, offering, features, servicesList, productRange, featured, quotes, about, team, faq, cta, contact, privacyText, shopStatus };
+  return { standard, name, all, words, assets, buttonTo, points, steps, page, hero, offering, features, servicesList, productRange, featured, quotes, about, team, faq, cta, contact, privacyText, shopStatus, terms };
 }
 
 /**
@@ -224,7 +248,6 @@ export function templateSpec(client: Client, project: Pick<Project, "projectType
     b.page("home", WORDS.home, null, "main", [
       b.hero("full_bleed_image", `[Headline: why ${b.name} is worth buying from, in 10 words]`, "A product in use, once the client has chosen it", [b.buttonTo("shop", WORDS.shop)]),
       b.featured("shop"),
-      b.productRange("[What the range is, and how it makes choosing easy, in one line]"),
       b.features("list", "[The question that helps a customer choose, in their words]", b.points(3, (n) => `[Choice ${n}: a situation a customer recognises]`, "[Which product to start with, and why]")),
       b.features("grid_4", "[What a customer can count on before buying, in one line]", [
         ...b.points(1, () => "[Delivery]", "[Costs, carriers and times, only as the client confirms them]"),
@@ -234,7 +257,8 @@ export function templateSpec(client: Client, project: Pick<Project, "projectType
       ]),
       b.quotes("[What customers say about the products, in their words]"),
     ]),
-    b.page("shop", WORDS.shop, SLUGS.shop, "main", [b.shopStatus(), b.cta("card", b.buttonTo("contact"))]),
+    b.page("shop", WORDS.shop, SLUGS.shop, "main", [b.shopStatus(), b.productRange("[What the range is, and how it makes choosing easy, in one line]"), b.cta("card", b.buttonTo("contact"))]),
+    b.page("terms", WORDS.terms, SLUGS.terms, "footer", b.terms()),
     b.page("about", WORDS.about, SLUGS.about, "main", [b.about("image_right"), b.offering("[What they make or sell, for whom, in one specific line]")]),
     b.page("faq", WORDS.faq, SLUGS.faq, "main", [b.faq("accordion", 4, ". Only promise delivery, returns or payment terms the client has confirmed")]),
     b.page("contact", WORDS.contact, SLUGS.contact, "main", [b.contact()]),
@@ -269,6 +293,8 @@ export function templateSpec(client: Client, project: Pick<Project, "projectType
     pages: built,
     forms: [{ id: "contact-form", purpose: "contact", fields: ["name", "email", "message"], consentText: b.standard?.consent ?? b.all("[PLACEHOLDER: this client's own consent wording, legally reviewed. Say what the answers are used for.]"), submitLabel: b.standard?.submit ?? b.all("[The action, in 2 or 3 words]"), replyNote: b.standard?.reply ?? b.all("[What happens after sending and how soon. Only what is true]"), recipient: "client_contact" }],
     seo: { ...start.spec.seo, siteName: b.all(b.name), defaultDescription: b.all("[One sentence for search results about the business]") },
+    // The seller is for a person to fill in: a template never guesses a company's legal name.
+    ...(template === "shop" ? { shop: { ...newShop(), deliveryNote: b.all("[What delivery costs, only as the client confirms it, like: Delivery 5,90 €, collection 0 €]") } } : {}),
   };
   return { spec, unconfirmed: start.unconfirmed };
 }
