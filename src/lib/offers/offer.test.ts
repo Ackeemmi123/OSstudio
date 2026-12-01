@@ -13,7 +13,7 @@ const input = (over: Partial<OfferInput> = {}): OfferInput => ({
   extras: [],
   vatPercent: STANDARD_VAT_PERCENT,
   intro: defaultIntro("fi", "Liisa Rantala"),
-  from: { studio: "Axivo", legalName: "Axivo Ab", businessId: "3663995-7", person: "Alexander Hammarén", email: "alexander.hammaren@axivo.fi", phone: "+358 40 826 6600", website: "https://axivo.fi" },
+  from: { studio: "Axivo", legalName: "Axivo Ab", businessId: "1234567-1", person: "Aino Esimerkki", email: "aino@example.fi", phone: "+358 40 000 0001", website: "https://axivo.fi" },
   ...over,
 });
 
@@ -102,7 +102,7 @@ describe("an offer", () => {
         "Kiitos keskustelusta. Liitteenä on tarjouksemme (Verkkosivusto).",
         "Kertamaksu 1 000 € (alv 0 %) ja ylläpito 49 €/kk (alv 0 %). Tarjous on voimassa 10. joulukuuta 2026 asti.",
         "Kun haluatte jatkaa, vastatkaa tähän viestiin, niin lähetämme sopimuksen.",
-        "Terveisin\nAlexander Hammarén\nAxivo\n+358 40 826 6600",
+        "Terveisin\nAino Esimerkki\nAxivo\n+358 40 000 0001",
       ].join("\n\n"),
     );
     const sv = offerEmail(buildOffer(input({ language: "sv", project: "Webbplats", upkeep: { monthly: 49, yearly: 490, chosen: "year" } })));
