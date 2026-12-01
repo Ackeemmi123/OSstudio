@@ -5,6 +5,7 @@ import { it } from "vitest";
 import { build as buildAssociation } from "../design-systems/association";
 import { build, FONT_FILES } from "../design-systems/services";
 import { SITES } from "./sites";
+import { SHOP_SITES } from "./sites/kajo";
 import { ASSOCIATION_SITES } from "./sites/association";
 import { LANGUAGE_SITES, STRESS_SITES } from "./sites/stress";
 
@@ -36,6 +37,8 @@ it("builds every site", () => {
   for (const [name, site] of Object.entries(STRESS_SITES)) write(`stress-${name}`, build(site));
   // A site in several languages: every language's files in the one folder, the main language's at its top.
   for (const [name, sites] of Object.entries(LANGUAGE_SITES)) write(`stress-${name}`, sites.flatMap((site) => build(site)));
+  // A shop: its pages and its own drawn pictures, with nothing loaded from outside.
+  for (const [name, { site, files }] of Object.entries(SHOP_SITES)) write(name, [...build(site), ...files]);
   // The association design's own proof: built from a website spec, its pictures by address.
   for (const [name, { spec, options }] of Object.entries(ASSOCIATION_SITES)) write(name, buildAssociation(spec, options), false);
 });

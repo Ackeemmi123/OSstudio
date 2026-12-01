@@ -21,7 +21,11 @@ export interface PageContext {
   design: SiteDesign;
   /** The way back to the site's root from this page: "./" or "../". */
   root: string;
-  page: "home" | "about" | "publications" | "service" | "menu" | "projects" | "project" | "contact" | "privacy" | "notFound";
+  page: "home" | "about" | "publications" | "service" | "menu" | "projects" | "project" | "shop" | "product" | "terms" | "checkout" | "contact" | "privacy" | "notFound";
+  /** On a product's own page, and on the test checkout: which product. */
+  product?: number;
+  /** On the test checkout: which of the product's variants, and how many. */
+  line?: { variant: number; quantity: number };
   /** On a service's own page: which service. */
   service?: number;
   /** On a project's own page: which project. */
@@ -189,6 +193,7 @@ export function Action({ context, className = "button" }: { context: PageContext
   const { action } = content.promise;
   if (action.by === "phone" && content.business.phone) return <a className={`${className} button--phone`} href={tel(content.business.phone)}>{action.label}</a>;
   if (action.by === "booking" && content.business.booking) return <a className={`${className} button--booking`} href={content.business.booking.href} rel="noopener">{action.label}</a>;
+  if (action.by === "shop" && content.shop) return <a className={className} href={`${root}${content.shop.slug}/`}>{action.label}</a>;
   return <a className={className} href={page === "home" ? "#form" : `${root}#form`}>{action.label}</a>;
 }
 
@@ -211,6 +216,8 @@ function Menu({ context, footer }: { context: PageContext; footer?: boolean }) {
   if (footer) {
     return (
       <ul>
+        {content.shop ? <li><a href={`${root}${content.shop.slug}/`} aria-current={page === "shop" || page === "product" ? "page" : undefined}>{content.shop.menuLabel}</a></li> : null}
+        {content.shop ? <li><a href={`${root}${content.shop.terms.slug}/`} aria-current={at("terms")}>{content.shop.terms.menuLabel}</a></li> : null}
         {content.menuPage ? <li><a href={`${root}${content.menuPage.slug}/`} aria-current={at("menu")}>{content.menuPage.menuLabel}</a></li> : null}
         {content.projects ? <li><a href={`${root}${content.projects.slug}/`} aria-current={page === "projects" || page === "project" ? "page" : undefined}>{content.projects.menuLabel}</a></li> : null}
         <li><a href={`${root}${content.about.slug}/`} aria-current={at("about")}>{content.about.menuLabel}</a></li>
@@ -222,10 +229,11 @@ function Menu({ context, footer }: { context: PageContext; footer?: boolean }) {
   }
   return (
     <ul>
+      {content.shop ? <li><a href={`${root}${content.shop.slug}/`} aria-current={page === "shop" || page === "product" ? "page" : undefined}>{content.shop.menuLabel}</a></li> : null}
       {content.menuPage ? <li><a href={`${root}${content.menuPage.slug}/`} aria-current={at("menu")}>{content.menuPage.menuLabel}</a></li> : <li><a href={`${home}#services`}>{content.menu.servicesLabel}</a></li>}
       {content.projects ? <li><a href={`${root}${content.projects.slug}/`} aria-current={page === "projects" || page === "project" ? "page" : undefined}>{content.projects.menuLabel}</a></li> : null}
       <li><a href={`${root}${content.about.slug}/`} aria-current={at("about")}>{content.about.menuLabel}</a></li>
-      {content.publications ? <li><a href={`${root}${content.publications.slug}/`} aria-current={at("publications")}>{content.publications.menuLabel}</a></li> : <li><a href={`${home}#questions`}>{content.menu.questionsLabel}</a></li>}
+      {content.publications ? <li><a href={`${root}${content.publications.slug}/`} aria-current={at("publications")}>{content.publications.menuLabel}</a></li> : content.shop ? null : <li><a href={`${home}#questions`}>{content.menu.questionsLabel}</a></li>}
       <li><a href={`${root}${content.contact.slug}/`} aria-current={at("contact")}>{content.contact.menuLabel}</a></li>
     </ul>
   );

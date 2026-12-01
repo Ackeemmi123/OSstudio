@@ -13,6 +13,9 @@ import { pageFolders } from "./folders";
 import { FormalHome } from "./formal";
 import { AboutPage, CHROME, ContactPage, FormResultPage, MenuPage, NotFoundPage, PrivacyPage, ProjectPage, ProjectsPage, PublicationsPage, ServicePage, persistentAction, type PageContext } from "./pages";
 import { StatementHome } from "./statement";
+import { QUANTITIES, checkShop } from "./shop";
+import { ProductPage, ShopPage, TermsPage, TestCheckoutPage } from "./shop-pages";
+import { SHOP_STYLES } from "./shop-styles";
 import { renderStatic } from "./render";
 import { LANGUAGE_STYLES, STYLES } from "./styles";
 import { SPECULATION_TAG } from "../navigation";
@@ -70,6 +73,7 @@ function checkReferences(content: SiteContent, design: Site["design"]) {
     content.promise.imageId,
     content.proof.imageId,
     content.about.imageId,
+    ...(content.shop?.products ?? []).map((product) => product.imageId),
     ...content.about.people.map((person) => person.imageId),
     ...(content.projects?.items ?? []).flatMap((project) => project.imageIds),
     ...(content.gallery?.items ?? []).map((item) => item.imageId),
@@ -82,12 +86,14 @@ function checkReferences(content: SiteContent, design: Site["design"]) {
   const { headline, turn } = content.promise;
   if (turn && !headline.text.endsWith(turn)) throw new Error(`The headline does not end with: ${turn}`);
   if (design.signature && !content.signature?.[design.signature]) throw new Error(`The design draws the signature part ${design.signature}, but the content has none.`);
-  const taken = ["sent", "not-sent", content.about.slug, content.contact.slug, content.privacy.slug, ...(content.publications ? [content.publications.slug] : []), ...(content.menuPage ? [content.menuPage.slug] : []), ...(content.projects ? [content.projects.slug] : [])];
+  const taken = ["sent", "not-sent", content.about.slug, content.contact.slug, content.privacy.slug, ...(content.publications ? [content.publications.slug] : []), ...(content.menuPage ? [content.menuPage.slug] : []), ...(content.projects ? [content.projects.slug] : []), ...(content.shop ? [content.shop.slug, content.shop.terms.slug] : [])];
+  if (content.promise.action.by === "shop" && !content.shop) throw new Error("The main action leads to the shop, but there is none.");
   if (content.promise.action.by === "booking" && !content.business.booking) throw new Error("The main action books a table, but there is no booking address.");
-  for (const slug of [...content.services.items.flatMap((service) => (service.page ? [service.page.slug] : [])), ...(content.projects?.items ?? []).map((project) => project.slug)]) {
+  for (const slug of [...content.services.items.flatMap((service) => (service.page ? [service.page.slug] : [])), ...(content.projects?.items ?? []).map((project) => project.slug), ...(content.shop?.products ?? []).map((product) => product.slug)]) {
     if (taken.includes(slug)) throw new Error(`Two pages have the address ${slug}.`);
     taken.push(slug);
   }
+  checkShop(content);
   if (content.client) checkClientSite(content);
 }
 
@@ -114,7 +120,7 @@ function checkClientSite(content: SiteContent) {
 const NOT_PROSE = new Set([
   ...["language", "approvedBy", "approvedOn", "preparedBy", "madeBy", "sources"],
   ...["name", "legalName", "businessId", "address", "phone", "email", "who"],
-  ...["id", "src", "source", "licence", "imageId", "imageIds", "slug", "href"],
+  ...["id", "src", "source", "licence", "imageId", "imageIds", "slug", "href", "domain", "platform", "unit"],
   ...["origin", "evidence", "by", "permission", "consent"],
 ]);
 
@@ -133,8 +139,10 @@ interface PageEntry {
   folder: string;
   page: PageContext["page"];
   seo: SiteContent["home"]["seo"];
-  /** Which service or project, on its own page. */
+  /** Which service, project or product, on its own page. */
   index?: number;
+  /** On the test checkout: which variant of the product, and how many. */
+  line?: { variant: number; quantity: number };
 }
 
 /** A site's pages under its own folder, in the order they are written. The front page and 404 are apart: each direction draws its own front page. */
@@ -150,6 +158,7 @@ function pagesOf(content: SiteContent): PageEntry[] {
     ...(content.projects ? [entry("projects", "projects", content.projects.seo)] : []),
     ...(content.projects?.items ?? []).map((project, i) => entry(`project:${i}`, "project", project.seo, i)),
     ...content.services.items.flatMap((service, i) => (service.page ? [entry(`service:${i}`, "service", service.page.seo, i)] : [])),
+    ...shopPages(content, entry),
     entry("contact", "contact", content.contact.seo),
     entry("privacy", "privacy", content.privacy.seo),
     entry("sent", "notFound", { title: chrome.sent, description: chrome.sent }),
@@ -157,9 +166,24 @@ function pagesOf(content: SiteContent): PageEntry[] {
   ];
 }
 
+/** A shop's pages: the products, each product, the terms, and for a test site one stand-in checkout page for each link that buys. */
+function shopPages(content: SiteContent, entry: (key: string, page: PageContext["page"], seo: PageEntry["seo"], index?: number) => PageEntry): PageEntry[] {
+  const { shop } = content;
+  if (!shop) return [];
+  const hidden = { title: shop.menuLabel, description: shop.menuLabel };
+  return [
+    entry("shop", "shop", { title: `${shop.menuLabel} | ${content.business.name}`, description: (shop.lead ?? shop.heading).text.slice(0, 160) }),
+    ...shop.products.map((product, i) => entry(`product:${i}`, "product", product.seo, i)),
+    entry("terms", "terms", shop.terms.seo),
+    ...(shop.checkout.platform === "test"
+      ? shop.products.flatMap((product, i) => product.variants.flatMap((variant, v) => (variant.soldOut ? [] : QUANTITIES.map((quantity) => ({ ...entry(`checkout:${variant.id}:${quantity}`, "checkout", hidden, i), line: { variant: v, quantity } })))))
+      : []),
+  ];
+}
+
 /** The stylesheet every page of the site links: the same for every site in one language, with the language link's rules for a site in several. */
-export function stylesheet(site: Pick<Site, "languages">): string {
-  return site.languages ? STYLES + LANGUAGE_STYLES : STYLES;
+export function stylesheet(site: Pick<Site, "languages"> & { content?: Pick<SiteContent, "shop"> }): string {
+  return (site.languages ? STYLES + LANGUAGE_STYLES : STYLES) + (site.content?.shop ? SHOP_STYLES : "");
 }
 
 /**
@@ -190,13 +214,14 @@ export function build(site: Site, render: Render = renderStatic): BuiltFile[] {
   }
   // From a page to the site's top: its own root, or one folder further up from inside a language's folder.
   const top = (root: string) => (folder ? (root === "./" ? "../" : `${root}../`) : root);
-  const context = (entry: Pick<PageEntry, "key" | "page" | "index">, root: string): PageContext => ({
+  const context = (entry: Pick<PageEntry, "key" | "page" | "index" | "line">, root: string): PageContext => ({
     content,
     design: site.design,
     root,
     page: entry.page,
     formAction: site.formAction,
-    ...(entry.index === undefined ? {} : entry.page === "project" ? { project: entry.index } : { service: entry.index }),
+    ...(entry.index === undefined ? {} : entry.page === "project" ? { project: entry.index } : entry.page === "product" || entry.page === "checkout" ? { product: entry.index } : { service: entry.index }),
+    ...(entry.line ? { line: entry.line } : {}),
     ...(languages ? { mainLanguage: languages.main, languages: languages.others.map((other) => ({ language: other.language, href: `${top(root)}${folderOf(other.language)}${other.pages?.[entry.key] ?? ""}` })) } : {}),
   });
   // For search engines: the page's address in each language that has it, and the main language's as the one for everyone else.
@@ -229,6 +254,14 @@ export function build(site: Site, render: Render = renderStatic): BuiltFile[] {
         return <ProjectPage context={page} />;
       case "service":
         return <ServicePage context={page} />;
+      case "shop":
+        return <ShopPage context={page} />;
+      case "product":
+        return <ProductPage context={page} />;
+      case "terms":
+        return <TermsPage context={page} />;
+      case "checkout":
+        return <TestCheckoutPage context={page} />;
       case "contact":
         return <ContactPage context={page} />;
       case "privacy":

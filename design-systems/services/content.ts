@@ -74,7 +74,7 @@ export const siteContent = z.strictObject({
     /** The end of the headline, where it turns. Must be how the headline ends. */
     turn: words(60).optional(),
     why: statement(280),
-    action: z.strictObject({ label: words(36), by: z.enum(["form", "phone", "booking"]) }),
+    action: z.strictObject({ label: words(36), by: z.enum(["form", "phone", "booking", "shop"]) }),
     secondAction: words(36).optional(),
     reassurance: statement(140).optional(),
     imageId: words(40).optional(),
@@ -236,6 +236,71 @@ export const siteContent = z.strictObject({
         .min(1)
         .max(24),
       seo,
+    })
+    .optional(),
+  /**
+   * A shop: its products on a page, each on a page of its own, and the terms a consumer must be able to read
+   * before buying. The site shows and links; the buyer pays on the shop platform's hosted checkout, in the
+   * client's own account, where orders, stock, shipping and refunds are also kept (shop.ts).
+   */
+  shop: z
+    .strictObject({
+      slug: words(30),
+      menuLabel: words(24),
+      label: words(60),
+      heading: statement(110),
+      lead: statement(300).optional(),
+      /** Where the buyer pays. "test" is the proof's stand-in, pages of the site itself; a client's site names its platform. */
+      checkout: z.discriminatedUnion("platform", [
+        z.strictObject({ platform: z.literal("test") }),
+        z.strictObject({ platform: z.literal("shopify"), domain: z.string().max(120).regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/) }),
+      ]),
+      /** What delivery costs, in a line under every price: a price without it is not the whole price. */
+      deliveryNote: statement(160),
+      products: z
+        .array(
+          z.strictObject({
+            slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(60),
+            name: statement(80),
+            text: statement(320),
+            details: z.array(statement(800)).max(4),
+            imageId: words(40).optional(),
+            /** The VAT rate inside the price, in percent: 25.5, or 13.5 for food. */
+            vatRate: z.union([z.literal(25.5), z.literal(13.5), z.literal(10), z.literal(0)]),
+            /** Why the 14-day right of withdrawal does not cover this product (made to order, perishable), in the seller's words. Shown on its page. */
+            noWithdrawal: statement(240).optional(),
+            variants: z
+              .array(
+                z.strictObject({
+                  /** The variant as the shop platform knows it. Public, and not a key. */
+                  id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40),
+                  /** What sets it apart: 250 g, 1 kg. Needed when a product has several. */
+                  label: words(40).optional(),
+                  /** In cents, VAT included: what a consumer pays. */
+                  price: z.number().int().positive().max(10_000_000),
+                  /** How much there is, for the price per kilo or litre. */
+                  contents: z.strictObject({ amount: z.number().positive(), unit: z.enum(["g", "kg", "ml", "l"]) }).optional(),
+                  soldOut: z.boolean().optional(),
+                }),
+              )
+              .min(1)
+              .max(12),
+            seo,
+          }),
+        )
+        .min(1)
+        .max(200),
+      /** The terms page: what a consumer is told before the contract. Legal text, to be checked for each client. */
+      terms: z.strictObject({
+        slug: words(30),
+        menuLabel: words(24),
+        heading: words(80),
+        delivery: z.strictObject({ heading: words(80), paragraphs: z.array(statement(800)).min(1).max(8) }),
+        withdrawal: z.strictObject({ heading: words(80), paragraphs: z.array(statement(800)).min(1).max(8) }),
+        payment: z.strictObject({ heading: words(80), paragraphs: z.array(statement(800)).min(1).max(8) }),
+        complaints: z.strictObject({ heading: words(80), paragraphs: z.array(statement(800)).min(1).max(8) }),
+        seo,
+      }),
     })
     .optional(),
   contact: z.strictObject({ slug: words(30), menuLabel: words(24), heading: statement(110), text: statement(280), detailsLabel: words(40), seo }),

@@ -4,6 +4,7 @@
  * words are the image. A site's motif, if it has one, adds to this without
  * changing what the page says.
  */
+import { ShopTeaser } from "./shop-pages";
 import type { CSSProperties } from "react";
 import type { SiteContent } from "./content";
 import { Action, Closing, FirstSteps, Frame, Headline, Proof, Questions, Reasons, Services, displayTier, type PageContext } from "./pages";
@@ -134,6 +135,7 @@ export function StatementHome({ context }: { context: PageContext }) {
       {scaled ? <Scale from="paper" to="ink" /> : null}
       <Steps content={content} />
       <Crew content={content} />
+      <ShopTeaser context={context} />
       <Proof content={content} />
       <Questions content={content} />
       {piped ? <Pipe side="left" from="paper" to="deep" /> : null}
