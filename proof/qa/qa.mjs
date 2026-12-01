@@ -21,6 +21,8 @@ const FONT_SWAP_WIDTHS = [360, 412, 768, 1280];
 const ALLOWED_HOSTS = new Set(["images.unsplash.com"]);
 /** Links to a profile on these are allowed; nothing is loaded from them. */
 const SOCIAL_HOSTS = new Set(["www.instagram.com", "www.facebook.com", "www.linkedin.com", "www.tiktok.com"]);
+/** Traficom's accessibility supervision, in Finnish, Swedish and English: an accessibility statement must link to it. Nothing is loaded from it. */
+const SUPERVISOR_HOSTS = new Set(["www.saavutettavuusvaatimukset.fi", "www.tillganglighetskrav.fi", "www.webaccessibility.fi"]);
 /**
  * An invented firm's booking button leads to a name under `.example`, which is kept for examples and
  * belongs to nobody. A link to one is allowed and never followed; a real firm's booking service is not `.example`.
@@ -330,7 +332,7 @@ export async function runQa(root, { widths = WIDTHS, confirmedFacts = [], shotsT
             const target = new URL(href, origin + url);
             if (target.origin !== origin) {
               // A client's own social media profile is asked for in the brief; anything else outside the site is not.
-              if (target.protocol === "https:" && (SOCIAL_HOSTS.has(target.hostname) || isExampleHost(target.hostname))) continue;
+              if (target.protocol === "https:" && (SOCIAL_HOSTS.has(target.hostname) || SUPERVISOR_HOSTS.has(target.hostname) || isExampleHost(target.hostname))) continue;
               fail("outside-link", url, href);
               continue;
             }
