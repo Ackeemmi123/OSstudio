@@ -280,6 +280,7 @@ export const ITEM_FIELDS: Partial<Record<SectionKind, ItemFieldDefinition[]>> = 
     { key: "body", label: "Description", type: "longText" },
     { key: "price", label: "Price (only if the client confirmed it)", type: "text", shop: "notSelling", hint: "The shop shows the prices in euros below, not this text. Clear it." },
     { key: "assetId", label: "Photo", type: "image" },
+    { key: "slug", label: "Page address", type: "text", shop: "selling", hint: "Lower-case letters, digits and hyphens, like aamu. Empty: made from the product's name." },
     { key: "vatRate", label: "VAT rate", type: "vatRate", shop: "selling" },
     { key: "variants", label: "Sizes and prices", type: "variants", shop: "selling" },
     {

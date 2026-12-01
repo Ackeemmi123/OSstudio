@@ -155,6 +155,25 @@ describe("a shop in a website spec", () => {
     expect(result.ok ? [] : result.missing).toEqual(expect.arrayContaining(problems.map((problem) => problem.message)));
   });
 
+  it("gives each product its own page address, and says when one is not a page's own", () => {
+    const spec = shopSpec();
+    const products = spec.pages.flatMap((p) => p.sections).find((section) => section.kind === "products");
+    if (products?.kind !== "products") throw new Error("Expected products");
+    products.items[0].slug = { sv: "morgon" };
+    const result = servicesContent(spec, {}, PROTOTYPE);
+    if (!result.ok) throw new Error(result.missing.join(" "));
+    expect(result.content.shop?.products.map((product) => product.slug)).toEqual(["morgon", "mugg-test"]);
+    products.items[0].slug = { sv: "Morgon kaffe" };
+    products.items[1].slug = { sv: "kontakt" };
+    const refused = servicesContent(spec, {}, PROTOTYPE);
+    expect(refused.ok ? [] : refused.missing).toEqual(
+      expect.arrayContaining([
+        "Product 1 (Morgonkaffe (TEST)): the page address may use only lower-case letters, digits and single hyphens (like aamu).",
+        "Product 2 (Mugg (TEST)): its page address kontakt is another page's already. Give it a page address of its own.",
+      ]),
+    );
+  });
+
   it("refuses a key-shaped or unsafe value where only a public address belongs", () => {
     for (const domain of ["https://x.example", "x.example/cart", "x example", ""]) expect(siteSpecSchema.safeParse({ ...shopSpec(), shop: { ...shopSpec().shop!, platform: "shopify", domain } }).success, domain).toBe(false);
     const spec = shopSpec();

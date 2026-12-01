@@ -605,11 +605,17 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
     for (const problem of shopProblems(spec, locale, { client: "client" in mode })) missing.push(problem.message);
     if (!address || !email) missing.push("A shop must say who the seller is: add the address to the contact section and an email address to its text.");
     const slugs = new Set<string>();
+    const shopSlug = shopSpecPage ? slugOf(shopSpecPage) : undefined;
+    const termsSlug = termsSpecPage ? slugOf(termsSpecPage) : undefined;
     const items = (products?.items ?? []).map((item, i) => {
       const name = t(item.title, locale);
       const where = productName(item, i, locale);
-      const slug = slugFrom(name) || item.id;
-      if (slugs.has(slug)) missing.push(`${where}: another product has the same name.`);
+      const written = t(item.slug, locale).toLowerCase();
+      const fits = PAGE_SLUG.test(written) && written.length <= 60;
+      if (written && !fits) missing.push(`${where}: the page address may use only lower-case letters, digits and single hyphens (like aamu).`);
+      const slug = (fits ? written : slugFrom(name)) || item.id;
+      if (slugs.has(slug)) missing.push(`${where}: another product has the same page address, ${slug}. Give one of them another name or page address.`);
+      else if (pageSlugs.includes(slug) || slug === shopSlug || slug === termsSlug) missing.push(`${where}: its page address ${slug} is another page's already. Give it a page address of its own.`);
       slugs.add(slug);
       const body = paragraphs(t(item.body, locale));
       const picture = imageId(item.assetId?.slice(0, 40));

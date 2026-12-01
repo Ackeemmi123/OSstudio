@@ -179,6 +179,8 @@ export const sectionSchema = z.discriminatedUnion("kind", [
           grams: grams.optional(),
           variants: z.array(variantSchema).min(1).max(12).optional(),
           noWithdrawal: localized(240).optional(),
+          /** The address of the product's own page in the shop. Absent: made from its name. */
+          slug: localized(60).optional(),
         }).refine((product) => !product.variants || (product.amount === undefined && product.checkoutId === undefined && product.grams === undefined), {
           message: "Give the price in the product's sizes or in the product, not both.",
           path: ["variants"],
