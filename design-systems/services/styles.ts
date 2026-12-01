@@ -156,7 +156,8 @@ p,li,dd{text-wrap:pretty}
 .closing-words h2:focus{outline:0}
 .closing-words p{margin-top:1.5rem;color:var(--on-deep-mute);max-width:26rem}
 .closing .form{grid-column:8/13}
-.closing .field input,.closing .field textarea{border-bottom-color:#ffffffa0;color:var(--on-deep)}
+/* The field's line takes the section's own text colour, so it shows on a light deep ground (sage, mist, moss) as on a dark one. */
+.closing .field input,.closing .field textarea{border-bottom-color:color-mix(in srgb,var(--on-deep) 63%,transparent);color:var(--on-deep)}
 .closing .consent,.closing .next{color:var(--on-deep-mute)}
 .closing .button--send{background:var(--on-deep);color:var(--deep)}
 .closing .button--send:hover{background:var(--accent-on-deep);color:#111}
@@ -1209,6 +1210,8 @@ const CONCEPT = `
  .d-cafe .hero--arch,.d-atelier .hero--wide,.d-clinic .hero--soft{padding-top:1.25rem}
  .d-cafe .hero--full,.d-atelier .hero--full,.d-clinic .hero--full{min-height:0;padding-top:0;align-content:start;align-items:start}
  .d-cafe .hero--full .hero-image::after,.d-atelier .hero--full .hero-image::after,.d-clinic .hero--full .hero-image::after{content:none}
+ /* Under the photo, the words lie on the deep ground, which is light in sage, mist and moss: they take its text colour, not white. */
+ .d-cafe .hero--full .hero-why,.d-cafe .hero--full .hero-reassurance,.d-atelier .hero--full .hero-why,.d-atelier .hero--full .hero-reassurance,.d-clinic .hero--full .hero-why,.d-clinic .hero--full .hero-reassurance{color:color-mix(in srgb,var(--on-deep) 90%,transparent)}
  .d-cafe .arch img,.d-clinic .hero--soft .hero-image img{aspect-ratio:5/4;height:auto;max-height:50svh}
  .d-atelier .hero--wide .hero-image img{aspect-ratio:4/3;height:auto;max-height:50svh}
  .d-cafe .hero-image img.upright,.d-atelier .hero-image img.upright,.d-clinic .hero-image img.upright{object-position:50% 22%}

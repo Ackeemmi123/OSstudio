@@ -357,6 +357,49 @@ describe("web fonts", () => {
   });
 });
 
+describe("colours on the deep ground, in every palette", () => {
+  // Each palette's colours, by name: the light ones (sage, mist, moss) have a light deep ground and dark words on it.
+  const palettes = [...STYLES.matchAll(/^\.p-([a-z]+)\{([^}]*)\}/gm)].map(([, name, body]) => ({ name, colours: Object.fromEntries([...body.matchAll(/--([\w-]+):(#[0-9a-f]{6})\b/g)].map(([, key, hex]) => [key, hex])) }));
+  const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const luminance = (hex: string) => {
+    const [r, g, b] = rgb(hex).map((value) => (value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  /** A colour as a rule writes it (`#rrggbbaa`, or a palette colour mixed with transparent), laid on the ground and resolved. */
+  const resolve = (value: string, colours: Record<string, string>, ground: string) => {
+    const mixed = /^color-mix\(in srgb,var\(--([\w-]+)\) ([\d.]+)%,transparent\)$/.exec(value);
+    const hex = /^#[0-9a-f]{6}([0-9a-f]{2})?$/.exec(value);
+    const [colour, alpha] = mixed ? [colours[mixed[1]], Number(mixed[2]) / 100] : hex ? [value.slice(0, 7), hex[1] ? parseInt(hex[1], 16) / 255 : 1] : ["", 0];
+    expect(colour, value).toBeTruthy();
+    const [top, under] = [rgb(colour), rgb(ground)];
+    return `#${top.map((value, i) => Math.round(value * alpha + under[i] * (1 - alpha)).toString(16).padStart(2, "0")).join("")}`;
+  };
+  const contrast = (a: string, b: string) => {
+    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (light + 0.05) / (dark + 0.05);
+  };
+  const valueOf = (selector: string, property: string) => new RegExp(`${selector.replace(/[.*()]/g, "\\$&")}[^{]*\\{[^}]*${property}:([^;}]+)`).exec(STYLES)?.[1] ?? "";
+
+  it("has light palettes to check", () => {
+    expect(palettes.length).toBeGreaterThanOrEqual(25);
+    expect(palettes.filter(({ colours }) => luminance(colours.deep) > 0.5).map(({ name }) => name)).toEqual(expect.arrayContaining(["sage", "mist", "moss"]));
+  });
+
+  it("keeps the closing form's field lines visible: 3:1 against the deep ground (WCAG 1.4.11)", () => {
+    const line = valueOf(".closing .field input,.closing .field textarea", "border-bottom-color");
+    for (const { name, colours } of palettes) expect(contrast(resolve(line, colours, colours.deep), colours.deep), name).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps a full hero's words readable under the photo on a phone: 4.5:1 against the deep ground", () => {
+    const phone = STYLES.slice(STYLES.indexOf(".d-cafe .hero--full,.d-atelier .hero--full,.d-clinic .hero--full{min-height:0"));
+    for (const words of [".hero-why", ".hero-reassurance"])
+      for (const direction of ["cafe", "atelier", "clinic"]) {
+        const colour = new RegExp(`\\.d-${direction} \\.hero--full \\${words}[^{]*\\{color:([^;}]+)`).exec(phone)?.[1] ?? "";
+        for (const { name, colours } of palettes) expect(contrast(resolve(colour, colours, colours.deep), colours.deep), `${direction} ${words} ${name}`).toBeGreaterThanOrEqual(4.5);
+      }
+  });
+});
+
 describe("the hero on a phone: the picture first in café, atelier and clinic", () => {
   const DIRECTIONS = ["cafe", "atelier", "clinic"] as const;
   const drawn = (direction: Site["design"]["direction"], hero: "split" | "full", change: (asset: Site["content"]["assets"][number]) => Site["content"]["assets"][number] = (asset) => asset): string => {
