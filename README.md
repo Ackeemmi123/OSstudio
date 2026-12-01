@@ -26,7 +26,7 @@ npm run dev        # http://localhost:3000
 | `npm run start`     | Serve the production build                    |
 | `npm run lint`      | ESLint                                        |
 | `npm run typecheck` | Generates route types, then runs `tsc`        |
-| `npm test`          | Unit tests (Vitest): domain, data, import, agents |
+| `npm test`          | Unit tests (Vitest): domain, data, import, agents, design systems |
 | `npm run db:start`  | Local Supabase stack (Docker)                 |
 | `npm run test:db`   | Database tests against the local stack        |
 | `npm run test:e2e`  | Playwright journeys (local stack and local demo) |

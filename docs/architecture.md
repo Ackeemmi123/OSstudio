@@ -96,7 +96,7 @@ Providers (`src/server/config.ts`):
 
 | Command | What it covers |
 | ------- | -------------- |
-| `npm test` | Domain, data, import planning, agent contract, intake runner |
+| `npm test` | Domain, data, import planning, agent contract, intake runner, design systems and the proof's unit tests |
 | `npm run test:db` | Row-level security, triggers, import, against local Supabase |
 | `npm run test:e2e` | Playwright: sign-in, session expiry, viewers, other studios, clients, brief, projects, tasks, approvals, intake agent, import, local demo |
 | `npm run staging:check` / `staging:smoke` | A hosted staging project and deployment: configuration, migrations, grants, one real pass including the intake agent (see [staging.md](staging.md)) |
