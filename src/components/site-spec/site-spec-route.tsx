@@ -1,14 +1,14 @@
 "use client";
 
 import { FileText, SearchX } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { useStudio, useStudioStore } from "@/components/providers/studio-provider";
 import { useStudioAction } from "@/components/providers/use-studio-action";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, Skeleton, Surface } from "@/components/ui/surface";
 import { errorMessage } from "@/lib/data/studio-store";
-import { isWebsiteProject, openSiteSpec } from "@/lib/domain/site-specs";
+import { changedSinceShown, isWebsiteProject, openSiteSpec } from "@/lib/domain/site-specs";
 import type { SiteSpecRecord } from "@/lib/domain/types";
 import { SiteSpecEditor } from "./site-spec-editor";
 import { StartSpec } from "./start-spec";
@@ -37,8 +37,17 @@ export function SiteSpecRoute({ clientId, projectId }: { clientId: string; proje
   const [loadError, setLoadError] = useState<string | null>(null);
   const server = state.status === "ready" && state.info.kind === "supabase";
   const agent = useAgentStatus(server);
+  // Next keeps this page, and the editor's text, while another page is open (cacheComponents), and
+  // loads the versions again on return. A version changed meanwhile, for example a style chosen in
+  // the preview, starts the editor again from what is stored.
+  const [fresh, setFresh] = useState(0);
+  const shown = useRef<SiteSpecRecord[] | null>(null);
+  useEffect(() => {
+    shown.current = versions;
+  }, [versions]);
 
   const show = useCallback((list: SiteSpecRecord[], id?: string) => {
+    if (shown.current && changedSinceShown(shown.current, list)) setFresh((n) => n + 1);
     setVersions(list);
     setSelected(id ?? (openSiteSpec(list) ?? list[0])?.id ?? null);
     setLoadError(null);
@@ -118,7 +127,7 @@ export function SiteSpecRoute({ clientId, projectId }: { clientId: string; proje
 
   return (
     <SiteSpecEditor
-      key={`${record.id}:${record.status}`}
+      key={`${record.id}:${record.status}:${fresh}`}
       record={record}
       versions={versions}
       client={client}
