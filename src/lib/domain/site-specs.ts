@@ -68,6 +68,18 @@ export function openSiteSpec(versions: SiteSpecRecord[]): SiteSpecRecord | null 
   return versions.find((r) => r.status === "draft" || r.status === "in_review") ?? null;
 }
 
+/**
+ * Whether a version shown earlier has changed in storage since: saved from another page (a style
+ * chosen in the preview), by another person, or moved on (submitted, approved). An editor holding
+ * the older text must start again from the stored one, or its next save is refused as a conflict.
+ */
+export function changedSinceShown(shown: readonly SiteSpecRecord[], stored: readonly SiteSpecRecord[]): boolean {
+  return stored.some((now) => {
+    const before = shown.find((s) => s.id === now.id);
+    return Boolean(before) && (before!.updatedAt !== now.updatedAt || before!.status !== now.status);
+  });
+}
+
 export function approvedSiteSpec(versions: SiteSpecRecord[]): SiteSpecRecord | null {
   return versions.find((r) => r.status === "approved") ?? null;
 }

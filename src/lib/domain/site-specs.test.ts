@@ -3,6 +3,7 @@ import { briefClient, completeSpec, websiteProject } from "@/lib/site-spec/test-
 import { setContextField } from "./clients";
 import {
   approveSiteSpec,
+  changedSinceShown,
   describeImageUse,
   imagesInUse,
   isWebsiteProject,
@@ -63,6 +64,20 @@ describe("starting a website spec", () => {
 });
 
 describe("editing a draft", () => {
+  it("tells when a version shown earlier was changed elsewhere, so the editor starts again from what is stored", () => {
+    const client = briefClient();
+    const shown = startSiteSpec(client, websiteProject(client), [], testDeps()).record;
+    // The preview's "Use this style" saves the draft while the editor's page is kept hidden.
+    const styled = saveSiteSpecDraft(shown, completeSpec(client), { ...testDeps(), now: () => "2026-12-01T10:00:00.000Z" }).record;
+    expect(changedSinceShown([shown], [styled])).toBe(true);
+    expect(changedSinceShown([shown], [shown])).toBe(false);
+    // The editor's own saves are shown as they are stored, so loading again changes nothing.
+    expect(changedSinceShown([styled], [styled])).toBe(false);
+    expect(changedSinceShown([styled], [{ ...styled, status: "in_review" }])).toBe(true);
+    // A version not shown before (a new one) is not a change to text someone is editing.
+    expect(changedSinceShown([], [styled])).toBe(false);
+  });
+
   it("saves a valid spec and records an edit, but not when nothing changed", () => {
     const client = briefClient();
     const draft = startSiteSpec(client, websiteProject(client), [], testDeps()).record;
