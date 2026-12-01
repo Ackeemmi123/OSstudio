@@ -11,6 +11,9 @@ export const ORIGINS = ["brief", "ai_draft", "person", "client_confirmed"] as co
 
 const words = (max: number) => z.string().trim().min(1).max(max);
 
+/** A link to another site: http or https only, never one that would run script (javascript:, data:). */
+const webLink = z.url({ protocol: /^https?$/ });
+
 /** A sentence a visitor reads. A factual claim also says what confirms it. */
 const statement = (max: number) => z.strictObject({ text: words(max), origin: z.enum(ORIGINS), evidence: words(200).optional() });
 
@@ -133,7 +136,7 @@ export const siteContent = z.strictObject({
         .strictObject({
           label: words(60),
           heading: statement(110),
-          items: z.array(z.strictObject({ title: statement(140), detail: statement(140), year: z.string().regex(/^\d{4}$/), href: z.url().optional() })).min(2).max(8),
+          items: z.array(z.strictObject({ title: statement(140), detail: statement(140), year: z.string().regex(/^\d{4}$/), href: webLink.optional() })).min(2).max(8),
           more: statement(200).optional(),
         })
         .optional(),
@@ -183,7 +186,7 @@ export const siteContent = z.strictObject({
       label: words(60),
       heading: statement(110),
       lead: statement(300).optional(),
-      groups: z.array(z.strictObject({ heading: words(80), items: z.array(z.strictObject({ text: statement(300), year: words(12).optional(), href: z.url().optional() })).min(1).max(120) })).min(1).max(8),
+      groups: z.array(z.strictObject({ heading: words(80), items: z.array(z.strictObject({ text: statement(300), year: words(12).optional(), href: webLink.optional() })).min(1).max(120) })).min(1).max(8),
       seo,
     })
     .optional(),
