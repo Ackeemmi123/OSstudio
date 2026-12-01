@@ -210,7 +210,9 @@ p{max-width:none} footer{font-size:16px} .card{transform:rotate(-3deg);backgroun
 
 it("reviews every built proof site", { timeout: 1_800_000 }, async () => {
   expect(existsSync(out), "Run npm run proof:build first").toBe(true);
-  rmSync(reviewDir, { recursive: true, force: true });
+  const only = process.env.ART_REVIEW_SITES?.split(",").filter(Boolean);
+  // A full run starts clean; a run of some sites keeps the others' results.
+  if (!only) rmSync(reviewDir, { recursive: true, force: true });
   mkdirSync(reviewDir, { recursive: true });
   const browser = await chromium.launch({ executablePath: CHROME });
   const sections = new Map<string, string[]>();
@@ -225,7 +227,6 @@ it("reviews every built proof site", { timeout: 1_800_000 }, async () => {
     expect(mustCatch.filter((check) => !failed.has(check)), "planted defects the review missed").toEqual([]);
     writeFileSync(path.join(reviewDir, "planted.json"), JSON.stringify(planted, null, 2));
 
-    const only = process.env.ART_REVIEW_SITES?.split(",").filter(Boolean);
     const names = readdirSync(out)
       .filter((name) => existsSync(path.join(out, name, "index.html")) && name !== "art-review" && name !== "reports" && (!only || only.includes(name)))
       // The hand-written firm of each direction first: it is the "previous site" the others are compared with.

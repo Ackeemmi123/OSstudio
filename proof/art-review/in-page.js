@@ -141,7 +141,7 @@ function measurePage(opts) {
   const heroButtons = hero ? actions.filter((el) => hero.contains(el) && looksLikeButton(el)).map((el) => ({ text: textOf(el).slice(0, 40), filled: filled(el), box: box(el) })) : [];
 
   // The main action: a filled button on the first screen, or a phone link there.
-  const firstAction = actions.find((el) => inFirstScreen(el) && ((looksLikeButton(el) && filled(el)) || el.matches('a[href^="tel:"]')));
+  const firstAction = actions.find((el) => inFirstScreen(el) && textOf(el) && ((looksLikeButton(el) && filled(el)) || el.matches('a[href^="tel:"]')));
   const mainAction = firstAction ? { text: textOf(firstAction).slice(0, 40), box: box(firstAction) } : null;
   const reachableAt = (share) => {
     scrollTo(0, Math.round((document.documentElement.scrollHeight - vh) * share));
