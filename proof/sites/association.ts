@@ -192,6 +192,36 @@ const spec = {
   accessibility: { target: "WCAG 2.2 AA" },
 };
 
+/**
+ * The facts of the site's accessibility statement. The audit's numbers are those of
+ * `node proof/qa/accessibility.mjs koivuranta` on this build. Not read by a screen reader yet,
+ * so the statement says "partly" and names that gap: the design refuses "fully" without it.
+ */
+const ACCESSIBILITY: NonNullable<AssociationOptions["accessibility"]> = {
+  organisation: fs("Koivurannan puutarhayhdistys ry (TEST)", "Koivuranta trädgårdsförening rf (TEST)"),
+  handledBy: fs("yhdistyksen hallitus", "föreningens styrelse"),
+  feedbackEmail: "hallitus@koivuranta.example",
+  prepared: "2026-12-01",
+  assessed: "2026-12-01",
+  method: "self",
+  compliance: "partial",
+  checks: ["automated", "keyboard", "reflow"],
+  audit: { tool: "axe-core 4.10.3", pages: 17, widths: [320, 390, 1280], failures: 0 },
+  exceptions: [
+    {
+      what: fs("Ruudunlukijalla ei ole vielä tarkistettu (TEST).", "Inte kontrollerad med skärmläsare ännu (TEST)."),
+      why: fs(
+        "Testisivusto on tarkistettu automaattisesti ja näppäimistöllä, mutta ei ruudunlukijalla, joten kaikkia puutteita ei ehkä ole löydetty.",
+        "Testsidan har kontrollerats automatiskt och med tangentbord, men inte med skärmläsare, så alla brister har kanske inte hittats.",
+      ),
+      instead: fs(
+        "Jos jokin ei toimi apuvälineelläsi, kerro siitä lomakkeella tai sähköpostilla, niin lähetämme tiedon toisessa muodossa.",
+        "Om något inte fungerar med ditt hjälpmedel, berätta det i formuläret eller per e-post, så skickar vi informationen i en annan form.",
+      ),
+    },
+  ],
+};
+
 /** The association design's proof sites: a spec, and what a build adds to it. `today` is fixed, so the events sort the same on every build. */
 export const ASSOCIATION_SITES: Record<string, { spec: unknown; options: AssociationOptions }> = {
   koivuranta: {
@@ -201,6 +231,7 @@ export const ASSOCIATION_SITES: Record<string, { spec: unknown; options: Associa
       pictures: Object.fromEntries(Object.entries(PICTURES).map(([id, { picture: made }]) => [id, made])),
       status: "prototype",
       today: new Date(Date.UTC(2026, 10, 29)),
+      accessibility: ACCESSIBILITY,
     },
   },
 };

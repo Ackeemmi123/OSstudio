@@ -21,7 +21,10 @@ import { siteSpecSchema, type SiteSpec, type SiteSpecPage, type SiteSpecSection 
 import { missingTranslations, missingTranslationsMessage } from "@/lib/site-spec/translations";
 import { SPECULATION_TAG, withoutSpeculationRules } from "../navigation";
 import { STYLES } from "./styles";
+import { checkFacts, STATEMENT_SLUG, statementSections, statementWords, type AccessibilityFacts } from "./statement";
 import { typeset } from "../typeset";
+
+export type { AccessibilityFacts } from "./statement";
 
 export interface AssociationOptions {
   /** The file each image id shows, relative to the site root. */
@@ -56,6 +59,11 @@ export interface AssociationOptions {
   missingImages?: "refuse" | "box";
   /** Only this one of the site's languages (Studio OS's preview draws one at a time). A build makes them all. */
   language?: Locale;
+  /**
+   * The facts of the site's accessibility statement (statement.ts). With them, each language gets a statement
+   * page with a feedback form, linked from every page's footer, as the Act on the Provision of Digital Services asks.
+   */
+  accessibility?: AccessibilityFacts;
 }
 
 export interface BuiltFile {
@@ -319,10 +327,20 @@ function eventRow(event: EventItem, past: boolean): string {
   return `<li class="event${past ? " is-past" : ""}"><div class="date" aria-hidden="true"><b>${escapeHtml(event.date.day)}</b><span>${escapeHtml(event.date.month)}</span></div><div><p class="when">${escapeHtml(event.when)}</p><h3>${escapeHtml(event.title)}</h3>${event.body ? `<p>${linkify(event.body)}</p>` : ""}</div></li>`;
 }
 
+type SpecForm = SiteSpec["forms"][number];
+
 function formHtml(site: Site, formId: string | undefined): string {
   if (!formId) return "";
   const form = site.spec.forms.find((entry) => entry.id === formId);
   if (!form) throw new Error(`No form called ${formId}.`);
+  return formMarkup(site, form);
+}
+
+/** The accessibility statement's feedback form: the design's own, beside the spec's forms. Its name tells the server what it is. */
+const FEEDBACK_FORM: SpecForm = { id: "accessibility", purpose: "contact", fields: ["name", "email", "message"], consentText: {}, recipient: "client_contact" };
+
+function formMarkup(site: Site, form: SpecForm): string {
+  const formId = form.id;
   const off = site.options.status === "prototype";
   const id = (field: string) => `${formId}-${field}`;
   const fields = form.fields.map((field) => {
@@ -416,7 +434,11 @@ function upcomingOnHome(site: Site): string {
   return `<section class="sec"><div class="wrap"><div class="head"><h2>${site.chrome.upcoming}</h2><a href="${pagePath(found.page, site.locale, site.root)}">${site.chrome.allEvents}</a></div><ul class="events">${upcoming.map((event) => eventRow(event, false)).join("")}</ul></div></section>`;
 }
 
-function document(site: Site, page: SiteSpecPage | null, title: string, description: string, main: string): string {
+/** Where the accessibility statement is in one language of the site. */
+const statementPath = (spec: SiteSpec, locale: Locale) => `${rootOf(spec, locale)}${STATEMENT_SLUG[locale]}/`;
+
+/** `samePage`: for a page outside the spec that each language has (the statement), its address in another language. */
+function document(site: Site, page: SiteSpecPage | null, title: string, description: string, main: string, samePage?: (locale: Locale) => string): string {
   const { spec, locale, chrome, options } = site;
   const siteName = text(spec.seo.siteName, locale);
   const { root } = site;
@@ -428,9 +450,13 @@ function document(site: Site, page: SiteSpecPage | null, title: string, descript
   const footerPages = [...spec.pages.filter((entry) => entry.nav === "main" && !isHomePage(entry, locale)), ...spec.pages.filter((entry) => entry.nav === "footer")];
   // The same page in the site's other languages (their front page for a page outside the spec, such as 404).
   const others = spec.locales.available.filter((other) => other !== locale);
+  const otherHref = (other: Locale) => (page ? pagePath(page, other, rootOf(spec, other)) : samePage ? samePage(other) : rootOf(spec, other));
   const languages = others.length
-    ? `<nav class="langs" aria-label="${chrome.languages}">${others.map((other) => `<a href="${page ? pagePath(page, other, rootOf(spec, other)) : rootOf(spec, other)}" hreflang="${other}" lang="${other}">${IN_LANGUAGE[other]}</a>`).join("")}</nav>`
+    ? `<nav class="langs" aria-label="${chrome.languages}">${others.map((other) => `<a href="${otherHref(other)}" hreflang="${other}" lang="${other}">${IN_LANGUAGE[other]}</a>`).join("")}</nav>`
     : "";
+  // The same links at the end of the open menu, for a phone too narrow to show them beside it.
+  const menuLanguages = others.map((other) => `<a class="menu-lang" href="${otherHref(other)}" hreflang="${other}" lang="${other}">${IN_LANGUAGE[other]}</a>`).join("");
+  const statement = options.accessibility ? `<a href="${statementPath(spec, locale)}"${current === statementPath(spec, locale) || (!page && samePage?.(locale) === statementPath(spec, locale)) ? ' aria-current="page"' : ""}>${statementWords(locale).link}</a>` : "";
   const contactPage = spec.pages.find((entry) => entry.id !== site.ctaPageId && entry.sections.some((s) => s.kind === "contact"));
   const contactSection = contactPage?.sections.find((s) => s.kind === "contact");
   const contactLines = contactSection ? (text(contactSection.body, locale).split(/\n{2,}/).find((block) => block.split("\n").every((line) => DETAIL.test(line.trim()))) ?? "") : "";
@@ -455,9 +481,9 @@ function document(site: Site, page: SiteSpecPage | null, title: string, descript
     "</head>",
     "<body>",
     `<a class="skip" href="#main">${chrome.skip}</a>`,
-    `<header class="top"><div class="wrap bar"><a class="brand" href="${root}">${brandLogo}<span${brandLogo ? ' aria-hidden="true"' : ""}>${escapeHtml(siteName)}</span></a><nav class="nav" aria-label="${chrome.mainNav}">${nav}</nav>${languages}${cta ? link(cta, "btn top-cta") : ""}<details class="menu"><summary>${chrome.menu}</summary><nav aria-label="${chrome.menu}">${nav}</nav></details></div></header>`,
+    `<header class="top"><div class="wrap bar"><a class="brand" href="${root}">${brandLogo}<span${brandLogo ? ' aria-hidden="true"' : ""}>${escapeHtml(siteName)}</span></a><nav class="nav" aria-label="${chrome.mainNav}">${nav}</nav>${languages}${cta ? link(cta, "btn top-cta") : ""}<details class="menu"><summary>${chrome.menu}</summary><nav aria-label="${chrome.menu}">${nav}${menuLanguages}</nav></details></div></header>`,
     `<main id="main">${main}</main>`,
-    `<footer class="foot"><div class="wrap"><div class="foot-grid"><div>${small}<p>${escapeHtml(text(spec.seo.defaultDescription, locale))}</p></div>${contactLines ? `<div><h2>${chrome.contact}</h2>${richText(contactLines)}</div>` : ""}<div><h2>${chrome.pages}</h2><ul>${footerPages.map((entry) => `<li>${link(entry)}</li>`).join("")}</ul></div></div><div class="fine"><span>© ${options.today.getUTCFullYear()} ${escapeHtml(siteName)}</span>${noindex ? `<span>${escapeHtml(chrome.prototype.replace("Axivo", (options.madeBy ?? "Axivo").trim() || "Axivo"))}</span>` : ""}</div></div></footer>`,
+    `<footer class="foot"><div class="wrap"><div class="foot-grid"><div>${small}<p>${escapeHtml(text(spec.seo.defaultDescription, locale))}</p></div>${contactLines ? `<div><h2>${chrome.contact}</h2>${richText(contactLines)}</div>` : ""}<div><h2>${chrome.pages}</h2><ul>${footerPages.map((entry) => `<li>${link(entry)}</li>`).join("")}</ul></div></div><div class="fine"><span>© ${options.today.getUTCFullYear()} ${escapeHtml(siteName)}</span>${statement}${noindex ? `<span>${escapeHtml(chrome.prototype.replace("Axivo", (options.madeBy ?? "Axivo").trim() || "Axivo"))}</span>` : ""}</div></div></footer>`,
     "</body>",
     "</html>",
     "",
@@ -478,6 +504,15 @@ function buildLanguage(site: Site, files: BuiltFile[]): void {
     const h1s = (body.match(/<h1[ >]/g) ?? []).length;
     if (h1s !== 1) throw new Error(`The page ${text(page.title, locale)} has ${h1s} main headings; it needs exactly one. Start it with a section that has a heading.`);
     files.push({ path: `${dir}${isHome ? "" : `${page.slug[locale]}/`}index.html`, text: document(site, page, text(page.seo.title, locale) || text(page.title, locale), text(page.seo.description, locale), body) });
+  }
+  // The accessibility statement, with its feedback form, from the facts the build was given.
+  const facts = site.options.accessibility;
+  if (facts) {
+    const words = statementWords(locale);
+    const siteName = text(spec.seo.siteName, locale);
+    const address = originOf(site.options.siteUrl).replace(/^https:\/\//, "") || siteName;
+    const main = statementSections(facts, locale, { address, escape: escapeHtml, form: formMarkup(site, FEEDBACK_FORM) });
+    files.push({ path: `${dir}${STATEMENT_SLUG[locale]}/index.html`, text: document(site, null, `${words.title} | ${siteName}`, words.description(siteName), main, (other) => statementPath(spec, other)) });
   }
   // Where the form sends a visitor after posting, so it works without scripts.
   for (const [path, message] of [["sent", chrome.sent], ["not-sent", chrome.notSent]] as const) {
@@ -503,6 +538,12 @@ export function build(input: unknown, options: AssociationOptions): BuiltFile[] 
   for (const id of Object.keys(options.documents ?? {})) {
     const known = spec.pages.some((page) => page.sections.some((s) => (s.kind === "features" || s.kind === "services") && s.items.some((item) => item.id === id)));
     if (!known) throw new Error(`A document is attached to ${id}, which is not a list item in the spec.`);
+  }
+  if (options.accessibility) {
+    checkFacts(options.accessibility, languages);
+    for (const locale of languages) {
+      if (spec.pages.some((page) => page.slug[locale] === STATEMENT_SLUG[locale])) throw new Error(`A page of the site has the accessibility statement's address /${STATEMENT_SLUG[locale]}/.`);
+    }
   }
   const files: BuiltFile[] = [{ path: "site.css", text: STYLES(spec) }];
   for (const locale of languages) buildLanguage(siteFor(locale), files);
