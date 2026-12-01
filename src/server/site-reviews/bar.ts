@@ -154,7 +154,8 @@ export function pageLanguage(html: string): ReviewLanguage {
 /** The bar's markup for one link, to add before </body>, in the site's language. On a draft it takes comments and answers, never an approval. */
 export function reviewBar(token: string, brand: ShownBrand, lang: ReviewLanguage = "sv", draft = false): string {
   const config = JSON.stringify({ token, lang, draft, name: brand.name, color: /^#[0-9A-Fa-f]{6}$/.test(brand.color) ? brand.color : "#1F2A37", statement: APPROVAL_STATEMENTS[lang], words: BAR_WORDS[lang] }).replace(/</g, "\\u003c");
-  return `<style>${STYLE}</style><script>${SCRIPT.replace("CONFIG", config)}</script>`;
+  // A function, so $', $` and $& in a name stay words: a replacement string would read them as parts of the script.
+  return `<style>${STYLE}</style><script>${SCRIPT.replace("CONFIG", () => config)}</script>`;
 }
 
 /** The page with the review bar added before its closing body tag (or at the end). */

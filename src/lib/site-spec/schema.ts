@@ -62,6 +62,8 @@ const localized = (max: number, multiline = false) =>
   z.strictObject({ en: text(max, multiline).optional(), sv: text(max, multiline).optional(), fi: text(max, multiline).optional() });
 
 export const idSchema = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/, "Use lower-case letters, digits, - and _.");
+/** A web address a page links to: http or https only, never one that would run script (javascript:, data:). */
+const webLink = z.url({ protocol: /^https?$/ });
 const slug = z.string().regex(/^$|^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lower-case letters, digits and single hyphens.").max(80);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #1A2B3C.");
 const fontFamily = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9 -]{0,59}$/, "Use a font family name, like Inter.");
@@ -301,7 +303,7 @@ export const siteSpecSchema = z.strictObject({
       area: z.strictObject({ label: localized(60), heading: localized(110), text: localized(240).optional(), places: z.array(z.strictObject({ name: text(40), note: localized(60).optional() })).max(8) }).optional(),
       numbers: z.strictObject({ label: localized(60), items: z.array(z.strictObject({ value: text(12), text: localized(80), confirmed: z.boolean() })).max(3) }).optional(),
       season: z.strictObject({ label: localized(40), title: localized(70), text: localized(200), price: localized(40).optional() }).optional(),
-      books: z.strictObject({ label: localized(60), heading: localized(110), items: z.array(z.strictObject({ title: localized(140), detail: localized(140), year: z.string().regex(/^\d{4}$/), href: z.url().optional() })).max(8) }).optional(),
+      books: z.strictObject({ label: localized(60), heading: localized(110), items: z.array(z.strictObject({ title: localized(140), detail: localized(140), year: z.string().regex(/^\d{4}$/), href: webLink.optional() })).max(8) }).optional(),
       source: sourceSchema.optional(),
     })
     .optional(),

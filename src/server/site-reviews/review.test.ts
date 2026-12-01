@@ -133,6 +133,17 @@ describe("the review bar script", () => {
     expect(script).toContain(`"token":"${TOKEN}"`);
   });
 
+  it("carries an agency name with $ signs and </script> as plain words", () => {
+    // String.replace reads $', $` and $& in a replacement string as parts of the script itself.
+    const name = "Kaffe $' & $& $` $$ </script><b>";
+    const html = reviewBar(TOKEN, { name, website: null, email: null, color: "#123456", logoUrl: null });
+    expect(html.match(/<\/script>/g)).toHaveLength(1);
+    const script = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>"));
+    expect(() => new Function(script)).not.toThrow();
+    const config = JSON.parse(script.match(/var C=(\{.*?\}),W=C\.words/)![1]) as { name: string };
+    expect(config.name).toBe(name);
+  });
+
   it("takes the client's answers, trimmed, and refuses an empty set", async () => {
     const { d, calls } = deps();
     expect((await postAnswers(TOKEN, { author: " Sara ", answers: [" Vi öppnade 2019. ", ""] }, d)).status).toBe(201);

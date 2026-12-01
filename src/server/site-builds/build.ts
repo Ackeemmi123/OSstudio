@@ -118,6 +118,20 @@ export function contentTypeOf(path: string): string {
 const SIGNATURE_BLOCK =
   /<!-- signature-layer [\w.-]+ -->\s*<link rel="stylesheet" href="(?:\.\.?\/)*signature\/layer\.css">\s*<link rel="modulepreload" href="(?:\.\.?\/)*signature\/layer\.js">\s*<script type="module" src="(?:\.\.?\/)*signature\/site\.js" blocking="render"><\/script>\s*<!-- \/signature-layer -->/;
 
+/** A link or source attribute's value. */
+const LINK_ATTRIBUTE = /\s(?:href|src|action|formaction|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+
+/**
+ * Whether a link would run script when followed: javascript:, vbscript: or data:, read as a browser
+ * reads it (character references decoded, tabs, line breaks and leading spaces ignored, any case).
+ */
+function runsScript(value: string): boolean {
+  const decoded = value.replace(/&#x([0-9a-f]+);?|&#(\d+);?|&colon;|&tab;|&newline;/gi, (entity, hex: string | undefined, dec: string | undefined) =>
+    hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) : ({ "&colon;": ":", "&tab;": "\t", "&newline;": "\n" })[entity.toLowerCase()] ?? "",
+  );
+  return /^(?:javascript|vbscript|data):/i.test(decoded.replace(/[\u0000- ]/g, ""));
+}
+
 /** What a person reading the pages would still see as unfinished. */
 export function pageChecks(html: string, path: string): BuildCheck[] {
   const checks: BuildCheck[] = [];
@@ -125,6 +139,8 @@ export function pageChecks(html: string, path: string): BuildCheck[] {
   // The designs' speculation rules are a data block, not a script a browser runs: exactly as the designs write it, once.
   const page = html.replace(SIGNATURE_BLOCK, "").replace(SPECULATION_TAG, "");
   if (/<script\b/i.test(page)) checks.push({ level: "error", message: `${path} contains a script.` });
+  // A link that runs script would run it on Studio OS's own address, where the review link serves the page.
+  if ([...page.matchAll(LINK_ATTRIBUTE)].some((m) => runsScript(m[1] ?? m[2] ?? m[3] ?? ""))) checks.push({ level: "error", message: `${path} has a link that would run script.` });
   const text = page.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ");
   const bracket = text.match(/\[[^\]]{3,120}\]/);
   if (bracket) checks.push({ level: "warning", message: `${path} still has text in square brackets: ${bracket[0].slice(0, 80)}` });
