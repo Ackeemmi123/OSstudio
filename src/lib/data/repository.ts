@@ -84,7 +84,8 @@ export interface StudioRepository {
   /** The public address of a stored logo. */
   brandLogoUrl?(path: string): string;
   /** Asks the server to draft a project's website spec from the client's material. The draft is stored on the run. */
-  requestSiteDraft?(clientId: string, projectId: string, options: { force?: boolean; aiConsent: true }): Promise<AgentRunRecord>;
+  /** publicOnly: a prospect's free draft, from its public web page sources only (public-only.ts). */
+  requestSiteDraft?(clientId: string, projectId: string, options: { force?: boolean; aiConsent: true; publicOnly?: boolean }): Promise<AgentRunRecord>;
   /** The brand of each project's newest website spec in the studio, for the uniqueness check. */
   listStudioDesigns?(): Promise<{ projectId: string; clientId: string; brand: SiteSpec["brand"] }[]>;
   /** Compares the project's site with up to three competitors' public sites. No AI. */

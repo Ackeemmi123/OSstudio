@@ -6,7 +6,7 @@ import { SupabaseSiteDraftStore } from "@/server/agents/supabase-site-draft-stor
 // One long model call: the draft writes a whole website, so it may take a few minutes.
 export const maxDuration = 300;
 
-const body = z.object({ studioId: z.uuid(), clientId: z.uuid(), projectId: z.uuid(), force: z.boolean().optional(), aiConsent: z.boolean().optional() });
+const body = z.object({ studioId: z.uuid(), clientId: z.uuid(), projectId: z.uuid(), force: z.boolean().optional(), aiConsent: z.boolean().optional(), publicOnly: z.boolean().optional() });
 
 /**
  * Drafts a project's website spec from the client's material. Only owners
@@ -27,6 +27,7 @@ export async function POST(request: Request) {
       projectId: data.projectId,
       requestedBy: userId,
       force: data.force ?? false,
+      publicOnly: data.publicOnly ?? false,
       timeoutMs: 285_000,
       capMicros,
     });

@@ -10,7 +10,8 @@ import type { EntityRef } from "@/lib/agents/contract";
 import { authorize } from "@/lib/agents/permissions";
 import { worstCaseMicros } from "@/lib/agents/pricing";
 import { checkSiteDraftInput, normalizeSiteDraft, siteDraftFingerprint, siteDraftIdempotencyKey, type DraftFile, type SiteDraftInput, type SiteDraftResult } from "@/lib/agents/site-draft";
-import { SITE_DRAFT_PROMPT_VERSION, siteDraftBytes } from "@/lib/agents/site-draft-prompt";
+import { buildSiteDraftMessage, SITE_DRAFT_PROMPT_VERSION, siteDraftBytes } from "@/lib/agents/site-draft-prompt";
+import { findLeaks, publicOnlyDraftInput } from "@/lib/agents/public-only";
 import type { ProjectType } from "@/lib/domain/types";
 import { callWithinBudget } from "./budgeted-call";
 import { buildIntakeInput, MAX_ATTEMPTS, MAX_RUNS_PER_HOUR, type IntakeStore, type RunOutcome } from "./intake-runner";
@@ -33,11 +34,17 @@ export async function runSiteDraft(options: {
   projectId: string;
   requestedBy: string;
   force?: boolean;
+  /**
+   * A prospect's free draft (axivo.fi/tietosuoja): only the public web page
+   * sources go to the model, redacted, with no contact person, brief or files,
+   * and the exact message is checked for contact details before it is sent.
+   */
+  publicOnly?: boolean;
   timeoutMs: number;
   capMicros: number;
   now?: () => number;
 }): Promise<RunOutcome> {
-  const { store, model, clientId, projectId, requestedBy, force = false, timeoutMs, capMicros } = options;
+  const { store, model, clientId, projectId, requestedBy, force = false, publicOnly = false, timeoutMs, capMicros } = options;
   const now = options.now ?? Date.now;
 
   for (const action of ["read_context", "create_draft"] as const) {
@@ -50,9 +57,21 @@ export async function runSiteDraft(options: {
 
   const [loaded, project] = await Promise.all([store.loadClient(clientId), store.loadProject(projectId)]);
   if (!loaded || !project || project.clientId !== clientId) return { status: 404, body: { error: "This project does not exist, or you do not have access to it." } };
-  const { files, skipped } = await store.loadFiles(clientId);
-  const base = buildIntakeInput(loaded.client, loaded.sources);
-  const input: SiteDraftInput = { client: base.client, projectType: project.projectType, brief: base.brief, sources: base.sources, files };
+  let input: SiteDraftInput;
+  let skipped: SiteDraftResult["skippedFiles"] = [];
+  if (publicOnly) {
+    input = publicOnlyDraftInput(loaded.client, loaded.sources, project.projectType).input;
+    const leaks = findLeaks(buildSiteDraftMessage(input), { names: [loaded.client.contactPerson], emails: [loaded.client.email] }, loaded.client.name);
+    if (leaks.length) {
+      return { status: 422, body: { error: `The public material still holds what looks like a contact person's details (${[...new Set(leaks.map((l) => l.kind))].join(", ")}), so nothing was sent to the AI. Check the web page sources.` } };
+    }
+  } else {
+    const kept = await store.loadFiles(clientId);
+    skipped = kept.skipped;
+    const base = buildIntakeInput(loaded.client, loaded.sources);
+    input = { client: base.client, projectType: project.projectType, brief: base.brief, sources: base.sources, files: kept.files };
+  }
+  const files = input.files;
 
   const active = await store.activeRun(clientId);
   if (active) {

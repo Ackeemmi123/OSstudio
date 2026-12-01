@@ -14,6 +14,7 @@ import { describeInquiry, getOpenInquiries } from "@/lib/domain/inquiries";
 import { getClientRows, matchesClientQuery, type ClientRow } from "@/lib/domain/insights";
 import { isTestClient } from "@/lib/domain/test-clients";
 import type { Inquiry } from "@/lib/domain/types";
+import { DraftFromWebsiteDialog } from "./draft-from-website-dialog";
 import { NewClientDialog } from "./new-client-dialog";
 import { DemoTag, TestTag } from "./status";
 import { useShowTestClients } from "./use-show-test-clients";
@@ -25,6 +26,7 @@ export function ClientsView() {
   const [showArchived, setShowArchived] = useState(false);
   const [showTests, setShowTests] = useShowTestClients();
   const [creating, setCreating] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   const deferredQuery = useDeferredValue(query);
 
   const rows = state.status === "ready" ? getClientRows(state.snapshot) : [];
@@ -45,10 +47,15 @@ export function ClientsView() {
       <PageHeader
         title="Clients"
         actions={
-          <Button variant="primary" onClick={() => setCreating(true)} disabled={!canEdit} hidden={state.status === "ready" && !canEdit}>
-            <Plus aria-hidden />
-            New client
-          </Button>
+          <div className="flex gap-2">
+            <Button onClick={() => setDrafting(true)} disabled={!canEdit} hidden={state.status === "ready" && !canEdit} data-testid="draft-from-website">
+              Draft from a website
+            </Button>
+            <Button variant="primary" onClick={() => setCreating(true)} disabled={!canEdit} hidden={state.status === "ready" && !canEdit}>
+              <Plus aria-hidden />
+              New client
+            </Button>
+          </div>
         }
       />
 
@@ -150,6 +157,7 @@ export function ClientsView() {
       ) : null}
 
       <NewClientDialog open={creating} onClose={() => setCreating(false)} />
+      <DraftFromWebsiteDialog open={drafting} onClose={() => setDrafting(false)} />
     </>
   );
 }

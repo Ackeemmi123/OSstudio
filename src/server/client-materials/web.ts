@@ -72,6 +72,8 @@ export function htmlText(html: string): { title: string; text: string } {
   const body = (html.match(/<body[\s\S]*<\/body>/i)?.[0] ?? html.replace(/<head[\s\S]*?<\/head>|<title[\s\S]*?<\/title>/gi, " "))
     .replace(/<(script|style|noscript|svg|template|iframe|nav)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")
+    // An e-mail or phone link keeps its address beside its words, so a name in the link is read as contact details (see public-only.ts).
+    .replace(/<a\b[^>]*\bhref\s*=\s*["']\s*(?:mailto|tel):([^"'?]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi, (_, address: string, words: string) => `${words} ${decodeURIComponent(address).trim()}`)
     .replace(/<(br|hr)\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|section|article|header|footer|li|h[1-6]|tr|blockquote|figcaption)>/gi, "\n")
     .replace(/<(h[1-6])[^>]*>/gi, "\n## ")
