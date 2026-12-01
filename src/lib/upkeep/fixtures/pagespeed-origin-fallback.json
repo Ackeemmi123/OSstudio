@@ -1,0 +1,11 @@
+{
+  "_note": "Invented (TEST) answer: the page has too few visitors, the whole site has enough, so Google falls back to the origin.",
+  "loadingExperience": {
+    "origin_fallback": true,
+    "metrics": {
+      "LARGEST_CONTENTFUL_PAINT_MS": { "percentile": 2300 },
+      "CUMULATIVE_LAYOUT_SHIFT_SCORE": { "percentile": 12 }
+    }
+  },
+  "lighthouseResult": { "categories": { "performance": { "score": 0.91 } } }
+}

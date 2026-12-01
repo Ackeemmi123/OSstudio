@@ -24,7 +24,14 @@ export interface ReportInput {
   speed: { performance: number | null; accessibility: number | null; lcpSeconds: number | null } | null;
   quality: number | null;
   portalUrl: string | null;
+  /** The site's proof card, already in its language (src/lib/upkeep/proof-card.ts). */
+  proof?: string[] | null;
 }
+
+const PROOF_HEADING: Record<ReportInput["locale"], string> = { fi: "Mitattu laatu:", sv: "Uppmätt kvalitet:", en: "Measured quality:" };
+
+/** The proof card's lines as a block of their own, or nothing. */
+const proofBlock = (input: ReportInput) => (input.proof?.length ? ["", PROOF_HEADING[input.locale], ...input.proof.map((line) => `- ${line}`)] : []);
 
 const MONTHS: Record<ReportInput["locale"], string[]> = {
   sv: ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"],
@@ -56,6 +63,7 @@ export function monthlyReport(input: ReportInput): { subject: string; text: stri
       input.quality != null ? `Laatutarkistuksemme: ${input.quality}/100.` : "",
       `Lomakeviestit: ${facts.forms} (edellisessä kuussa ${facts.formsBefore}).`,
       facts.published.length ? `Muutokset: julkaisimme ${facts.published.length === 1 ? "uuden version" : `${facts.published.length} uutta versiota`}.` : "Muutokset: ei muutoksia tässä kuussa.",
+      ...proofBlock(input),
       "",
       input.portalUrl ? `Haluatteko muuttaa jotain? Kertokaa siitä sivullanne ${input.portalUrl} tai vastatkaa tähän viestiin.` : "Haluatteko muuttaa jotain? Vastatkaa tähän viestiin.",
       "",
@@ -75,6 +83,7 @@ export function monthlyReport(input: ReportInput): { subject: string; text: stri
       input.quality != null ? `Our quality check: ${input.quality}/100.` : "",
       `Form messages: ${facts.forms} (the month before: ${facts.formsBefore}).`,
       facts.published.length ? `Changes: we published ${facts.published.length === 1 ? "a new version" : `${facts.published.length} new versions`}.` : "Changes: none this month.",
+      ...proofBlock(input),
       "",
       input.portalUrl ? `Want something changed? Tell us on your page ${input.portalUrl} or reply to this e-mail.` : "Want something changed? Reply to this e-mail.",
       "",
@@ -93,6 +102,7 @@ export function monthlyReport(input: ReportInput): { subject: string; text: stri
     input.quality != null ? `Vår kvalitetskontroll: ${input.quality}/100.` : "",
     `Meddelanden via formulären: ${facts.forms} (månaden innan: ${facts.formsBefore}).`,
     facts.published.length ? `Ändringar: vi publicerade ${facts.published.length === 1 ? "en ny version" : `${facts.published.length} nya versioner`}.` : "Ändringar: inga den här månaden.",
+    ...proofBlock(input),
     "",
     input.portalUrl ? `Vill ni ändra något? Berätta på er sida ${input.portalUrl} eller svara på det här mejlet.` : "Vill ni ändra något? Svara på det här mejlet.",
     "",

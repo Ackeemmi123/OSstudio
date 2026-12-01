@@ -1,0 +1,17 @@
+{
+  "_note": "Invented (TEST) answer in the shape of PageSpeed Insights v5, trimmed to what vitalsFromPageSpeed reads. Not from a real site.",
+  "id": "https://test-site.example/",
+  "loadingExperience": {
+    "id": "https://test-site.example/",
+    "metrics": {
+      "LARGEST_CONTENTFUL_PAINT_MS": { "percentile": 1900, "category": "FAST" },
+      "INTERACTION_TO_NEXT_PAINT": { "percentile": 120, "category": "FAST" },
+      "CUMULATIVE_LAYOUT_SHIFT_SCORE": { "percentile": 2, "category": "FAST" }
+    },
+    "overall_category": "FAST"
+  },
+  "lighthouseResult": {
+    "categories": { "performance": { "score": 0.98 } },
+    "audits": { "largest-contentful-paint": { "numericValue": 1712.4 }, "cumulative-layout-shift": { "numericValue": 0.004 } }
+  }
+}

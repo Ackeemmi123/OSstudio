@@ -1,0 +1,9 @@
+{
+  "_note": "Invented (TEST) answer in the shape of PageSpeed Insights v5 for a site with too few visitors for Chrome's field data. Not from a real site.",
+  "id": "https://small-test-site.example/",
+  "loadingExperience": { "initial_url": "https://small-test-site.example/" },
+  "lighthouseResult": {
+    "categories": { "performance": { "score": 0.96 } },
+    "audits": { "largest-contentful-paint": { "numericValue": 2104.9 }, "cumulative-layout-shift": { "numericValue": 0.0123 } }
+  }
+}
