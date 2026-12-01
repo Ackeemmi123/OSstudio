@@ -39,6 +39,7 @@ import { SettingsEditor } from "./settings-editor";
 import { SiteDraftPanel } from "./site-draft-panel";
 import { DraftQuality } from "./draft-quality";
 import { WarmTextPanel } from "./warm-text-panel";
+import { TranslatePanel } from "./translate-panel";
 import { CompetitorPanel } from "./competitor-panel";
 import { SiteBuilds } from "./site-builds";
 import { SitePublish } from "./site-publish";
@@ -551,6 +552,7 @@ export function SiteSpecEditor({
               }
             /> : null}
           {editable ? <WarmTextPanel clientId={client.id} projectId={project.id} specId={record.id} spec={draft} editing={editing} /> : null}
+          {editable ? <TranslatePanel clientId={client.id} projectId={project.id} specId={record.id} spec={draft} editing={editing} flush={() => saver.flush()} /> : null}
           <Section id="strategy" title="Strategy" className="scroll-mt-32">
             <div data-spec-path="strategy">
               <StrategyEditor spec={draft} client={client} editing={editing} />

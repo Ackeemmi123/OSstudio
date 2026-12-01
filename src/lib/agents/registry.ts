@@ -37,9 +37,9 @@ export const AGENTS: Record<AgentId, AgentDefinition> = {
   design: {
     id: "design",
     label: AGENT_LABELS.design,
-    purpose: "Drafts the whole website spec from the client's material: pages, texts and layout, each text with the line of material it comes from. A person reviews the draft before anything is built. Later, it proposes warmer wordings of the texts in the client's own voice, never changing a fact; a person ticks the ones to take.",
+    purpose: "Drafts the whole website spec from the client's material: pages, texts and layout, each text with the line of material it comes from. A person reviews the draft before anything is built. Later, it proposes warmer wordings of the texts in the client's own voice, never changing a fact; a person ticks the ones to take. For a site in several languages, it proposes the texts a language still lacks, translated from the main one; only empty fields are filled, and only those a person takes.",
     status: "available",
-    taskTypes: ["design.site_draft", "design.warm_text", "design.direction", "design.review"],
+    taskTypes: ["design.site_draft", "design.warm_text", "design.translate", "design.direction", "design.review"],
     allowedActions: READ_AND_PROPOSE,
   },
   development: {

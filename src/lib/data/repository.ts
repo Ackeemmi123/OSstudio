@@ -91,6 +91,8 @@ export interface StudioRepository {
   requestBenchmark?(clientId: string, projectId: string, competitors: string[]): Promise<AgentRunRecord>;
   /** Asks the Design agent for warmer wordings of a saved spec version's texts. Proposals only. */
   requestWarmText?(clientId: string, projectId: string, specId: string, options: { force?: boolean; focus?: string[]; aiConsent: true }): Promise<AgentRunRecord>;
+  /** Asks the Design agent to translate the texts a saved spec version's other languages lack. Proposals only. */
+  requestTranslation?(clientId: string, projectId: string, specId: string, options: { force?: boolean; aiConsent: true }): Promise<AgentRunRecord>;
   /** This month's AI spend across all agents, for owners. Only server workspaces have one. */
   aiSpend?(): Promise<AiSpend>;
   /**

@@ -11,6 +11,7 @@ import type { ActivityEventType, AgentId, ContextFieldKey, ISODateString, Projec
 import type { AgentAction } from "./permissions";
 import type { TokenUsage } from "./pricing";
 import type { SiteDraftResult } from "./site-draft";
+import type { TranslateResult } from "./translate";
 import type { WarmTextResult } from "./warm-text";
 import type { BenchmarkResult } from "@/lib/benchmark/result";
 
@@ -31,6 +32,7 @@ export const AGENT_TASK_TYPES = [
   "design.site_draft",
   "design.review",
   "design.warm_text",
+  "design.translate",
   "development.build",
   "qa.review",
   "qa.benchmark",
@@ -72,7 +74,7 @@ export interface AgentRunRecord {
   inputs: EntityRef[];
   outputs: EntityRef[];
   /** An intake run's result, or a coordination run's task suggestions (see `intakeResultOf`). */
-  result: IntakeResult | PlanResult | SiteDraftResult | WarmTextResult | BenchmarkResult | null;
+  result: IntakeResult | PlanResult | SiteDraftResult | WarmTextResult | TranslateResult | BenchmarkResult | null;
   /** Why the run stopped, in plain language. */
   blocker: string | null;
   error: { message: string; retryable: boolean } | null;
@@ -110,6 +112,11 @@ export function siteDraftResultOf(run: AgentRunRecord | undefined): SiteDraftRes
 /** The warmer-text proposals of a run, or null for any other kind of run. */
 export function warmTextResultOf(run: AgentRunRecord | undefined): WarmTextResult | null {
   return run?.taskType === "design.warm_text" && run.result && "kind" in run.result && run.result.kind === "warm_text" ? run.result : null;
+}
+
+/** The proposed translations of a run, or null for any other kind of run. */
+export function translateResultOf(run: AgentRunRecord | undefined): TranslateResult | null {
+  return run?.taskType === "design.translate" && run.result && "kind" in run.result && run.result.kind === "translate" ? run.result : null;
 }
 
 /** The competitor comparison of a run, or null for any other kind of run. */

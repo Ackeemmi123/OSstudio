@@ -5,17 +5,19 @@ import { SupabaseIntakeStore } from "./supabase-intake-store";
 import type { WarmTextStore } from "./warm-text-runner";
 
 /**
- * Storage for the warmer-text pass. The spec is read as the requesting
- * person, so row-level security decides whether they may see it; the run is
- * written by the runner, like every agent run.
+ * Storage for the warmer-text pass, and for translation, which reads and
+ * writes the same. The spec is read as the requesting person, so row-level
+ * security decides whether they may see it; the run is written by the runner,
+ * like every agent run.
  */
 export class SupabaseWarmTextStore extends SupabaseIntakeStore implements WarmTextStore {
   constructor(
     private readonly user: SupabaseClient,
     runner: SupabaseClient,
     private readonly studio: string,
+    taskType: "design.warm_text" | "design.translate" = "design.warm_text",
   ) {
-    super(user, runner, studio, { id: "design", taskType: "design.warm_text" });
+    super(user, runner, studio, { id: "design", taskType });
   }
 
   async loadSpec(specId: string) {

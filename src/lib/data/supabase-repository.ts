@@ -475,6 +475,10 @@ export class SupabaseRepository implements StudioRepository {
     return this.runAgent(this.agentEndpoint.replace(/\/intake$/, "/warm-text"), { clientId, projectId, specId, force: options.force ?? false, aiConsent: options.aiConsent, ...(options.focus?.length ? { focus: options.focus } : {}) }, "The text pass could not be started.");
   }
 
+  requestTranslation(clientId: string, projectId: string, specId: string, options: { force?: boolean; aiConsent: true }): Promise<AgentRunRecord> {
+    return this.runAgent(this.agentEndpoint.replace(/\/intake$/, "/translate"), { clientId, projectId, specId, force: options.force ?? false, aiConsent: options.aiConsent }, "The translation could not be started.");
+  }
+
   private async runAgent(endpoint: string, request: Record<string, unknown>, fallback: string): Promise<AgentRunRecord> {
     const { data } = await this.client.auth.getSession();
     const token = data.session?.access_token;
