@@ -111,8 +111,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  integration:
-    name: Database and end-to-end tests (local Supabase)
+  # The database tests and the browser journeys each start their own throwaway
+  # Supabase stack, so they run side by side instead of one after the other.
+  database:
+    name: Database tests (local Supabase)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -136,6 +138,23 @@ jobs:
         run: |
           node scripts/with-local-supabase.mjs npm run staging:check
           STAGING_SMOKE=1 node scripts/with-local-supabase.mjs npm run staging:smoke
+      - name: Stop Supabase
+        if: always()
+        run: npx supabase stop --no-backup
+
+  e2e:
+    name: End-to-end tests (local Supabase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start Supabase
+        run: npm run db:start
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests
