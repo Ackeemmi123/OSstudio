@@ -4,6 +4,7 @@ import { qualityWarnings } from "./checks";
 import { newPage, newSection } from "./edit";
 import type { SiteSpec } from "./schema";
 import { briefClient } from "./test-helpers";
+import { shopPages } from "./shop";
 import { SITE_TEMPLATES, suggestedTemplate, templateSpec } from "./templates";
 import { isPlaceholderText, visibleTexts } from "./texts";
 import { approvalBlockers, parseSiteSpec } from "./validate";
@@ -111,7 +112,7 @@ describe("first drafts from templates", () => {
   it("gives each template its own journey on the home page", () => {
     const journey = (template: (typeof SITE_TEMPLATES)[number]) => templateSpec(briefClient(), project, template, ["en"]).spec.pages[0].sections.map((s) => s.kind);
     expect(journey("services")).toEqual(["hero", "features", "services", "features", "testimonials", "faq", "cta"]);
-    expect(journey("shop")).toEqual(["hero", "text_media", "products", "features", "features", "testimonials"]);
+    expect(journey("shop")).toEqual(["hero", "text_media", "features", "features", "testimonials"]);
     expect(journey("single")).toEqual(["hero", "text", "services", "text_media", "features", "testimonials", "faq", "contact"]);
   });
 
@@ -198,8 +199,56 @@ describe("first drafts from templates", () => {
     const kinds = spec.pages.flatMap((p) => p.sections).map((s) => s.kind);
     expect(kinds).toContain("products");
     expect(kinds).not.toContain("services");
-    const range = spec.pages[0].sections.find((s) => s.kind === "products");
+    const range = spec.pages.find((p) => p.id === "shop")?.sections.find((s) => s.kind === "products");
     expect(range?.kind === "products" && range.items.every((item) => spec.assets.some((a) => a.id === item.assetId))).toBe(true);
+  });
+
+  it("starts a shop: products on the shop page, the terms page's four parts, and the seller left to fill in", () => {
+    for (const locales of combinations) {
+      const { spec } = templateSpec(briefClient(), project, "shop", locales);
+      expect(spec.shop).toMatchObject({ legalName: "", businessId: "" });
+      expect(isPlaceholderText(spec.shop?.deliveryNote[locales[0]] ?? "")).toBe(true);
+      // Found by their addresses in the main language, as the company design finds them.
+      const { products, terms } = shopPages(spec);
+      expect(products?.page.id, locales.join()).toBe("shop");
+      expect(terms?.page.id, locales.join()).toBe("terms");
+      expect(products?.section.items).toHaveLength(3);
+      // Nothing about a price is guessed: no amount, rate or variant, and no written price.
+      for (const item of products?.section.items ?? []) expect(Object.keys(item).sort()).toEqual(["assetId", "body", "id", "title"]);
+      const parts = terms?.page.sections ?? [];
+      expect(parts.map((section) => section.kind)).toEqual(["text", "text", "text", "text"]);
+      for (const part of parts) {
+        expect(isPlaceholderText(part.heading[locales[0]] ?? "")).toBe(true);
+        expect(part.kind === "text" && isPlaceholderText(part.body[locales[0]] ?? "")).toBe(true);
+      }
+    }
+  });
+
+  it("blocks a new shop's approval on every part still to write, and says what the shop lacks once it is drawn", () => {
+    const client = briefClient();
+    const { spec } = templateSpec(client, project, "shop", ["fi"]);
+    const termsAt = spec.pages.findIndex((p) => p.id === "terms");
+    const blockers = approvalBlockers(spec, client);
+    for (let s = 0; s < 4; s++) {
+      expect(blockers.map((b) => b.path)).toContain(`pages.${termsAt}.sections.${s}.heading.fi`);
+      expect(blockers.map((b) => b.path)).toContain(`pages.${termsAt}.sections.${s}.body.fi`);
+    }
+    expect(blockers).toContainEqual({ path: "shop.deliveryNote.fi", message: "The shop's delivery note still needs writing." });
+    // In another design the shop is not drawn, so the checks only say so.
+    expect(qualityWarnings(spec).map((w) => w.path)).toContain("shop");
+    spec.brand.designSystem = "services@0.1";
+    const shopAt = spec.pages.findIndex((p) => p.id === "shop");
+    const drawn = approvalBlockers(spec, client);
+    expect(drawn).toEqual(
+      expect.arrayContaining([
+        { path: "shop.legalName", message: "The shop must say who sells: add the seller's legal name (Site settings › Shop)." },
+        { path: "shop.platform", message: "A client's shop needs its shop platform and the shop's address (Site settings › Shop). The test checkout is for prototypes only." },
+        { path: `pages.${shopAt}.sections.1.items.0.variants.0.amount`, message: "Product 1 ([Product 1: its plain name]): add its price, VAT rate and variant number." },
+      ]),
+    );
+    // Said once, where to fix it, and not again as a company design message.
+    expect(drawn.filter((b) => b.message.includes("add its price"))).toHaveLength(3);
+    expect(qualityWarnings(spec).map((w) => w.path)).not.toContain("shop");
   });
 
   it("asks for real quotes or none, and for what a form's sender can expect", () => {

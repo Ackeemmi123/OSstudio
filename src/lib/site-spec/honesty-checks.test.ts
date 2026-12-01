@@ -106,6 +106,8 @@ describe("a shop's terms", () => {
 
   it("asks for delivery, returns and payment once a shop has dropped them", () => {
     const value = shop();
+    // Its terms page and its delivery note gone too: their instructions would otherwise still ask.
+    delete value.shop;
     value.pages = value.pages.filter((p) => p.id === "shop" || p.id === "home").map((p) => ({ ...p, sections: p.sections.filter((s) => s.kind === "hero") }));
     value.pages[1] = { ...value.pages[1], sections: [text("about", "Coffee.", "Coffee in Turku")] };
     const found = warnings(value);

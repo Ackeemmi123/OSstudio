@@ -118,6 +118,11 @@ function journeyWarnings(spec: SiteSpec, written: { path: string; name: string; 
     }
   });
 
+  // Only the company design sells; any other draws the products as before and takes no order.
+  if (spec.shop && spec.brand.designSystem !== "services@0.1") {
+    warnings.push({ path: "shop", message: "The shop sells only in the company design. Choose it under Design, or turn the shop off in Site settings: with this design nothing can be bought." });
+  }
+
   // A shop must say these things, and nothing here pretends they are set up.
   if (spec.integrations.store.enabled || spec.pages.some((page) => page.id === "shop")) {
     // An instruction about delivery already blocks approval, so it needs no second look.

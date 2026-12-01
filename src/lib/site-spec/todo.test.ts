@@ -60,4 +60,16 @@ describe("the list of what is left", () => {
     const issues = approvalBlockers(spec, client);
     expect(new Set(groupProblems(spec, issues).flatMap((g) => g.items.map((i) => i.message))).size).toBe(new Set(issues.map((i) => i.message)).size);
   });
+
+  it("puts what the shop lacks beside its products, and the seller in a group of its own", () => {
+    const { spec } = templateSpec(client, project, "shop", ["en"]);
+    spec.brand.designSystem = "services@0.1";
+    const groups = groupProblems(spec, approvalBlockers(spec, client));
+    const shop = groups.find((g) => g.key === "shop");
+    expect(shop?.label).toBe("Shop: the seller and the checkout");
+    expect(shop?.items.map((i) => i.path).sort()).toEqual(["shop.businessId", "shop.deliveryNote.en", "shop.legalName", "shop.platform"]);
+    const products = groups.find((g) => g.items.some((i) => i.message.includes("add its price, VAT rate and variant number")));
+    expect(products?.label).toMatch(/^Shop/);
+    expect(products?.items.filter((i) => i.message.includes("add its price"))).toHaveLength(3);
+  });
 });
