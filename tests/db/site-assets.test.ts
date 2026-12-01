@@ -52,8 +52,19 @@ const answers = {
   usePermissionNote: "Client email, 3 Nov (test)",
 };
 
+/**
+ * A picture no other upload in this file has. A random colour could repeat (1 in 255 per pair), and the
+ * same picture for the same client is reused by the database without a storage path, which made the
+ * upload below fail now and then (CI, 28 and 29 November 2026).
+ */
+let pictures = 0;
+function uniquePicture(): Uint8Array {
+  pictures += 1;
+  return pngImage(400, 300, [pictures % 256, Math.floor(pictures / 256) % 256, 10]);
+}
+
 /** The route's three steps. Returns the asset id. */
-async function upload(user: TestUser, clientId: string, bytes = pngImage(400, 300, [Math.floor(Math.random() * 255), 10, 10]), studioId = studio) {
+async function upload(user: TestUser, clientId: string, bytes = uniquePicture(), studioId = studio) {
   const begun = await user.client.rpc("begin_site_asset_upload", { p_studio: studioId, p_client: clientId, p_asset: { ...measure(bytes), ...answers }, p_actor: person(user) });
   if (begun.error) throw begun.error;
   const { id, storagePath } = begun.data as { id: string; storagePath: string };
