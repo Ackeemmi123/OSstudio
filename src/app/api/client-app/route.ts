@@ -49,6 +49,8 @@ export async function POST(request: Request) {
       if (!store) return false;
       const asked = await store.requestCode(email);
       if (!asked.code || !asked.email) return false;
+      // The same code went to this address a moment ago: it is in their inbox already.
+      if (asked.mail === false) return true;
       const locale: AppLocale = (APP_LOCALES as readonly string[]).includes(asked.locale ?? "") ? (asked.locale as AppLocale) : "fi";
       const words = WORDS[locale];
       return store.sendMail({ to: asked.email, subject: words.mailSubject(asked.code), text: words.mailText(asked.code, asked.client ?? "", asked.studio ?? "", `${origin}/app`) });

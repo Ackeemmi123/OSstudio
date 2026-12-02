@@ -44,6 +44,8 @@ export interface CodeRequest {
   limited: boolean;
   /** Only when the address is a user's: what to e-mail. */
   code?: string;
+  /** False: this same code was e-mailed a moment ago, or the hour's e-mails are used up, so nothing is sent now. */
+  mail?: boolean;
   email?: string;
   /** The main language of the client's published site, when it has one. */
   locale?: string | null;

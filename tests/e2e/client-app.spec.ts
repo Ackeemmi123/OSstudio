@@ -85,16 +85,15 @@ test("a client changes Tuesday's hours on her phone, the site shows them in both
   await expect(section.getByRole("list", { name: "The client's users" }).getByText(email)).toBeVisible();
   await expect.poll(() => lastMail(email)?.subject ?? "").toMatch(/\d{6}/);
 
-  // The client, on a phone: signs in with her e-mail and a new code.
+  // The client, on a phone: signs in with her e-mail and the code of the invitation.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "en-GB", baseURL: test.info().project.use.baseURL });
   const app = await phone.newPage();
   await app.goto("/app");
   await expect(app.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  const before = lastMail(email)!.text;
   await app.getByLabel("E-mail").fill(email);
   await app.getByRole("button", { name: "Send the code" }).click();
   await expect(app.getByRole("heading", { name: "Enter the code" })).toBeVisible();
-  await expect.poll(() => lastMail(email)?.text ?? before).not.toBe(before);
+  // Asking again while the invitation's code is good gives that same code, and no second e-mail within the minute.
   const code = lastMail(email)!.text.match(/\b\d{6}\b/)![0];
   await app.getByLabel("Code").fill(code);
   await app.getByRole("button", { name: "Sign in" }).click();

@@ -151,7 +151,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (email.length > 254 || !EMAIL.test(email)) return html(signInPage({ locale, nonce, email: email.slice(0, 254), problem: "email" }), nonce, 400);
     const asked = await store.requestCode(email);
     if (asked.limited) return html(signInPage({ locale, nonce, email, problem: "limited" }), nonce, 429);
-    if (asked.code && asked.email) {
+    // Asking again while a code is good gives the same code; it is not e-mailed every time (asked.mail).
+    if (asked.code && asked.email && asked.mail !== false) {
       const mail = { to: asked.email, subject: w.mailSubject(asked.code), text: w.mailText(asked.code, asked.client ?? "", asked.studio ?? "", `${url.origin}/app`) };
       deps.later(() => store.sendMail(mail));
     }
@@ -360,7 +361,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     }
     // The invitation is the staff member's first sign-in code.
     const asked = await store.requestCode(email);
-    if (asked.code && asked.email) {
+    if (asked.code && asked.email && asked.mail !== false) {
       const mail = { to: asked.email, subject: w.mailSubject(asked.code), text: w.mailText(asked.code, asked.client ?? "", asked.studio ?? "", `${url.origin}/app`) };
       deps.later(() => store.sendMail(mail));
     }
