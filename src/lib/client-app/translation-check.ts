@@ -8,8 +8,10 @@
  * A translation legitimately changes some words that check reads as facts,
  * so a few equivalences are allowed, each only when the client's text has
  * the same thing in its own language:
- * - a number in words or digits for the same number ("kaksi", "två", "2");
- * - weekdays, months and a few holidays ("maanantai", "måndag", "Monday");
+ * - a number in words or digits for the same number ("kaksi", "två", "2"),
+ *   with digits compared as written ("40" is not "040");
+ * - weekdays and months, in any case and with their endings ("maanantaina",
+ *   "på måndag", "Monday"), and a few holidays;
  * - places and peoples with a known name in both languages ("Turku", "Åbo");
  * - a name with or without a Finnish case ending ("Rantalassa", "Rantala").
  * The first word of a sentence is not treated as a name by its capital alone.
@@ -21,27 +23,7 @@
  */
 import { inflectedForms, inventedFacts, sayings, type Fact } from "@/lib/site-spec/invented-facts";
 import type { ClientOffer, ContentLocale, ProductNote } from "./offers";
-
-const NUMBERS: Record<string, number> = {};
-const numberWords: [number, string[]][] = [
-  [0, ["nolla", "noll", "zero"]],
-  [1, ["yksi", "ett", "en", "one"]],
-  [2, ["kaksi", "två", "two"]],
-  [3, ["kolme", "tre", "three"]],
-  [4, ["neljä", "fyra", "four"]],
-  [5, ["viisi", "fem", "five"]],
-  [6, ["kuusi", "sex", "six"]],
-  [7, ["seitsemän", "sju", "seven"]],
-  [8, ["kahdeksan", "åtta", "eight"]],
-  [9, ["yhdeksän", "nio", "nine"]],
-  [10, ["kymmenen", "tio", "ten"]],
-  [11, ["yksitoista", "elva", "eleven"]],
-  [12, ["kaksitoista", "tolv", "twelve"]],
-  [20, ["kaksikymmentä", "tjugo", "twenty"]],
-  [100, ["sata", "hundra", "hundred"]],
-  [1000, ["tuhat", "tusen", "thousand"]],
-];
-for (const [value, words] of numberWords) for (const word of words) NUMBERS[word] = value;
+import { addedMeanings, numberInWords } from "./translation-meanings";
 
 /** Words that are the same thing in Finnish, Swedish and English. Lower case; one word each. */
 const SAME: string[][] = [
@@ -122,26 +104,17 @@ function allowedName(key: string, originalWords: readonly string[]): boolean {
  * translation may stand.
  */
 export function addedFacts(original: string, translation: string): string[] {
+  // Days, months and amounts, by what they mean: found in any case and with their endings (translation-meanings.ts).
+  const added = addedMeanings(original, translation).map((meaning) => meaning.shown);
   const facts: Fact[] = inventedFacts(translation, [original], original).filter((fact) => !fact.onlyByPlace);
-  if (!facts.length) return [];
-  const said = [...sayings(original)];
-  const originalWords = said.filter((entry) => entry.startsWith("word:")).map((entry) => entry.slice(5));
-  const originalNumbers = new Set<number>();
-  for (const entry of said) {
-    const value = entry.startsWith("number:") ? entry.slice(7) : entry.startsWith("word:") ? entry.slice(5) : "";
-    if (/^\d+$/.test(value)) originalNumbers.add(Number(value));
-    else if (value in NUMBERS) originalNumbers.add(NUMBERS[value]);
+  const originalWords = [...sayings(original)].filter((entry) => entry.startsWith("word:")).map((entry) => entry.slice(5));
+  for (const fact of facts) {
+    // Every run of digits, and every number word the pass above can read, was judged there.
+    if (fact.kind === "number" && (/^\d+$/.test(fact.key) || numberInWords(fact.key) !== undefined)) continue;
+    if (fact.kind === "name" && allowedName(fact.key, originalWords)) continue;
+    added.push(fact.shown);
   }
-  return facts
-    .filter((fact) => {
-      if (fact.kind === "number") {
-        const value = /^\d+$/.test(fact.key) ? Number(fact.key) : NUMBERS[fact.key];
-        return value === undefined || !originalNumbers.has(value);
-      }
-      if (fact.kind === "name") return !allowedName(fact.key, originalWords);
-      return true;
-    })
-    .map((fact) => fact.shown);
+  return [...new Set(added)];
 }
 
 /**
