@@ -404,7 +404,7 @@ p,li,dd{text-wrap:pretty}
 .d-formal .label{font-size:.8rem;letter-spacing:.16em;text-transform:uppercase}
 .d-formal .site-header{background:var(--deep);color:var(--on-deep)}
 .d-formal .site-header .menu-narrow nav{color:var(--ink)}
-.d-formal .mark{font:500 clamp(.92rem,1.3vw,1.05rem)/1.1 var(--display);letter-spacing:.16em;text-transform:uppercase}
+.d-formal .mark{font:600 clamp(1rem,1.45vw,1.16rem)/1.1 var(--display);letter-spacing:.15em;text-transform:uppercase}
 .d-formal .footer-mark{font-weight:500;font-size:clamp(1rem,1.5vw,1.2rem);letter-spacing:.16em;text-transform:uppercase}
 .d-formal .site-header .button{background:var(--on-deep);color:var(--deep)}
 .d-formal .site-header .menu-narrow .button{background:var(--deep);color:var(--on-deep)}
