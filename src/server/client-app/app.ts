@@ -160,7 +160,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (email.length > 254 || !EMAIL.test(email)) return html(signInPage({ locale, nonce, email: email.slice(0, 254), problem: "email" }), nonce, 400);
     const asked = await store.requestCode(email);
     if (asked.limited) return html(signInPage({ locale, nonce, email, problem: "limited" }), nonce, 429);
-    // Asking again while a code is good gives the same code; it is not e-mailed every time (asked.mail).
+    // While the e-mailed code is good, asking again sends nothing (asked.mail is false).
     if (asked.code && asked.email && asked.mail !== false) {
       const mail = { to: asked.email, subject: w.mailSubject(asked.code), text: w.mailText(asked.code, asked.client ?? "", asked.studio ?? "", appLink) };
       deps.later(() => store.sendMail(mail));

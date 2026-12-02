@@ -50,11 +50,11 @@ findings; they have not been tried with a screen reader on a real phone.
   Resend, as the sites' forms do). A code, not a link: on an iPhone a link
   opens in Safari, not in the app on the home screen.
 - The code works for 10 minutes and for five wrong tries.
-- **One code at a time.** While a code is still good, asking again makes no
-  new one: it is the same code. So asking uses nothing up, and the code in
-  the person's inbox works whoever else asks for one.
-- **Five code e-mails an hour per address.** A code is e-mailed when it is
-  made, and once more if it is asked for again a minute or more later. The
+- **One e-mailed code at a time.** While it is still good, asking again
+  sends nothing and uses nothing up; the page says a code was sent. So the
+  code in the person's inbox works whoever else asks for one. There is no
+  "send again": a new e-mail goes when the code has run out.
+- **Five code e-mails an hour per address,** one per code. The
   hour's fifth code stays good until a new one may be sent (up to an hour),
   so the hour never ends with only dead codes in the inbox. With five tries
   a code, that is at most 25 guesses an hour.
@@ -65,11 +65,17 @@ findings; they have not been tried with a screen reader on a real phone.
   (`CLIENT_APP_ORIGIN`), never the address the request came to.
 - A session lasts 60 days on that device, in an `HttpOnly`, `SameSite=Lax`
   cookie for `/app` only.
-- Of a session token only the hash is stored. A code is stored as its hash
-  (salted with its row's id) and, **while it is good, as written**, so the
-  same code can be given again; it is cleared when it is used or has had its
-  five tries. A six-digit code has few possible values, so its hash was never
-  a strong secret; what protects a code is its lifetime and five tries.
+- **Only hashes are stored:** of the code (salted with its row's id) and of
+  the session token. No code is kept as written. A six-digit code has few
+  possible values, so its hash is not a strong secret by itself; what
+  protects a code is its lifetime and five tries.
+- A request made while the e-mailed code is good is still answered, inside
+  the server, with a code: a fresh spare one, kept as a second hash on the
+  same row, not e-mailed, and replaced by the next request. It works, so the
+  database never hands out a code that does not; wrong tries count once for
+  both. It is there because the server's callers and the red team's test
+  expect a code for a user's address. Dropping it is a small change if that
+  expectation goes.
 - Two roles. The **owner** does everything and invites or removes one
   **staff** member. Staff change the hours and can undo. See
   [People](#people).
@@ -257,7 +263,7 @@ e-mails and published sites to a folder, and works only with
 ## Migrations
 
 New files, applied nowhere. Apply them together and in order. `100` to `300`
-are part 1; `400` to `700` are part 2; `800` to `1100` are the fixes after
+are part 1; `400` to `700` are part 2; `800` to `1200` are the fixes after
 the red team.
 
 **The fixes are new files, not edits to `100`–`700`.** Either was allowed,
@@ -280,6 +286,7 @@ again in full; each says which lines were added.
 | `20261203000900_client_app_code_limit.sql` | Columns `client_login_codes.code` (the code as written, while it is good), `mails`, `mailed_at`; `client_users.signed_in_at` and `placeholder`. Replaces `request_client_login_code` (one code at a time, five e-mails an hour, the fifth code lasts) and `client_sign_in` (clears a used or ended code, notes the first sign-in). |
 | `20261203001000_client_app_people.sql` | The index `client_users_one_address` no longer counts placeholders. Replaces `private.add_client_user` (an unanswered staff invitation gives way), `client_invite_staff` (five a day; replaces an unanswered invitation), `invite_client_owner` and `remove_client_user` (staff leave with their owner). Adds `client_hold_staff_invitation`, for the server only, and two private helpers. |
 | `20261203001100_client_app_translation_limit.sql` | Replaces `client_begin_translation`: 10 requests an hour per client, beside the 40 a day. |
+| `20261203001200_client_app_codes_hashed_only.sql` | Drops `client_login_codes.code`, `mails` and `mailed_at` (added in `900`): no code is stored as written. Adds `spare_hash`. Replaces `request_client_login_code` and `client_sign_in` again. |
 
 Existing rows of `site_publications` get `started_by = 'studio'` and no
 content version. No other existing data changes.
@@ -599,7 +606,7 @@ All sixteen are closed. In the order they were ranked:
 | # | The hole | The fix | Where |
 | - | -------- | ------- | ----- |
 | 1 | A studio publish that crossed a client's change put stale or undone content on the live site. | The record is refused unless the site was built with the content that is live; the server points the hosting back and builds again. | `record_site_publication` (migration `800`), `publishSite` in `src/server/publish/publish.ts`, `/api/site-publish` |
-| 2 | A stranger who asked for five codes an hour kept the owner from signing in. | Asking makes no new code while one is good, so it uses nothing up. E-mails are limited, not requests. | `request_client_login_code` (migration `900`) |
+| 2 | A stranger who asked for five codes an hour kept the owner from signing in. | Asking sends nothing while the e-mailed code is good, so it uses nothing up. E-mails are limited, not requests. Only hashes are stored. | `request_client_login_code` (migrations `900`, then `1200`) |
 | 3 | A change read the live content before it had the client's lock. | The lock comes first. | `start_client_change` (migration `800`) |
 | 4 | The translation check missed weekdays, months, Finnish numbers with endings, a dozen, a half, and leading zeros. | Days, months and amounts are read by what they mean. | `src/lib/client-app/translation-meanings.ts`, `translation-check.ts` |
 | 5 | A file that is not a picture, in a JPEG or PNG shell, was published as uploaded. | Refused at upload with its own message; left out at build. | `store.ts` `addPhoto`, `readablePicture` in `src/server/site-builds/images.ts`, `build.ts` |

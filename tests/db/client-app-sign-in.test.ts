@@ -103,32 +103,36 @@ describe("signing in with a code", () => {
     expect(await tryCode(email, asked.code!)).toBeNull();
   });
 
-  it("gives the same code again while it is good, e-mails it once more at most, and never counts asking against the address", async () => {
+  it("sends nothing new while the e-mailed code is good, never counts asking against the address, and keeps no code as written", async () => {
     const { email } = await clientOwner(owner, await publishedClient(owner, studio, "Same code (TEST)"));
+    const mine = "(select id from public.client_users where email = $1)";
     const first = (await requestCode(email)) as { limited: boolean; code?: string; mail?: boolean };
     expect(first).toMatchObject({ limited: false, mail: true });
-    // Asked again at once, any number of times: the same code, no new e-mail, nothing used up.
-    for (let i = 0; i < 12; i++) expect(await requestCode(email)).toMatchObject({ limited: false, code: first.code, mail: false });
-    // A minute later it is e-mailed once more, and then not again.
-    await rows("update public.client_login_codes set mailed_at = now() - interval '61 seconds' where used_at is null and user_id = (select id from public.client_users where email = $1)", [email]);
-    expect(await requestCode(email)).toMatchObject({ code: first.code, mail: true });
-    await rows("update public.client_login_codes set mailed_at = now() - interval '61 seconds' where used_at is null and user_id = (select id from public.client_users where email = $1)", [email]);
-    expect(await requestCode(email)).toMatchObject({ code: first.code, mail: false });
-    // One row for all of it, and the code in the inbox signs the person in.
-    expect((await rows("select 1 from public.client_login_codes where used_at is null and user_id = (select id from public.client_users where email = $1)", [email])).length).toBe(1);
+    // Asked again, any number of times: no new e-mail, no new row, nothing used up.
+    const spares: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const again = (await requestCode(email)) as { limited: boolean; code?: string; mail?: boolean };
+      expect(again).toMatchObject({ limited: false, mail: false });
+      spares.push(again.code!);
+    }
+    expect((await rows(`select 1 from public.client_login_codes where used_at is null and user_id = ${mine}`, [email])).length).toBe(1);
+    // Nothing in the table is a code as written: not the e-mailed one, not a spare.
+    const stored = JSON.stringify(await rows(`select * from public.client_login_codes where user_id = ${mine}`, [email]));
+    for (const code of [first.code!, ...spares]) expect(stored).not.toContain(`"${code}"`);
+    expect(Object.keys((await rows(`select * from public.client_login_codes where user_id = ${mine} limit 1`, [email]))[0]).sort()).toEqual(["attempts", "code_hash", "created_at", "email_hash", "expires_at", "id", "spare_hash", "used_at", "user_id"]);
+    // An earlier spare is dead (one wrong try); the code in the inbox still signs the person in.
+    if (!spares.slice(-1).concat(first.code!).includes(spares[0])) expect(await tryCode(email, spares[0])).toBeNull();
     expect(await tryCode(email, first.code!)).not.toBeNull();
-    // Once used it is not kept as written.
-    expect((await rows("select 1 from public.client_login_codes where code is not null and user_id = (select id from public.client_users where email = $1)", [email])).length).toBe(0);
   });
 
   it("keeps the hour's fifth code good until a new one may be e-mailed, so the inbox never holds only dead codes", async () => {
     const { email } = await clientOwner(owner, await publishedClient(owner, studio, "Fifth code (TEST)"));
     const mine = "(select id from public.client_users where email = $1)";
     // Someone asks all hour: each code runs its ten minutes, and the next request makes a new one. Here the first e-mail went 50 minutes ago.
-    await rows(`update public.client_login_codes set created_at = now() - interval '50 minutes', mailed_at = now() - interval '50 minutes' where user_id = ${mine}`, [email]);
+    await rows(`update public.client_login_codes set created_at = now() - interval '50 minutes' where user_id = ${mine}`, [email]);
     for (const minutesAgo of [40, 30, 20]) {
       expect(await requestCode(email)).toMatchObject({ limited: false, mail: true });
-      await rows(`update public.client_login_codes set created_at = now() - make_interval(mins => $2), mailed_at = now() - make_interval(mins => $2), expires_at = now() - make_interval(mins => $2 - 10) where used_at is null and expires_at > now() and user_id = ${mine}`, [email, minutesAgo]);
+      await rows(`update public.client_login_codes set created_at = now() - make_interval(mins => $2), expires_at = now() - make_interval(mins => $2 - 10) where used_at is null and expires_at > now() and user_id = ${mine}`, [email, minutesAgo]);
     }
     // The fifth e-mail of the hour.
     const fifth = (await requestCode(email)) as { limited: boolean; code?: string; mail?: boolean };
@@ -150,9 +154,10 @@ describe("signing in with a code", () => {
 
   it("refuses a code after ten minutes, and anything that is not six digits", async () => {
     const { email } = await clientOwner(owner, await publishedClient(owner, studio, "Old code (TEST)"));
-    const first = await requestCode(email);
+    await requestCode(email);
     const second = await requestCode(email);
-    expect(second.code).toBe(first.code);
+    // The second request e-mails nothing; the first code is the one in the inbox and stays good until it runs out.
+    expect((second as { mail?: boolean }).mail).toBe(false);
     await rows("update public.client_login_codes set created_at = now() - interval '11 minutes', expires_at = now() - interval '1 minute' where code_hash is not null and used_at is null and user_id = (select id from public.client_users where email = $1)", [email]);
     expect(await tryCode(email, second.code!)).toBeNull();
     for (const code of ["", "12345", "1234567", "abcdef", "12 345", "' or 1=1 --"]) expect(await tryCode(email, code)).toBeNull();
