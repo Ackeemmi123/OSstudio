@@ -83,6 +83,7 @@ p{margin:.5rem 0}
 .dot.off{background:var(--line)}
 .big{font-size:1.3rem;font-weight:650;margin:0}
 a{color:var(--ink);text-underline-offset:.2em}
+a.tap{display:inline-flex;align-items:center;min-height:2.75rem;min-width:2.75rem}
 label{display:block;font-weight:600;margin:.75rem 0 .25rem}
 input[type=email],input[type=text],input[type=time],input[type=date],select{width:100%;min-height:3rem;padding:.5rem .75rem;font:inherit;color:var(--ink);background:var(--white);border:2px solid var(--line);border-radius:.6rem}
 input.code{font-size:1.6rem;letter-spacing:.3em;text-align:center}
@@ -114,7 +115,7 @@ dl.week dt{font-weight:600}
 dl.week dd{margin:0}
 footer.end{max-width:34rem;margin:0 auto;padding:0 1rem 3rem;color:var(--muted);font-size:.95rem}
 footer.end form{display:inline}
-.langs{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0}
+footer.end form.langs{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0}
 .langs button{width:auto;min-height:2.75rem;margin:0;padding:.4rem .9rem;font-weight:500}
 .row{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center}
 [hidden]{display:none!important}
@@ -240,13 +241,13 @@ export function homePage(input: { locale: AppLocale; nonce: string; state: Clien
   const changeText = (change: ClientAppState["changes"][number]) => (change.status === "failed" ? w.failed : change.kind === "undo" ? w.undid : w.changed);
   const body = `<h1 class="sr">${e(state.client)}</h1>
 ${input.done ? `<div class="note good" role="status"><strong>${e(input.done === "undone" ? w.undone : w.published)}</strong></div>` : ""}
-${input.done === "published" ? `<div class="note"><strong>${e(w.googleTitle)}</strong>${e(w.googleText)} <a href="https://business.google.com/" rel="noopener noreferrer" target="_blank">${e(w.googleLink)}</a></div>` : ""}
+${input.done === "published" ? `<div class="note"><strong>${e(w.googleTitle)}</strong>${e(w.googleText)} <a class="tap" href="https://business.google.com/" rel="noopener noreferrer" target="_blank">${e(w.googleLink)}</a></div>` : ""}
 ${refused ? `<div class="note bad" role="alert"><strong>${e(refused)}</strong></div>` : ""}
 ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.publishingOff)}</strong></div>` : ""}
 <section class="card" aria-label="${e(state.client)}">
 <div class="status"><span class="dot${state.site ? "" : " off"}" aria-hidden="true"></span><div>
 <p class="big">${e(state.site ? w.siteUp : w.siteNotPublished)}</p>
-<p class="lead">${e(state.client)}${state.site ? ` · <a href="${e(state.site.url)}" rel="noopener noreferrer" target="_blank">${e(w.openSite)}</a>` : ""}</p>
+<p class="lead">${e(state.client)}${state.site ? ` · <a class="tap" href="${e(state.site.url)}" rel="noopener noreferrer" target="_blank">${e(w.openSite)}</a>` : ""}</p>
 </div></div>
 </section>
 <section class="card" aria-labelledby="today">
@@ -262,7 +263,7 @@ ${state.changes.length ? `<ul class="plain" aria-labelledby="recent">${state.cha
 <p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
 ${state.user.role === "owner" ? `<a class="button quiet" href="/app/people">${e(w.people)}</a>` : ""}
 ${input.iPhone ? `<div class="note" id="home-screen"><strong>${e(w.homeScreenTitle)}</strong>${e(w.homeScreenText)}</div>` : ""}
-<p class="lead">${e(w.help(state.studio))}${state.studioEmail ? ` <a href="mailto:${e(state.studioEmail)}">${e(state.studioEmail)}</a>` : ""}</p>`;
+<p class="lead">${e(w.help(state.studio))}${state.studioEmail ? ` <a class="tap" href="mailto:${e(state.studioEmail)}">${e(state.studioEmail)}</a>` : ""}</p>`;
   return shell({ locale, nonce: input.nonce, title: state.client, body, path: "/app", signedIn: state.user.email });
 }
 
@@ -278,7 +279,7 @@ function exceptionRow(w: Words, n: number | "__N__", row: HoursForm["exceptions"
 <label for="${id}_from">${e(w.from)}</label><input id="${id}_from" name="ex_from_${n}" type="date" value="${e(row?.from ?? "")}">
 <label for="${id}_to">${e(w.to)}</label><input id="${id}_to" name="ex_to_${n}" type="date" value="${e(row?.to ?? "")}" aria-describedby="${id}_to_hint">
 <p class="hint" id="${id}_to_hint">${e(w.toHint)}</p>
-<label for="${id}_kind">${e(w.closedThen)} / ${e(w.openThen)}</label>
+<label for="${id}_kind">${e(w.thoseDays)}</label>
 <select id="${id}_kind" name="ex_kind_${n}" data-kind><option value="closed"${row?.kind !== "open" ? " selected" : ""}>${e(w.closedThen)}</option><option value="open"${row?.kind === "open" ? " selected" : ""}>${e(w.openThen)}</option></select>
 <div class="times"><div><label for="${id}_open">${e(w.opens)}</label><input id="${id}_open" name="ex_open_${n}" type="time" value="${e(row?.open ?? "")}"></div><div><label for="${id}_close">${e(w.closes)}</label><input id="${id}_close" name="ex_close_${n}" type="time" value="${e(row?.close ?? "")}"></div></div>
 <label for="${id}_note">${e(w.note)}</label><input id="${id}_note" name="ex_note_${n}" type="text" maxlength="60" value="${e(row?.note ?? "")}" aria-describedby="${id}_note_hint">
@@ -306,7 +307,7 @@ ${problem ? `<p class="problem" id="${day}_problem" role="alert">${e(problem)}</
   }).join("");
   const rows = form.exceptions.map((row, i) => exceptionRow(w, i, row, problemText(w, problems, { exception: i }), w.exception(i + 1))).join("");
   const next = form.exceptions.length;
-  const body = `<p><a href="/app">← ${e(w.back)}</a></p>
+  const body = `<p><a class="tap" href="/app">← ${e(w.back)}</a></p>
 <h1>${e(w.hoursTitle)}</h1>
 <p class="lead">${e(w.hoursLead)}</p>
 ${input.unread ? `<div class="note" role="status">${e(w.hoursStart)}</div>` : ""}
@@ -336,7 +337,7 @@ export function peoplePage(input: { locale: AppLocale; nonce: string; state: Cli
   const { locale, state } = input;
   const w = WORDS[locale];
   const problem = input.problem === "email" ? w.notAnEmail : input.problem === "taken" ? w.emailTaken : "";
-  const body = `<p><a href="/app">← ${e(w.back)}</a></p>
+  const body = `<p><a class="tap" href="/app">← ${e(w.back)}</a></p>
 <h1>${e(w.peopleTitle)}</h1>
 <p class="lead">${e(w.peopleLead)}</p>
 ${input.done === "invited" ? `<div class="note good" role="status"><strong>${e(w.invited(input.invited ?? state.staff?.email ?? ""))}</strong></div>` : ""}
@@ -354,5 +355,5 @@ ${problem ? `<p class="problem" id="staff-problem" role="alert">${e(problem)}</p
 }
 
 export function messagePage(input: { locale: AppLocale; nonce: string; message: string }): string {
-  return shell({ locale: input.locale, nonce: input.nonce, title: input.message, body: `<h1>${e(input.message)}</h1><p><a href="/app">${e(WORDS[input.locale].back)}</a></p>`, path: "/app" });
+  return shell({ locale: input.locale, nonce: input.nonce, title: input.message, body: `<h1>${e(input.message)}</h1><p><a class="tap" href="/app">${e(WORDS[input.locale].back)}</a></p>`, path: "/app" });
 }

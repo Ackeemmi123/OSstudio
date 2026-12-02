@@ -70,6 +70,7 @@ export interface Words {
   from: string;
   to: string;
   toHint: string;
+  thoseDays: string;
   closedThen: string;
   openThen: string;
   note: string;
@@ -160,6 +161,7 @@ export const WORDS: Record<AppLocale, Words> = {
     from: "Alkaa",
     to: "Päättyy",
     toHint: "Jätä tyhjäksi, jos poikkeus on yhden päivän.",
+    thoseDays: "Niinä päivinä",
     closedThen: "Suljettu",
     openThen: "Avoinna eri aikaan",
     note: "Muistiinpano",
@@ -269,6 +271,7 @@ export const WORDS: Record<AppLocale, Words> = {
     from: "Från",
     to: "Till",
     toHint: "Lämna tomt om undantaget gäller en dag.",
+    thoseDays: "De dagarna",
     closedThen: "Stängt",
     openThen: "Öppet andra tider",
     note: "Anteckning",
@@ -378,6 +381,7 @@ export const WORDS: Record<AppLocale, Words> = {
     from: "From",
     to: "To",
     toHint: "Leave empty if the exception is for one day.",
+    thoseDays: "On those days",
     closedThen: "Closed",
     openThen: "Open at other times",
     note: "Note",

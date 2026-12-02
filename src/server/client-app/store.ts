@@ -53,9 +53,18 @@ function clientBuildDeps(db: SupabaseClient, context: ClientPublishContext): Bui
   };
 }
 
-/** For the end-to-end tests: a hosting that writes each deployment's files to a folder, where the test reads them. */
+/**
+ * For the end-to-end tests: a hosting that writes each deployment's files to a folder, where the test reads them.
+ * Beside the files it notes which project the deployment is in (.project) and when it became the live one (.at).
+ */
 function folderHosting(folder: string): ClientPublishDeps["hosting"] {
   const uploads = new Map<string, Uint8Array>();
+  const live = (projectId: string, id: string) => {
+    mkdirSync(path.join(folder, "sites", id), { recursive: true });
+    writeFileSync(path.join(folder, "sites", id, ".project"), projectId);
+    writeFileSync(path.join(folder, "sites", id, ".at"), String(Date.now()));
+    writeFileSync(path.join(folder, "sites", "latest.json"), JSON.stringify({ id, projectId }));
+  };
   return {
     upload: async (body) => {
       const sha = createHash("sha1").update(body).digest("hex");
@@ -69,13 +78,11 @@ function folderHosting(folder: string): ClientPublishDeps["hosting"] {
         mkdirSync(path.dirname(target), { recursive: true });
         writeFileSync(target, uploads.get(file.sha)!);
       }
-      writeFileSync(path.join(folder, "sites", "latest.json"), JSON.stringify({ id, projectId }));
+      live(projectId ?? "prj_test", id);
       return { id, url: `https://${id}.example.test`, projectId: projectId ?? "prj_test", readyState: "READY" };
     },
     waitReady: async () => undefined,
-    promote: async (projectId, deploymentId) => {
-      writeFileSync(path.join(folder, "sites", "latest.json"), JSON.stringify({ id: deploymentId, projectId }));
-    },
+    promote: async (projectId, deploymentId) => live(projectId, deploymentId),
   };
 }
 
