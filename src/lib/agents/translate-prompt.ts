@@ -8,7 +8,7 @@ import { utf8Bytes } from "./pricing";
 import { translateModelOutput, type TranslateInput } from "./translate";
 
 /** Recorded on every run. Change it whenever the instructions or the message format change. */
-export const TRANSLATE_PROMPT_VERSION = "translate-2026-12-01.1";
+export const TRANSLATE_PROMPT_VERSION = "translate-2026-12-02.1";
 
 export const TRANSLATE_SYSTEM_PROMPT = `You translate website texts at a small web design studio in Finland. The texts are written and checked in the site's main language. You write the missing versions in the other languages of the site. A person at the studio sees each translation beside the original and decides whether to take it.
 
@@ -18,6 +18,7 @@ How to translate:
 - Keep names as they are: the business, people, products, brands, places without an official name in the target language, and titles of books, works, courses and events. Use another language's form only for a place or an official body that has a known official name in that language (for example Turku is Åbo in Swedish). When you keep or change a name and a reader could wonder why, say so in note, in English; otherwise leave note empty.
 - Each text has a maximum length in characters. Stay within it; a heading stays about as short as the original. A translation over the limit is thrown away.
 - Stand-ins such as {{P1}} replace a name, email address or phone number that is not shown to you. Keep every stand-in exactly as it is, as many times as the original has it.
+- Keep times in the 24-hour form the original uses (9–17 stays 9–17, never 9 am–5 pm), and keep dates, prices and other numbers exactly as they are.
 - Keep line breaks that separate paragraphs. Keep words in brackets as they are.
 - A path ending in .slug is a web address: lower-case a to z, digits and single hyphens only, no å, ä or ö.
 - A path ending in .emphasis is the last words of the heading of the same section, set apart: translate it so that it is exactly the end of that heading's translation.
