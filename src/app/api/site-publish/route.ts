@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       { specId: body.specId, domain, origin: new URL(request.url).origin, actor, studioId },
       {
         load,
-        build: (context, formAction, siteUrl) => buildSite({ studioId, specVersion: context.spec.version, spec: context.spec.spec, production: { formAction, siteUrl, approvedBy: context.approval?.name, approvedOn: context.approval?.on }, clientContent: context.clientContent?.content }, buildDeps(asUser, asServer, studioId, context.spec.clientId)),
+        build: (context, formAction, siteUrl) => buildSite({ studioId, specVersion: context.spec.version, spec: context.spec.spec, production: { formAction, siteUrl, approvedBy: context.approval?.name, approvedOn: context.approval?.on }, clientContent: context.clientContent?.content, shopRead: context.clientContent?.shopRead }, buildDeps(asUser, asServer, studioId, context.spec.clientId)),
         hosting,
         record: async (publication) => {
           const { error } = await asServer.rpc("record_site_publication", { p_publication: publication });

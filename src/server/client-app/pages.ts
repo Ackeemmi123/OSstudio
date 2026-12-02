@@ -11,6 +11,7 @@
  */
 import { DAYS, drawnHours, hoursOn, rangeText, type ClientHours, type Day, type HoursProblem } from "@/lib/client-app/hours";
 import type { ClientAppState } from "./contract";
+import { OFFER_WORDS } from "./words-offers";
 import { APP_LOCALES, WORDS, type AppLocale, type Words } from "./words";
 
 export function escapeHtml(value: string): string {
@@ -85,9 +86,12 @@ p{margin:.5rem 0}
 a{color:var(--ink);text-underline-offset:.2em}
 a.tap{display:inline-flex;align-items:center;min-height:2.75rem;min-width:2.75rem}
 label{display:block;font-weight:600;margin:.75rem 0 .25rem}
-input[type=email],input[type=text],input[type=time],input[type=date],select{width:100%;min-height:3rem;padding:.5rem .75rem;font:inherit;color:var(--ink);background:var(--white);border:2px solid var(--line);border-radius:.6rem}
+input[type=email],input[type=text],input[type=time],input[type=date],input[type=file],select,textarea{width:100%;min-height:3rem;padding:.5rem .75rem;font:inherit;color:var(--ink);background:var(--white);border:2px solid var(--line);border-radius:.6rem}
+textarea{min-height:6rem;resize:vertical}
+img.photo{display:block;max-width:100%;height:auto;border-radius:.6rem;margin:.5rem 0}
+.buttons{display:grid;gap:.75rem;margin:1rem 0}.buttons .button{margin:0}
 input.code{font-size:1.6rem;letter-spacing:.3em;text-align:center}
-input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 button,.button{display:flex;align-items:center;justify-content:center;width:100%;min-height:3rem;padding:.6rem 1rem;font:inherit;font-weight:650;color:var(--cloud);background:var(--ink);border:2px solid var(--ink);border-radius:.75rem;text-decoration:none;cursor:pointer;margin:.75rem 0 0}
 button.quiet,.button.quiet{background:transparent;color:var(--ink);border-color:var(--line)}
 button.small{width:auto;min-height:2.75rem;min-width:2.75rem;margin:0}
@@ -144,6 +148,33 @@ const SCRIPT = `
     var note=document.getElementById('working');if(note)note.hidden=false;
     form.querySelectorAll('button').forEach(function(button){button.disabled=true;});
   });});
+  var share=document.getElementById('share');
+  if(share){
+    var text=share.getAttribute('data-text')||'',url=share.getAttribute('data-url')||'',photo=share.getAttribute('data-photo'),file=null;
+    var go=document.getElementById('share-go'),copy=document.getElementById('share-copy'),copied=document.getElementById('share-done');
+    if(photo&&window.fetch&&window.File){fetch(photo,{credentials:'same-origin'}).then(function(r){return r.ok?r.blob():null;}).then(function(b){if(b)file=new File([b],'photo.'+(b.type.split('/')[1]||'jpg').replace('jpeg','jpg'),{type:b.type});}).catch(function(){});}
+    if(navigator.share&&go){go.hidden=false;go.addEventListener('click',function(){
+      var data={text:text,url:url};
+      if(file&&navigator.canShare&&navigator.canShare({files:[file]}))data.files=[file];
+      navigator.share(data).catch(function(){});
+    });}
+    if(navigator.clipboard&&copy){copy.hidden=false;copy.addEventListener('click',function(){navigator.clipboard.writeText(text+'\n'+url).then(function(){if(copied)copied.hidden=false;}).catch(function(){});});}
+  }
+  // A phone's photo is made smaller before it is sent (at most 2000 px a side, JPEG), so it fits what the server takes. Without this the file goes as it is.
+  document.querySelectorAll('input[type=file][data-photo]').forEach(function(input){input.addEventListener('change',function(){
+    var picked=input.files&&input.files[0];
+    if(!picked||!window.createImageBitmap||!window.DataTransfer||!/^image\/(jpeg|png|webp)$/.test(picked.type))return;
+    createImageBitmap(picked,{imageOrientation:'from-image'}).then(function(bitmap){
+      var scale=Math.min(1,2000/Math.max(bitmap.width,bitmap.height));
+      if(scale===1&&picked.size<=2500000)return;
+      var canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+      canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+      canvas.toBlob(function(blob){
+        if(!blob)return;
+        var list=new DataTransfer();list.items.add(new File([blob],'photo.jpg',{type:'image/jpeg'}));input.files=list.files;
+      },'image/jpeg',0.85);
+    }).catch(function(){});
+  });});
   var hint=document.getElementById('home-screen');
   if(hint&&(window.navigator.standalone||window.matchMedia('(display-mode: standalone)').matches))hint.hidden=true;
 })();`;
@@ -158,7 +189,7 @@ interface Shell {
   signedIn?: string;
 }
 
-function shell({ locale, nonce, title, body, path, signedIn }: Shell): string {
+export function shell({ locale, nonce, title, body, path, signedIn }: Shell): string {
   const w = WORDS[locale];
   const languages = APP_LOCALES.filter((other) => other !== locale)
     .map((other) => `<button class="quiet" name="lang" value="${other}" lang="${other}">${e(WORDS[other].language)}</button>`)
@@ -238,9 +269,17 @@ export function homePage(input: { locale: AppLocale; nonce: string; state: Clien
   const week = state.hours ? drawnHours(state.hours, locale, today) : null;
   const specHours = state.site?.specHours ? (state.site.specHours[locale] ?? state.site.specHours[state.site.locale] ?? "") : "";
   const refused = refusal(w, input.refused);
-  const changeText = (change: ClientAppState["changes"][number]) => (change.status === "failed" ? w.failed : change.kind === "undo" ? w.undid : w.changed);
+  const o = OFFER_WORDS[locale];
+  // What a change was about, when the database says: the hours, the offers, the products, or several.
+  const changeText = (change: ClientAppState["changes"][number]) => {
+    if (change.status === "failed") return w.failed;
+    if (change.kind === "undo") return w.undid;
+    const what = change.what ?? ["hours"];
+    return what.length !== 1 ? o.changedSite : what[0] === "offers" ? o.changedOffers : what[0] === "products" ? o.changedProducts : w.changed;
+  };
+  const done = input.done === "undone" ? w.undone : w.published;
   const body = `<h1 class="sr">${e(state.client)}</h1>
-${input.done ? `<div class="note good" role="status"><strong>${e(input.done === "undone" ? w.undone : w.published)}</strong></div>` : ""}
+${input.done ? `<div class="note good" role="status"><strong>${e(done)}</strong></div>` : ""}
 ${input.done === "published" ? `<div class="note"><strong>${e(w.googleTitle)}</strong>${e(w.googleText)} <a class="tap" href="https://business.google.com/" rel="noopener noreferrer" target="_blank">${e(w.googleLink)}</a></div>` : ""}
 ${refused ? `<div class="note bad" role="alert"><strong>${e(refused)}</strong></div>` : ""}
 ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.publishingOff)}</strong></div>` : ""}
@@ -255,7 +294,7 @@ ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.
 ${todays !== undefined ? `<p class="big">${e(todays ? w.openToday(rangeText(todays, locale)) : w.closedToday)}</p>` : ""}
 ${week ? `<dl class="week">${week.lines.map((line) => `<dt>${e(line.days)}</dt><dd>${e(line.time)}</dd>`).join("")}</dl>${week.notices.map((notice) => `<p>${e(notice)}</p>`).join("")}` : `${specHours ? `<p>${e(specHours).replace(/\n/g, "<br>")}</p>` : ""}<p class="hint">${e(w.hoursFromSite)}</p>`}
 </section>
-<a class="button main" href="/app/hours">${e(w.hoursButton)}</a>
+<nav class="buttons" aria-label="${e(state.client)}"><a class="button main" href="/app/hours">${e(w.hoursButton)}</a><a class="button main" href="/app/offers">${e(o.button)}</a></nav>
 <h2 id="recent">${e(w.recent)}</h2>
 ${state.changes.length ? `<ul class="plain" aria-labelledby="recent">${state.changes
     .map((change, i) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}${change.by ? ` · ${e(change.by)}` : ""}</span></span>${i === 0 && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)

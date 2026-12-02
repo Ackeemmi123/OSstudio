@@ -6,6 +6,7 @@
  * owners and members turn publishing off; viewers only look). Pure apart
  * from its deps.
  */
+import { shopReadFrom, type ShopRead } from "@/lib/client-app/shopify";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClientContent } from "@/lib/client-app/hours";
 import type { StudioClientApp, StudioClientAppAction } from "@/lib/client-app/studio";
@@ -87,7 +88,7 @@ export function parseStudioAction(body: Record<string, unknown>): StudioClientAp
  * shows now, read as the member. Null when the client keeps none, or when
  * the database has no client app yet. Throws when it cannot be read.
  */
-export async function liveClientContent(db: SupabaseClient, clientId: string): Promise<{ versionId: string; content: ClientContent } | null> {
+export async function liveClientContent(db: SupabaseClient, clientId: string): Promise<{ versionId: string; content: ClientContent; shopRead: ShopRead | null } | null> {
   const app = await db.from("client_apps").select("live_version_id").eq("client_id", clientId).maybeSingle();
   if (notReady(app.error)) return null;
   // Any other failure stops the publish: publishing without the client's hours would quietly put the old ones back.
@@ -96,5 +97,7 @@ export async function liveClientContent(db: SupabaseClient, clientId: string): P
   if (typeof versionId !== "string") return null;
   const version = await db.from("client_content_versions").select("content").eq("id", versionId).maybeSingle();
   if (version.error || !version.data?.content) throw new Error("The client's own content could not be read.");
-  return { versionId, content: version.data.content as ClientContent };
+  // What was last read from the client's shop, so the studio's publish shows the same prices and stock as the client's own.
+  const read = await db.from("client_shop_reads").select("read").eq("client_id", clientId).maybeSingle();
+  return { versionId, content: version.data.content as ClientContent, shopRead: read.error ? null : shopReadFrom(read.data?.read) };
 }

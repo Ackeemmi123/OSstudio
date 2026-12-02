@@ -3,16 +3,25 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { TRANSLATE_PROMPT_VERSION, translateBytes } from "@/lib/agents/translate-prompt";
+import type { TranslateInput } from "@/lib/agents/translate";
+import { worstCaseMicros } from "@/lib/agents/pricing";
 import type { ClientContent } from "@/lib/client-app/hours";
+import { shopReadFrom } from "@/lib/client-app/shopify";
 import { STORAGE_BUCKET } from "@/lib/site-assets/limits";
-import { formMailConfig, publishConfig, serverSupabase } from "@/server/config";
+import { callWithinBudget } from "@/server/agents/budgeted-call";
+import { MAX_RUNS_PER_HOUR } from "@/server/agents/intake-runner";
+import { SupabaseIntakeStore } from "@/server/agents/supabase-intake-store";
+import { agentModel, aiMonthlyBudget, formMailConfig, publishConfig, serverSupabase } from "@/server/config";
 import { sendWithResend } from "@/server/publish/forms";
 import { Vercel } from "@/server/publish/vercel";
 import { buildSite, type BuildDeps } from "@/server/site-builds/build";
 import { DOCUMENT_BUCKET } from "@/server/site-documents/upload";
 import { clientAppTestFolder } from "./config";
 import { ClientAppNotReady, type ClientAppState, type ClientAppStore, type CodeRequest } from "./contract";
+import { CLIENT_PHOTO_BUCKET, checkPhoto } from "./photos";
 import type { ClientPublishContext, ClientPublishDeps, StartRefusal, StartResult } from "./publish";
+import { translateForClient } from "./translate";
 
 type DbError = { code?: string; message?: string; details?: string | null } | null;
 
@@ -47,6 +56,9 @@ function clientBuildDeps(db: SupabaseClient, context: ClientPublishContext): Bui
     download: download(STORAGE_BUCKET),
     documents: async (ids) => context.documents.filter((document) => ids.includes(document.id)),
     downloadDocument: download(DOCUMENT_BUCKET),
+    // Only this client's own photos: the database listed them for this publish.
+    clientPhotos: async (ids) => (context.photos ?? []).filter((photo) => ids.includes(photo.id)),
+    downloadClientPhoto: download(CLIENT_PHOTO_BUCKET),
     now: () => new Date(),
     // Shipped with the server (next.config.ts outputFileTracingIncludes).
     font: (name) => new Uint8Array(readFileSync(path.join(process.cwd(), "design-systems/services/fonts", path.basename(name)))),
@@ -84,6 +96,32 @@ function folderHosting(folder: string): ClientPublishDeps["hosting"] {
     waitReady: async () => undefined,
     promote: async (projectId, deploymentId) => live(projectId, deploymentId),
   };
+}
+
+/**
+ * One call to the translation agent's model for a client's own text, accounted like every agent run: a run in
+ * the ledger, the studio's hourly limit, and the month's AI budget reserved before the call and settled after.
+ * Null when the call could not be made (no model, no budget, the Design agent busy with this client, a failure).
+ */
+async function translateCall(db: SupabaseClient, studioId: string, clientId: string, input: TranslateInput): Promise<unknown | null> {
+  const configured = agentModel();
+  const budget = aiMonthlyBudget();
+  if (!configured.ok || !budget.ok) return null;
+  const model = configured.model;
+  const needed = worstCaseMicros(model.model ?? "", translateBytes(input), model.maxOutputTokens.translate);
+  if (needed === null) return null;
+  const runs = new SupabaseIntakeStore(db, db, studioId, { id: "design", taskType: "design.translate" });
+  if ((await runs.runsSince(new Date(Date.now() - 3_600_000).toISOString())) >= MAX_RUNS_PER_HOUR) return null;
+  // No member asked: the client did, in the client app (the request is in its change log).
+  const run = await runs.insertRun({ clientId, idempotencyKey: `client_app.translate:${randomUUID()}`, attempt: 1, status: "running", requestedBy: null as unknown as string, inputs: [{ type: "client", id: clientId }], runner: model.runner, model: model.model, promptVersion: TRANSLATE_PROMPT_VERSION, blocker: null });
+  if (!run) return null;
+  const call = await callWithinBudget(runs, { runId: run.id, neededMicros: needed, capMicros: budget.capMicros, nowMs: Date.now() }, () => model.translateTexts(input, AbortSignal.timeout(60_000)));
+  if (call.kind !== "answered") {
+    await runs.finishRun(run.id, { status: "failed", error: { message: call.kind === "refused" ? call.message : call.error.message, retryable: true }, ...(call.kind === "failed" && call.spend ? { spend: call.spend } : {}) });
+    return null;
+  }
+  await runs.finishRun(run.id, { status: "succeeded", spend: call.spend });
+  return call.answer.output;
 }
 
 /** The client app's requests through the service role, which only the server holds. Null when the server has no database. */
@@ -136,6 +174,47 @@ export function clientAppStore(): ClientAppStore | null {
       if (!config.ok) return false;
       return sendWithResend(config.apiKey, config.from, mail).catch(() => false);
     },
+    translate: async (token, request) => {
+      let ids: { studioId: string; clientId: string } | null = null;
+      return translateForClient(request, {
+        begin: async (languages) => {
+          const { data, error } = await db.rpc("client_begin_translation", { p_token: token, p_languages: languages });
+          if (notReady(error)) throw new ClientAppNotReady();
+          if (error) return { ok: false, reason: error.code === "54000" ? "limit" : "signed_out" };
+          const begun = data as { studioId: string; clientId: string; client: string };
+          ids = { studioId: begun.studioId, clientId: begun.clientId };
+          return { ok: true, client: begun.client, industry: null };
+        },
+        call: async (input) => (ids ? translateCall(db, ids.studioId, ids.clientId, input) : null),
+        note: async (left) => {
+          await db.rpc("client_note_translation", { p_token: token, p_left: left });
+        },
+      });
+    },
+    addPhoto: async (token, photo) => {
+      const checked = checkPhoto(photo);
+      if (!checked.ok) return checked;
+      const id = randomUUID();
+      const { data, error } = await db.rpc("client_add_photo", { p_token: token, p_photo: { id, ...checked.measured, description: photo.description, consent: photo.consent, agreed: photo.agreed } });
+      if (notReady(error)) throw new ClientAppNotReady();
+      if (error) {
+        if (error.code === "42501") return { ok: false, reason: "signed_out" };
+        if (error.code === "54000") return { ok: false, reason: "limit" };
+        const detail = error.details ?? "";
+        return { ok: false, reason: detail === "consent" || detail === "description" || detail === "characters" || detail === "too_large" || detail === "dimensions" ? detail : "failed" };
+      }
+      const stored = await db.storage.from(CLIENT_PHOTO_BUCKET).upload((data as { storagePath: string }).storagePath, photo.bytes, { contentType: checked.measured.mimeType, upsert: false });
+      return stored.error ? { ok: false, reason: "failed" } : { ok: true, id };
+    },
+    photo: async (token, id) => {
+      const { data, error } = await db.rpc("client_photo", { p_token: token, p_photo: id });
+      if (notReady(error)) throw new ClientAppNotReady();
+      const found = data as { storagePath: string; mimeType: string } | null;
+      if (error || !found) return null;
+      const file = await db.storage.from(CLIENT_PHOTO_BUCKET).download(found.storagePath);
+      if (file.error || !file.data) return null;
+      return { body: new Uint8Array(await file.data.arrayBuffer()), mimeType: found.mimeType };
+    },
     publishing: () => {
       const hostingConfig = publishConfig();
       const hosting = testFolder ? folderHosting(testFolder) : hostingConfig.ok ? new Vercel(hostingConfig.token, hostingConfig.teamId) : null;
@@ -152,6 +231,7 @@ export function clientAppStore(): ClientAppStore | null {
               // The site is live, so it was approved; the name is on record while the approved build is kept.
               production: { formAction, siteUrl: context.address, approvedBy: context.approval?.name ?? "Approved before publishing", approvedOn: context.approval?.on ?? context.publishedOn },
               clientContent: context.content,
+              shopRead: shopReadFrom(context.shopRead),
             },
             clientBuildDeps(db, context),
           ),

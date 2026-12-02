@@ -76,14 +76,16 @@ export class FixtureModel implements AgentModel {
   /**
    * Translation: every text comes back as itself with the target language in
    * front ("Swedish: ..."), stand-ins kept. A text containing "FIXTURE_FAIL"
-   * makes it fail.
+   * makes it fail, and one containing "FIXTURE_INVENT" gets an invented name
+   * and number added.
    */
   async translateTexts(input: TranslateInput, signal: AbortSignal): Promise<ModelAnswer> {
     if (signal.aborted) throw new ModelError("The request took too long and was stopped.", true, "nothing");
     if (input.texts.some((t) => t.text.includes("FIXTURE_FAIL"))) throw new ModelError("The test provider was asked to fail.", true, "nothing");
     const characters = input.texts.reduce((sum, t) => sum + t.text.length, 0);
     const usage = { inputTokens: Math.ceil(characters / 4) + 1500, outputTokens: Math.ceil(characters / 3), cacheReadTokens: 0, cacheWriteTokens: 0 };
-    const translations = input.texts.map((t) => ({ path: t.path, text: `${t.language}: ${t.text}`.slice(0, t.maxLength), note: "" }));
+    // A text containing "FIXTURE_INVENT" comes back with a name and a number it never had, which the checks must refuse.
+    const translations = input.texts.map((t) => ({ path: t.path, text: (t.text.includes("FIXTURE_INVENT") ? `${t.language}: ${t.text.replace("FIXTURE_INVENT", "").trim()}, fråga Saarinen 24` : `${t.language}: ${t.text}`).slice(0, t.maxLength), note: "" }));
     return { output: { translations }, usage, servedBy: this.model };
   }
 

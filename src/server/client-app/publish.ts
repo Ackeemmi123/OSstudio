@@ -13,9 +13,12 @@
  * tested without them.
  */
 import { checkHours, todayInFinland, type ClientContent, type HoursProblem } from "@/lib/client-app/hours";
+import { checkOffers, checkProducts, type ContentProblem } from "@/lib/client-app/offers";
+import type { ShopRead } from "@/lib/client-app/shopify";
+import { safeOffer, safeProductNote } from "@/lib/client-app/translation-check";
 import { putOnHosting } from "@/server/publish/publish";
 import { HostingError, hostingProjectName, type Vercel } from "@/server/publish/vercel";
-import type { BuiltSite, StoredDocument, StoredImage } from "@/server/site-builds/build";
+import type { BuiltSite, StoredClientPhoto, StoredDocument, StoredImage } from "@/server/site-builds/build";
 
 /** What the database hands back when it opens a publish (private.client_publish_context). */
 export interface ClientPublishContext {
@@ -37,6 +40,9 @@ export interface ClientPublishContext {
   publishedOn: string;
   images: StoredImage[];
   documents: StoredDocument[];
+  /** The client's own photos from the app, and what was last read from their shop. Absent from a database without part 2. */
+  photos?: StoredClientPhoto[];
+  shopRead?: ShopRead | null;
 }
 
 /** Why the database did not open a publish, from its error. */
@@ -59,9 +65,10 @@ export interface ClientPublishDeps {
 export type ClientPublishOutcome =
   | { ok: true; ms: number }
   /** `problems`: what is wrong with the hours. `build`: the site's own build checks said no, in their words. */
-  | { ok: false; reason: StartRefusal | "build" | "hosting"; problems?: HoursProblem[]; checks?: string[] };
+  | { ok: false; reason: StartRefusal | "build" | "hosting"; problems?: HoursProblem[]; contentProblems?: ContentProblem[]; checks?: string[] };
 
-export type ClientPublishRequest = { kind: "hours"; hours: unknown } | { kind: "undo" };
+/** A change names the one kind of content it changes; the database keeps the others as they are. */
+export type ClientPublishRequest = { kind: "hours"; hours: unknown } | { kind: "offers"; offers: unknown } | { kind: "products"; products: unknown } | { kind: "undo" };
 
 /**
  * Publishes a change to the client's opening hours, or undoes the latest
@@ -72,6 +79,15 @@ export async function publishClientContent(token: string, request: ClientPublish
   let started: StartResult;
   if (request.kind === "undo") {
     started = await deps.startUndo(token);
+  } else if (request.kind === "offers") {
+    const checked = checkOffers(request.offers, todayInFinland(new Date(deps.now())));
+    if (!checked.ok) return { ok: false, reason: "invalid", contentProblems: checked.problems };
+    // Whatever the form carried: a translation that adds a name, number or address never reaches the site.
+    started = await deps.startChange(token, { offers: checked.offers.map((offer) => safeOffer(offer).offer) });
+  } else if (request.kind === "products") {
+    const checked = checkProducts(request.products, todayInFinland(new Date(deps.now())));
+    if (!checked.ok) return { ok: false, reason: "invalid", contentProblems: checked.problems };
+    started = await deps.startChange(token, { products: Object.fromEntries(Object.entries(checked.products).map(([id, note]) => [id, safeProductNote(note).note])) });
   } else {
     const checked = checkHours(request.hours, todayInFinland(new Date(deps.now())));
     if (!checked.ok) return { ok: false, reason: "invalid", problems: checked.problems };

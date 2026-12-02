@@ -170,7 +170,7 @@ switch is set on the server):
 
 Nothing here is on until all of these are done, in this order:
 
-1. The owner approves and applies the three migrations (below).
+1. The owner approves and applies the migrations (below).
 2. `CLIENT_APP_ENABLED=1` is set on the server. Unset, every address under
    `/app` and `/api/client-app` answers 404 and no Studio OS screen changes.
 3. The server already has what the app also needs: the Supabase service role,
@@ -189,13 +189,16 @@ e-mails and published sites to a folder, and works only with
 
 ## Migrations
 
-New files, applied nowhere. Apply them together and in order.
+New files, applied nowhere. Apply them together and in order. `100` to `300` are part 1; `400` to `600` are part 2.
 
 | File | Adds |
 | ---- | ---- |
 | `20261203000100_client_app_sign_in.sql` | Tables `client_apps` (the switches per client), `client_users`, `client_login_codes`, `client_sessions`, `client_changes` (the append-only log). Functions for the studio (`set_client_app`, `invite_client_owner`, `remove_client_user`) and, for the server only, sign-in and staff (`request_client_login_code`, `client_sign_in`, `client_sign_out`, `client_invite_staff`, `client_remove_staff`). |
 | `20261203000200_client_app_content.sql` | Tables `client_content_versions` and `client_publishes`; `client_apps.live_version_id`; two columns on `site_publications` (`started_by`, default `'studio'`, and `content_version_id`). The checks and the publish (`start_client_change`, `start_client_undo`, `finish_client_publish`, `fail_client_publish`), what the app shows (`client_app_state`), and `set_client_publishing`. Replaces `record_site_publication` (also stores the content version) and `restore_site_publication` (also moves the client's content back). |
 | `20261203000300_client_app_retention.sql` | Replaces `private.anonymise_client`: anonymising a client also deletes its client-app users, sessions, codes, log and content. |
+| `20261203000400_client_app_photos.sql` | The private bucket `client-photos` and the table `client_photos` (the file's measured type and size, the description, the confirmation as written, who gave it and when). `client_add_photo` and `client_photo`, for the server only. |
+| `20261203000500_client_app_offers_products.sql` | The checks for `offers` and `products` (replaces `private.client_content_problem`, now with the client so a photo's owner is checked). Replaces `start_client_change` (a change keeps the other kinds; what has run out is dropped), `private.client_publish_context` (adds the photos and the shop read) and `client_app_state` (adds offers, product notes, the shop and what each change changed). Table `client_shop_reads` with `record_client_shop_read`. `client_begin_translation` (the request in the log, 40 a day) and `client_note_translation` (the note to the studio). |
+| `20261203000600_client_app_photo_retention.sql` | Lets the storage purge take files from `client-photos`, and replaces `private.anonymise_client` again: anonymising a client also removes its photos (rows now, files by the purge) and its shop read. |
 
 Existing rows of `site_publications` get `started_by = 'studio'` and no
 content version. No other existing data changes.
@@ -206,6 +209,15 @@ the service role included. Studio members read `client_apps`, `client_users`,
 own studio; sessions and codes are readable by nobody.
 
 ## Tests
+
+Part 2 adds: `src/server/site-builds/client-offers.test.ts` (both designs,
+the unchanged build, a fixed clock for the last day and for "sold out
+today", the checks, the Shopify read), `src/server/client-app/translate.test.ts`
+(what a translation may add, the agent's checks, the check again at
+publish), and `tests/db/client-app-offers.test.ts` (two clients kept
+apart, the checks in the database, photos and their confirmation, the
+limits, anonymising, and an offer with a photo through the request handler:
+preview, publish, Share, a refused translation, Undo).
 
 - Unit (`npx vitest run`): `src/lib/client-app/hours.test.ts` (checks and
   wording), `src/server/site-builds/client-hours.test.ts` (both designs),
@@ -219,107 +231,174 @@ own studio; sessions and codes are readable by nobody.
   handler), `tests/db/client-app-studio.test.ts` (Studio OS's side).
 - End to end (`npm run test:e2e`): `tests/e2e/client-app.spec.ts`.
 
-## Part 2: offers, products and sharing (in progress)
+## Part 2: offers, products and sharing
 
-Part 2 adds offers and news, the client's own photo and text for shop
-products, "sold out today", a Shopify read and a Share button. **Only its
-first milestone is built: what a site build draws.** Nothing in the app can
-reach it yet, so a client still publishes opening hours and nothing else.
+Part 2 adds offers and news with photos, translation into the site's other
+languages, a Share button, and for shop clients product notes, "sold out
+today" and a read of their Shopify shop. **Built end to end: offers, photos,
+translation and Share. Built in the database, the checks and the site build,
+but without a screen yet: product notes, "sold out today" and the Shopify
+read.** See "What is left of part 2".
 
-### What is built
+Code, beside part 1's: `src/lib/client-app/offers.ts` (offers and product
+notes, their checks), `translation-check.ts` (what a translation may add),
+`shopify.ts` (the read); `src/server/client-app/offers.ts` (the Offers
+screen), `translate.ts`, `photos.ts`, `words-offers.ts`. Database:
+migrations `20261203000400` to `600`.
 
-Code: `src/lib/client-app/offers.ts` (offers, product notes, their checks),
-`src/lib/client-app/shopify.ts` (the read), and the drawing in
-`src/lib/site-spec/to-services.ts`, `src/server/site-builds/build.ts`,
-`design-systems/services` and `design-systems/association`.
+### Offers and news
 
-- **The content's shape.** Beside `hours`, a content version may hold
-  `offers` (a list) and `products` (notes by the spec's product id). An
-  offer has an id, a first and a last day, the language the client wrote in,
-  and its words per language: a title, an optional short text, and the
-  photo's description when it has a photo. A language whose translation did
-  not pass the checks is simply absent, and the offer is not shown in it.
-- **The checks in the app's own code** (`checkOffers`, `checkProducts`):
-  only the known fields, a last day not before the first, not ended, at most
-  a year ahead, at most 3 offers, a title of at most 80 characters, a text
-  of at most 300, a photo description of at most 160, no `<`, `>`, control
-  or invisible characters, a description for every photo, and a "sold out"
-  mark for today only. **The database does not repeat them yet**, so they
-  are not yet a gate.
-- **Offers on the home page, in both designs,** under "Ajankohtaista" /
-  "Aktuellt" / "News and offers", each with its dates ("Voimassa 2.–8.12.",
-  "Gäller 2–8.12", "Valid 2–8 Dec"). An offer is left out by every build
-  after its last day, in Finnish time.
-- **Product notes in the company design's shop pages:** the client's short
-  text in place of the product's first paragraph, their photo in place of
-  its picture, and every size "sold out" on the day of the mark only.
-- **The Shopify read.** `readShopify` fetches the shop's public product list
-  (`https://<shop>/products.json`) and its currency
-  (`https://<shop>/meta.json`), with no key and with GET requests only. At
-  build time the shop's price and "can be bought" win over the spec's for
-  the variants the list knows, matched by the variant number the buy links
-  already use. Prices are used only when the shop says its currency is EUR,
-  and only when the read is of the shop the spec names.
-- **The client's photos in a build.** A build takes them through
-  `BuildDeps.clientPhotos` and turns them into WebP at the site's widths
-  with the existing picture step. Nothing provides them yet.
-- **A site without offers or product notes is byte for byte what it was.**
-  The offers' styles are added to a stylesheet only when the site shows
-  offers.
+On **Offers** (`/app/offers`) the client sees the offers on the site now,
+each with **Remove**, and a form for a new one: a title (80 characters), an
+optional short text (300), a first and a last day, and an optional photo.
+At most three offers that have not ended.
 
-Tests: `src/server/site-builds/client-offers.test.ts` (both designs, the
-unchanged build, a fixed clock for the last day and for "sold out today",
-markup in a title, the checks, the read).
+1. The client writes in one language: the app's own when the site has it,
+   otherwise the site's main one. The form says which.
+2. **Translate and preview** stores the photo, asks the translation agent
+   for the site's other languages, and shows each translation beside the
+   client's own text. Nothing is on the site yet.
+3. **Publish** sends it through the one way to the site (below). After it,
+   the screen offers **Share**.
+
+Offers show on the home page of both designs under "Ajankohtaista" /
+"Aktuellt" / "News and offers", each with its dates ("Voimassa 2.–8.12.").
+Every build after an offer's last day leaves it out, and the next change
+of any kind drops it from the content.
+
+### Translation
+
+The client's text goes through the existing translation agent
+(`src/lib/agents/translate.ts`): the same request, with e-mail addresses and
+phone numbers replaced by stand-ins, the same instructions, the same model
+seam (`AgentModel.translateTexts`) and the same checks on the answer
+(nothing empty, stand-ins kept, the length, no instruction in brackets). The
+call is a run in the agents' ledger, inside the studio's hourly limit and
+the month's AI budget, like every agent call. The photo is never sent.
+
+On top of that, the **invented-facts check**
+(`src/lib/site-spec/invented-facts.ts`, used through
+`translation-check.ts`): every name, number, e-mail address and web address
+in a translation must be in the client's own text. A few equivalences are
+allowed, each only when the client's text has the same thing: a number in
+words or digits, weekdays, months and a few holidays, places with a known
+name in both languages (Turku and Åbo), and a name with or without a Finnish
+case ending.
+
+**A language whose translation does not pass is left out:** the offer is
+not shown in that language, the client is told on the preview, and the
+studio gets a note in the client's activity with the reason in the change
+log (`translation.left_out`).
+
+The preview carries the translations to the publish in the form's hidden
+fields, so **the publish runs the check again** on every offer
+(`safeOffer` in `publishClientContent`) and drops what does not pass,
+whatever the fields say.
+
+Limits: 40 translation requests a day per client. Each request is written
+to the change log with who asked (`translation.requested`).
+
+What the check does not catch: a single unknown word with a capital at the
+very start of a sentence is not treated as a name (a translation's first
+word always differs), and a translation that says something untrue without
+any name or number. It only runs in tests with a stand-in for the model; it
+has not been tried on real translations, so how often it refuses a good
+one is not known.
+
+### Photos
+
+A photo is uploaded with the offer. The server reads its bytes with the
+same reader the studio's uploads go through (`inspectImage`): a well-formed
+JPEG, PNG or WebP, at most 3 MB, 200 to 2560 pixels a side. The file name
+and the type the browser declares are not trusted. It needs a short
+description (160 characters), which becomes the alternative text and is
+translated like the texts, and a tick: "I have the right to use this photo,
+and the people in it agreed". **That sentence is stored as written, with
+who ticked it and when** (`client_photos.consent`, `consented_by`,
+`consented_at`, and the change log).
+
+The page's script makes a phone's photo smaller before it is sent (at most
+2000 pixels, JPEG), because the hosting takes about 4.5 MB per request.
+Without scripts a large photo is refused in words. When the site is built
+the photo becomes WebP at the site's widths, by the existing picture step.
+
+Files are in the private bucket `client-photos`. A photo is shown in the
+app only to its own client's signed-in users (`/app/photo/<id>`). 30 photos
+a day per client.
+
+### Share
+
+After an offer is published, the Offers screen shows **Share** with the
+text and the site's link ready. On a phone whose browser has a share sheet
+(`navigator.share`) the button opens it, with the photo when the browser
+allows files. Otherwise, and beside it, **Copy the text** and the link.
+Without scripts the text and the link are on the page to copy by hand.
+There is no Instagram or Meta connection. **Not tried on a real phone:**
+whether an iPhone's home-screen app shares the photo file, and what
+Instagram does with the text.
+
+### The one way to publish, with the new kinds
+
+Still `start_client_change` → build → `finish_client_publish`. What changed:
+
+- **A change names only the kind it changes** (`hours`, `offers` or
+  `products`). The database keeps the other kinds from the version that is
+  live, so changing the hours cannot lose an offer.
+- **The database repeats the checks** on offers and product notes: only the
+  known fields, real dates in order, not more than a year ahead, at most
+  three offers, the lengths, no `<`, `>`, control or invisible characters,
+  a description for every photo, "sold out" for today only, and **every
+  photo must be the same client's**.
+- **What has run out is dropped** from the new version: offers whose last
+  day has passed, and "sold out" marks of earlier days.
+- Undo works as before and puts back all kinds as they were.
+- The studio's own publish (`/api/site-publish`) builds with the client's
+  offers, photos and the last shop read too.
+
+### Products and Shopify (no screen yet)
+
+Built and tested below the screens:
+
+- The content may hold `products`: notes by the spec's product id, each the
+  client's own short text and photo (replacing the product's first
+  paragraph and picture on the shop pages) and `soldOutOn`, which marks
+  every size sold out on that day only.
+- `readShopify` reads a shop's public product list
+  (`https://<shop>/products.json`) and currency (`/meta.json`) with GET
+  requests and no key. At build time the shop's price and "can be bought"
+  win over the spec's for the variants it knows, matched by the variant
+  number the buy links use. Prices are used only for a shop in euros and
+  only for the shop the spec names. `client_shop_reads` keeps the last read.
 
 **The Shopify fixtures are not recordings.** `shopify.fixtures.ts` is
-written by hand in the shape of Shopify's public product JSON, with invented
-TEST products. No development store exists yet, so the read has never run
-against a live shop. Before it is relied on, check against a real store: the
-field names, that `price` includes VAT as the site states, that
-`/meta.json` gives the currency, and how a shop behind a custom domain
+written by hand in the shape of Shopify's public product JSON, with
+invented TEST products. No development store exists yet, so the read has
+never run against a live shop. Before it is relied on, check against a real
+store: the field names, that `price` includes VAT as the site states, that
+`/meta.json` gives the currency, and how a shop behind its own domain
 answers.
 
 ### What is left of part 2
 
-In the order to build it. Offers come first, then Share; products after.
-
-1. **Migrations, numbered from `20261203000400`** (none exists yet):
-   - `client_photos` and a private bucket for them: the file's measured
-     type and size, the description, and the consent ("I have the right to
-     use this photo, and the people in it agreed") stored as written, with
-     who and when. Functions that take the session token, as in part 1.
-   - Replace `private.client_content_problem` so the database repeats the
-     checks on `offers` and `products`, and checks that every photo id is
-     the same client's.
-   - Replace `start_client_change` so a change to one kind of content keeps
-     the others (today it accepts exactly `{"hours": …}`), and drops ended
-     offers and old "sold out" marks.
-   - `client_publish_context` and `client_app_state` hand out the offers,
-     the notes, the photos and the last shop read; a table for that read.
-   - A note to the studio when a language was left out, and a daily limit
-     on translation requests.
-   - Anonymising a client also removes its photos (through
-     `storage_purge_queue`) and its shop read.
-2. **The publish path** (`src/server/client-app/publish.ts`): new request
-   kinds for offers and products through the same `publishClientContent`;
-   the store provides `clientPhotos` to the build; the studio's own publish
-   (`/api/site-publish`) passes the photos and the shop read too.
-3. **Translation:** call `AgentModel.translateTexts` with the existing
-   prompt, within the monthly AI budget and the run ledger; keep the
-   existing checks (stand-ins, length, brackets) and add the invented-facts
-   check (`src/lib/site-spec/invented-facts.ts`) of each translation against
-   the client's own text. Run the check again at publish, since the preview
-   step carries the translations in the form. See "Choices made".
-4. **Photo upload:** type and size checked from the bytes
-   (`inspectImage`), at most 3 MB stored; the comfort script makes a phone
-   photo smaller before it is sent, because the hosting takes about 4.5 MB
-   per request.
-5. **Screens:** Offers (the list, the form, the translations before
-   publishing), Products for shop clients, the buttons on Home, and the
-   Share button with its "copy text" fallback. Fold People into Home to stay
-   at five screens.
-6. **Tests:** isolation for the new tables, the checks in the database, a
-   translation that adds a name, number or address, and the end-to-end walk.
+1. **The nightly rebuild** (the owner's decision of 2.12): when a client's
+   dated content has passed (an hours exception, an offer's last day, a
+   "sold out today" mark), the site is rebuilt and published that night
+   through the same checked way, started by "system", written to the log,
+   counted apart from the client's 20 a day, only for clients with the app
+   on, and only when what the site shows actually changes. Hooked into the
+   daily job. Not started.
+2. **The Products screen** for shop clients: the list with the shop's price
+   and stock (locked), "Sold out today", and the photo and short text per
+   product; the read of the shop when the screen opens and before a
+   publish (`record_client_shop_read` exists; nothing calls it yet); the
+   button on Home; Share after a product is published.
+3. **The end-to-end test** (`tests/e2e/client-app.spec.ts`) does not cover
+   offers yet. The same walk is tested through the app's request handler in
+   `tests/db/client-app-offers.test.ts`, without a browser.
+4. **People is still its own screen,** so with Products there would be six.
+   Fold it into Home.
+5. Not tried on a real phone: the photo made smaller in the browser, and
+   Share.
 
 ## Not built
 
@@ -408,11 +487,22 @@ built.
   shown whatever the currency.
 - **Offers sit on the home page only,** after the first section and before
   the shop's products.
-- Planned: **pressing "Translate and preview" is the client's own request
-  for AI translation,** recorded in the change log with who and when,
-  instead of a separate tick. The owner may prefer a stored tick.
-- Planned: **the client sees the translations but does not edit them.**
-- Planned: **weekdays, months, common holidays and places with an official
-  name in both languages** (Turku and Åbo) do not count as invented when the
-  client's text has the same one in its own language. Anything else new is
-  refused, so some good translations will be left out.
+- **Pressing "Translate and preview" is the client's own request for AI
+  translation,** recorded in the change log with who and when, instead of a
+  separate tick. The form says that AI translates and that the photo is not
+  sent. The owner may prefer a stored tick.
+- **The client sees the translations but does not edit them.**
+- **Weekdays, months, common holidays and places with an official name in
+  both languages** do not count as invented when the client's text has the
+  same one. Anything else new is refused, so some good translations will be
+  left out.
+- **An offer is published at once from the preview;** there is no saved
+  draft. Leaving the preview loses the text but keeps the stored photo.
+- **An offer cannot be edited, only removed and written again.**
+- **The photo's confirmation is one tick for both things** (the right to
+  use it, and the people in it), in the app's language, stored as shown.
+- **A photo that is no longer used is kept** until the client is
+  anonymised; there is no "delete photo".
+- **Share gives the site's home page as the link,** and the client's own
+  text, never a translation.
+- **An empty change publishes only when something has run out.**

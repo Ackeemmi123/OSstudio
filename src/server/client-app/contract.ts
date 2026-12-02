@@ -4,6 +4,8 @@
  * tests provide their own.
  */
 import type { ClientHours } from "@/lib/client-app/hours";
+import type { ClientOffer, ProductNotes } from "@/lib/client-app/offers";
+import type { TranslateOutcome, TranslationRequest } from "./translate";
 import type { ClientPublishDeps } from "./publish";
 
 /** What the app's screens show the signed-in user (public.client_app_state). */
@@ -17,8 +19,12 @@ export interface ClientAppState {
   /** A change is being published right now. */
   publishing: boolean;
   hours: ClientHours | null;
+  /** The offers and product notes in the version the site shows. Absent from a database without part 2. */
+  offers?: ClientOffer[];
+  products?: ProductNotes;
   canUndo: boolean;
-  changes: { kind: "change" | "undo"; status: "published" | "failed"; at: string; by: string | null }[];
+  /** `what`: which kinds of content the change changed ("hours", "offers", "products"). */
+  changes: { kind: "change" | "undo"; status: "published" | "failed"; at: string; by: string | null; what?: string[] }[];
   /** For the owner: the staff member, if there is one. */
   staff: { email: string } | null;
 }
@@ -34,6 +40,18 @@ export interface CodeRequest {
   studio?: string;
 }
 
+export interface NewPhoto {
+  bytes: Uint8Array;
+  /** What the browser said the file is. The bytes decide. */
+  declaredType: string;
+  description: string;
+  /** The confirmation as it was shown, and whether it was ticked. */
+  consent: string;
+  agreed: boolean;
+}
+
+export type PhotoRefusal = "signed_out" | "type" | "too_large" | "dimensions" | "description" | "characters" | "consent" | "limit" | "failed";
+
 /** The database is not ready for the client app (its migrations are not applied): treated like the app being off. */
 export class ClientAppNotReady extends Error {}
 
@@ -46,6 +64,12 @@ export interface ClientAppStore {
   inviteStaff: (token: string, email: string) => Promise<{ ok: true } | { ok: false; refused: "signed_out" | "email" | "taken" }>;
   removeStaff: (token: string) => Promise<boolean>;
   sendMail: (mail: { to: string; subject: string; text: string }) => Promise<boolean>;
+  /** Translates the client's own text into the site's other languages, checked (translate.ts). */
+  translate: (token: string, request: TranslationRequest) => Promise<TranslateOutcome>;
+  /** Stores a photo the client chose, after checking its bytes, with its description and the client's confirmation. */
+  addPhoto: (token: string, photo: NewPhoto) => Promise<{ ok: true; id: string } | { ok: false; reason: PhotoRefusal }>;
+  /** One of the signed-in user's own client's photos, to show it in the app. Null: not theirs, or gone. */
+  photo: (token: string, id: string) => Promise<{ body: Uint8Array; mimeType: string } | null>;
   /** What `publishClientContent` needs; null when the hosting is not set up. */
   publishing: () => ClientPublishDeps | null;
 }

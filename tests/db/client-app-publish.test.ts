@@ -56,9 +56,10 @@ describe("the checks cannot be skipped", () => {
     const cases: [string, unknown][] = [
       ["shape", null],
       ["shape", "Ti–La 7–15"],
-      ["shape", {}],
+      ["unchanged", {}],
       ["shape", { hours, published: true }],
-      ["shape", { hours, offers: [] }],
+      // "offers" and "products" are kinds of content since part 2; any other key is still refused.
+      ["shape", { hours, lunch: [] }],
       ["shape", { hours: { ...hours, status: "live" } }],
       ["shape", { hours: { week: { ...hours.week, holiday: null }, exceptions: [] } }],
       ["shape", { hours: { week: { mon: null }, exceptions: [] } }],

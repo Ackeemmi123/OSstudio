@@ -16,7 +16,7 @@ export interface PublishContext {
   /** Who approved that build on the link, and when (YYYY-MM-DD). */
   approval?: { name: string; on: string } | null;
   /** What the client keeps in the client app (their opening hours), drawn in place of the spec's own; `versionId` is recorded with the publication. */
-  clientContent?: { versionId: string; content: ClientContent } | null;
+  clientContent?: { versionId: string; content: ClientContent; shopRead?: import("@/lib/client-app/shopify").ShopRead | null } | null;
   /** The form key of the project's earlier publications, so form addresses stay the same. */
   formKey: string | null;
   /** Where the project's latest earlier publication is: its domain, or its lasting address on the hosting. */

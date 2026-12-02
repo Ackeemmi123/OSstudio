@@ -10,10 +10,13 @@
  * is tested without a server.
  */
 import { closedWeek, checkHours, hoursOn, todayInFinland, weekFromText, withoutPastExceptions, type ClientHours } from "@/lib/client-app/hours";
+import { withoutEndedOffers, type ContentLocale } from "@/lib/client-app/offers";
 import { APP_ICONS } from "./icons";
+import { emptyOfferForm, offerFormFrom, offerFormProblems, offerFromForm, offersPage, textsToTranslate, translationsFrom, writingLanguage, type OfferForm } from "./offers";
 import { codePage, formFromHours, formFromRequest, homePage, hoursFromForm, hoursPage, messagePage, peoplePage, signInPage, type HoursForm } from "./pages";
 import { publishClientContent, type ClientPublishOutcome, type ClientPublishRequest } from "./publish";
 import { ClientAppNotReady, type ClientAppState, type ClientAppStore } from "./contract";
+import { OFFER_WORDS } from "./words-offers";
 import { APP_LOCALES, WORDS, type AppLocale } from "./words";
 
 export const SESSION_COOKIE = "client_app_session";
@@ -82,7 +85,7 @@ function html(body: string, nonce: string, status = 200, extra: Record<string, s
     "Cache-Control": "no-store",
     "X-Robots-Tag": "noindex, nofollow",
     "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+    "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
   });
   for (const [key, value] of Object.entries(extra)) headers.append(key, value);
   return new Response(body, { status, headers });
@@ -137,7 +140,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
 
   if (request.method === "POST" && path === "language") {
     const chosen = field("lang");
-    const back = ["/app", "/app/hours", "/app/people"].includes(field("back")) ? field("back") : "/app";
+    const back = ["/app", "/app/hours", "/app/people", "/app/offers"].includes(field("back")) ? field("back") : "/app";
     return goTo(back, (APP_LOCALES as readonly string[]).includes(chosen) ? `${LANGUAGE_COOKIE}=${chosen}; Path=/app; SameSite=Lax; Max-Age=31536000` : undefined);
   }
 
@@ -172,7 +175,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const state = SESSION_TOKEN.test(token) ? await store.state(token) : null;
   if (!state) {
     if (request.method === "POST") return goTo("/app", token ? sessionCookie(request, null) : undefined);
-    if (!["", "hours", "people"].includes(path)) return notFound();
+    if (!["", "hours", "people", "offers"].includes(path)) return notFound();
     return html(signInPage({ locale, nonce }), nonce, 200, token ? { "Set-Cookie": sessionCookie(request, null) } : {});
   }
 
@@ -192,12 +195,29 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const hoursScreen = (formValues: HoursForm, outcome?: Extract<ClientPublishOutcome, { ok: false }>, status = 200) =>
     html(hoursPage({ locale, nonce, state, form: formValues, problems: outcome?.problems, refused: outcome && outcome.reason !== "invalid" ? outcome.reason : undefined, checks: outcome?.checks, unread: start.unread, canCloseToday }), nonce, status);
 
+  // Offers: the language the client writes in, the site's languages, and the offers that have not ended.
+  const written = writingLanguage(state, locale);
+  const siteLocales: ContentLocale[] = state.site?.locales ?? [];
+  const currentOffers = withoutEndedOffers(state.offers ?? [], today);
+  const offersScreen = (formValues: OfferForm, more: Partial<Parameters<typeof offersPage>[0]> = {}, status = 200) => html(offersPage({ locale, nonce, state, today, form: formValues, ...more }), nonce, status);
+
   if (request.method === "GET") {
     if (path === "") {
       const done = url.searchParams.get("done");
       return html(homePage({ locale, nonce, state, today, done: done === "published" || done === "undone" ? done : undefined, refused: url.searchParams.get("refused") ?? undefined, iPhone: /iPhone|iPad|iPod/.test(request.headers.get("user-agent") ?? "") }), nonce);
     }
     if (path === "hours") return hoursScreen(formFromHours(start.hours));
+    if (path === "offers") {
+      const done = url.searchParams.get("done");
+      return offersScreen(emptyOfferForm(written, today, crypto.randomUUID()), { done: done === "published" || done === "removed" ? done : undefined, share: url.searchParams.get("share") ?? undefined, refused: url.searchParams.get("refused") ?? undefined });
+    }
+    if (path.startsWith("photo/")) {
+      // Only the signed-in user's own client's photos; anything else is "not found".
+      const id = path.slice(6);
+      const photo = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) ? await store.photo(token, id) : null;
+      if (!photo) return notFound();
+      return new Response(Buffer.from(photo.body), { headers: { "Content-Type": photo.mimeType, "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox" } });
+    }
     if (path === "people" && state.user.role === "owner") {
       const done = url.searchParams.get("done");
       return html(peoplePage({ locale, nonce, state, done: done === "invited" || done === "removed" ? done : undefined }), nonce);
@@ -224,6 +244,43 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (outcome.ok) return goTo("/app?done=published");
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return hoursScreen(formFromHours(hours), outcome, 409);
+  }
+  if (path === "offers/edit") return offersScreen(offerFormFrom(form, written, crypto.randomUUID()));
+  if (path === "offers/preview") {
+    let formValues = offerFormFrom(form, written, crypto.randomUUID());
+    // A photo picked now is checked and stored first; one stored in an earlier step comes back by its id.
+    const file = form.get("file");
+    if (!formValues.photo && file instanceof File && file.size > 0) {
+      const added = await store.addPhoto(token, { bytes: new Uint8Array(await file.arrayBuffer()), declaredType: file.type, description: formValues.description, consent: OFFER_WORDS[locale].photoConsent, agreed: field("consent") === "1" });
+      if (!added.ok) {
+        if (added.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+        return offersScreen(formValues, { photoProblem: OFFER_WORDS[locale].photoProblems[added.reason] }, 422);
+      }
+      formValues = { ...formValues, photo: added.id };
+    }
+    if (!formValues.photo) formValues = { ...formValues, description: "" };
+    const problems = offerFormProblems(formValues, currentOffers, siteLocales, today);
+    if (problems.length) return offersScreen(formValues, { problems }, 422);
+    const translated = await store.translate(token, { from: formValues.language, to: siteLocales, texts: textsToTranslate(formValues) });
+    if (!translated.ok) {
+      if (translated.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+      return offersScreen(formValues, { refused: "translation_limit" }, 429);
+    }
+    return offersScreen({ ...formValues, translations: translationsFrom(translated.languages) }, { preview: { languages: translated.languages } });
+  }
+  if (path === "offers/publish") {
+    const formValues = offerFormFrom(form, written, crypto.randomUUID());
+    const outcome = await publish({ kind: "offers", offers: [...currentOffers.filter((offer) => offer.id !== formValues.id), offerFromForm(formValues, siteLocales)] }, startedAt);
+    if (outcome.ok) return goTo(`/app/offers?done=published&share=${formValues.id}`);
+    if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+    if (outcome.reason === "invalid") return offersScreen({ ...formValues, translations: {} }, { problems: outcome.contentProblems ?? [{ code: "shape" }] }, 422);
+    return offersScreen(formValues, { refused: outcome.reason, preview: { languages: {} } }, 409);
+  }
+  if (path === "offers/remove") {
+    const outcome = await publish({ kind: "offers", offers: currentOffers.filter((offer) => offer.id !== field("id")) }, startedAt);
+    if (outcome.ok) return goTo("/app/offers?done=removed");
+    if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+    return goTo(`/app/offers?refused=${outcome.reason}`);
   }
   if (path === "undo") {
     const outcome = await publish({ kind: "undo" }, startedAt);
