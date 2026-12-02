@@ -43,6 +43,11 @@ export interface AgentModel {
   warmText(input: WarmTextInput, signal: AbortSignal): Promise<ModelAnswer>;
   /** Translation: proposes the texts a spec's other languages lack, from its main language. */
   translateTexts(input: TranslateInput, signal: AbortSignal): Promise<ModelAnswer>;
+  /**
+   * Asks the provider whether it takes this server's key and model, without writing anything (token counting is not
+   * billed). Throws as a call would. A provider without AI has none.
+   */
+  ping?(signal: AbortSignal): Promise<void>;
 }
 
 export class ModelError extends Error {
