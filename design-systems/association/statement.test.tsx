@@ -20,7 +20,7 @@ describe("the accessibility statement", () => {
     expect(fi).toContain("Tämä seloste koskee verkkosivustoa Koivurannan puutarhayhdistys. Sivustosta vastaa Koivurannan puutarhayhdistys ry (TEST).");
     expect(fi).toContain("Sivusto täyttää WCAG 2.1 -ohjeiden A- ja AA-tason saavutettavuusvaatimukset osittain.");
     expect(fi).toContain("<strong>Ruudunlukijalla ei ole vielä tarkistettu (TEST).</strong> Syy:");
-    expect(fi).toContain("Seloste on laadittu 1.12.2026. Sivuston saavutettavuus arvioitiin viimeksi 1.12.2026. Arvio on itsearvio.");
+    expect(fi).toContain("Seloste on laadittu 1.12.2026. Sivuston saavutettavuus arvioitiin viimeksi 1.12.2026. Arvio on tehty itsearviona.");
     expect(fi).toContain("Automaattinen tarkistus (axe-core 4.10.3) kaikilla 17 sivulla, näytön leveyksillä 320, 390 ja 1280 pikseliä: ei virheitä.");
     expect(fi).toContain("Vastaamme 14 päivän kuluessa.");
     expect(fi).toContain('Palautteen käsittelee yhdistyksen hallitus. Voit käyttää lomaketta tai lähettää sähköpostia osoitteeseen <a href="mailto:hallitus@koivuranta.example">hallitus@koivuranta.example</a>.');
@@ -74,6 +74,14 @@ describe("the accessibility statement", () => {
     expect(withFacts({ assessed: "2026-11-01" })).toThrow(/before the statement was first made/);
     expect(withFacts({ feedbackEmail: "not an address" })).toThrow(/address for feedback/);
     expect(withFacts({ audit: undefined })).toThrow(/needs its audit result/);
+    // The red team's holes (2.12): "fully" with a result that is not a count, no pages checked, or a day still to come.
+    const fully = { compliance: "full" as const, exceptions: [], checks: ["automated" as const, "keyboard" as const, "reflow" as const, "content" as const, "screenreader" as const] };
+    expect(withFacts({ ...fully, audit: { ...facts.audit!, failures: Number.NaN } })).toThrow(/whole number, zero or more/);
+    expect(withFacts({ ...fully, audit: { ...facts.audit!, failures: -2 } })).toThrow(/whole number, zero or more/);
+    expect(withFacts({ ...fully, audit: { ...facts.audit!, failures: 0.5 } })).toThrow(/whole number, zero or more/);
+    expect(withFacts({ ...fully, audit: { ...facts.audit!, pages: 0 } })).toThrow(/at least one page/);
+    expect(withFacts({ ...fully, audit: { ...facts.audit!, widths: [] } })).toThrow(/screen widths/);
+    expect(withFacts({ ...fully, assessed: "2099-01-01" })).toThrow(/not come yet/);
     // A site with every check by a person and no known gap can say "fully".
     const full = build(spec, { ...options, accessibility: { ...facts, compliance: "full", exceptions: [], checks: ["automated", "keyboard", "reflow", "content", "screenreader"] } });
     expect(full.find((file) => file.path === "saavutettavuusseloste/index.html")!.text).toContain("Emme ole löytäneet sivustolta sisältöä, joka ei olisi saavutettavaa.");

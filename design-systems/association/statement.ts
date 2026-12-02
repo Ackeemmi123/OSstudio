@@ -85,7 +85,7 @@ const WORDS: Record<Locale, Words> = {
     link: "Saavutettavuusseloste",
     description: (site) => `Sivuston ${site} saavutettavuusseloste: saavutettavuuden tila, puutteet ja palautteen antaminen.`,
     about: (address, organisation) => `Tämä seloste koskee verkkosivustoa ${address}. Sivustosta vastaa ${organisation}.`,
-    law: "Saavutettavuuden vaatimukset tulevat laista digitaalisten palvelujen tarjoamisesta (306/2019).",
+    law: "Saavutettavuusvaatimukset perustuvat lakiin digitaalisten palvelujen tarjoamisesta (306/2019).",
     stateHeading: "Saavutettavuuden tila",
     state: {
       full: "Sivusto täyttää WCAG 2.1 -ohjeiden A- ja AA-tason saavutettavuusvaatimukset.",
@@ -98,14 +98,14 @@ const WORDS: Record<Locale, Words> = {
     instead: "Näin saat tiedon muuten:",
     howHeading: "Näin saavutettavuus arvioitiin",
     made: (prepared, assessed) => (prepared === assessed ? `Seloste on laadittu ${prepared}.` : `Seloste on laadittu ${prepared} ja päivitetty ${assessed}.`) + ` Sivuston saavutettavuus arvioitiin viimeksi ${assessed}.`,
-    method: { self: "Arvio on itsearvio.", external: "Arvion on tehnyt ulkopuolinen asiantuntija." },
+    method: { self: "Arvio on tehty itsearviona.", external: "Arvion on tehnyt ulkopuolinen asiantuntija." },
     checks: {
       keyboard: "Jokainen sivu käytiin läpi pelkällä näppäimistöllä: kaikkiin linkkeihin, painikkeisiin ja kenttiin pääsee, ja kohdistus näkyy jokaisessa.",
       reflow: "Sivut toimivat 320 pikselin levyisellä näytöllä ilman vaakavieritystä.",
       screenreader: "Sivut käytiin läpi ruudunlukijalla.",
       content: "Kuvien tekstivastineet, otsikot ja linkkien tekstit tarkistettiin käsin.",
     },
-    automated: (tool, pages, widths, failures) => `Automaattinen tarkistus (${tool}) kaikilla ${pages} sivulla, näytön leveyksillä ${widths} pikseliä: ${failures ? `${failures} virhettä` : "ei virheitä"}.`,
+    automated: (tool, pages, widths, failures) => `Automaattinen tarkistus (${tool}) kaikilla ${pages} sivulla, näytön leveyksillä ${widths} pikseliä: ${failures ? (failures === 1 ? "1 virhe" : `${failures} virhettä`) : "ei virheitä"}.`,
     and: "ja",
     feedbackHeading: "Anna palautetta saavutettavuudesta",
     feedback: `Huomasitko sivustolla saavutettavuuspuutteen? Kerro siitä meille. Vastaamme ${REPLY_DAYS} päivän kuluessa.`,
@@ -171,7 +171,7 @@ const WORDS: Record<Locale, Words> = {
       screenreader: "The pages were gone through with a screen reader.",
       content: "Text alternatives of pictures, headings and link texts were checked by hand.",
     },
-    automated: (tool, pages, widths, failures) => `An automated check (${tool}) of all ${pages} pages, at screen widths of ${widths} pixels: ${failures ? `${failures} failures` : "no failures"}.`,
+    automated: (tool, pages, widths, failures) => `An automated check (${tool}) of all ${pages} pages, at screen widths of ${widths} pixels: ${failures ? (failures === 1 ? "1 failure" : `${failures} failures`) : "no failures"}.`,
     and: "and",
     feedbackHeading: "Give feedback on accessibility",
     feedback: `Did you notice something on the site that is not accessible? Tell us. We reply within ${REPLY_DAYS} days.`,
@@ -193,8 +193,13 @@ export function finnishDate(day: string): string {
   return `${Number(match[3])}.${Number(match[2])}.${match[1]}`;
 }
 
+/** Today's date in Finland, YYYY-MM-DD: a statement cannot be assessed on a later day. */
+function helsinkiToday(): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Helsinki", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
 /** Refuses facts that would make a statement wrong: a missing language, a bad date or address, or "fully" with known failures. */
-export function checkFacts(facts: AccessibilityFacts, locales: readonly Locale[]): void {
+export function checkFacts(facts: AccessibilityFacts, locales: readonly Locale[], today: string = helsinkiToday()): void {
   for (const locale of locales) if (!facts.organisation[locale]?.trim()) throw new Error(`The accessibility statement needs the organisation's name in ${locale}.`);
   for (const day of [facts.prepared, facts.assessed]) {
     const match = day.match(ISO_DAY);
@@ -202,8 +207,16 @@ export function checkFacts(facts: AccessibilityFacts, locales: readonly Locale[]
     if (!parsed || parsed.toISOString().slice(0, 10) !== day) throw new Error(`The accessibility statement has a date that is not a day: ${day}`);
   }
   if (facts.assessed < facts.prepared) throw new Error("The site cannot be assessed before the statement was first made.");
+  if (facts.assessed > today) throw new Error(`The site cannot be stated as assessed on a day that has not come yet: ${facts.assessed}`);
   if (!EMAIL.test(facts.feedbackEmail)) throw new Error(`The accessibility statement needs an address for feedback: ${facts.feedbackEmail}`);
   if (facts.checks.includes("automated") !== !!facts.audit) throw new Error("An automated check in the accessibility statement needs its audit result, and an audit result needs the check.");
+  if (facts.audit) {
+    // A result that is not a count (NaN, below zero, no pages) would let "fully" through and print nonsense.
+    const { pages, failures, widths } = facts.audit;
+    if (!Number.isInteger(pages) || pages < 1) throw new Error("An automated check in the accessibility statement must have checked at least one page.");
+    if (!Number.isInteger(failures) || failures < 0) throw new Error("An automated check's failures must be a whole number, zero or more.");
+    if (!widths.length || widths.some((width) => !Number.isInteger(width) || width < 1)) throw new Error("An automated check must name the screen widths it ran at.");
+  }
   if (facts.compliance === "full" && (facts.exceptions.length || (facts.audit?.failures ?? 0) > 0)) {
     throw new Error("A site with known failures or exceptions cannot be stated to meet the requirements fully.");
   }
