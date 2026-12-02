@@ -428,7 +428,8 @@ begin
     select * into v_live from public.site_publications where client_id = v_user.client_id and status = 'live';
     select spec into v_spec from public.site_specs where id = v_live.spec_id;
   end if;
-  select * into v_last from public.client_publishes where client_id = v_user.client_id and status = 'published' order by finished_at desc, started_at desc limit 1;
+  -- The client's own latest change or Undo; a nightly rebuild (part 7) is not one.
+  select * into v_last from public.client_publishes where client_id = v_user.client_id and status = 'published' and kind <> 'refresh' order by finished_at desc, started_at desc limit 1;
   select content into v_content from public.client_content_versions where id = v_app.live_version_id;
   return jsonb_build_object(
     'user', jsonb_build_object('email', v_user.email, 'role', v_user.role),

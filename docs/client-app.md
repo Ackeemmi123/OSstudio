@@ -189,7 +189,7 @@ e-mails and published sites to a folder, and works only with
 
 ## Migrations
 
-New files, applied nowhere. Apply them together and in order. `100` to `300` are part 1; `400` to `600` are part 2.
+New files, applied nowhere. Apply them together and in order. `100` to `300` are part 1; `400` to `700` are part 2.
 
 | File | Adds |
 | ---- | ---- |
@@ -199,6 +199,7 @@ New files, applied nowhere. Apply them together and in order. `100` to `300` are
 | `20261203000400_client_app_photos.sql` | The private bucket `client-photos` and the table `client_photos` (the file's measured type and size, the description, the confirmation as written, who gave it and when). `client_add_photo` and `client_photo`, for the server only. |
 | `20261203000500_client_app_offers_products.sql` | The checks for `offers` and `products` (replaces `private.client_content_problem`, now with the client so a photo's owner is checked). Replaces `start_client_change` (a change keeps the other kinds; what has run out is dropped), `private.client_publish_context` (adds the photos and the shop read) and `client_app_state` (adds offers, product notes, the shop and what each change changed). Table `client_shop_reads` with `record_client_shop_read`. `client_begin_translation` (the request in the log, 40 a day) and `client_note_translation` (the note to the studio). |
 | `20261203000600_client_app_photo_retention.sql` | Lets the storage purge take files from `client-photos`, and replaces `private.anonymise_client` again: anonymising a client also removes its photos (rows now, files by the purge) and its shop read. |
+| `20261203000700_client_app_nightly_rebuild.sql` | Allows `client_publishes.kind = 'refresh'` and `site_publications.started_by = 'system'`. `client_refreshes_due` and `start_client_refresh`, for the server only. Replaces `private.client_publish_gate` (a rebuild is counted apart from the 20 a day), `start_client_undo` (looks past rebuilds) and `finish_client_publish` (records a rebuild as "system"; the activity line says what a client changed). |
 
 Existing rows of `site_publications` get `started_by = 'studio'` and no
 content version. No other existing data changes.
@@ -244,7 +245,7 @@ Code, beside part 1's: `src/lib/client-app/offers.ts` (offers and product
 notes, their checks), `translation-check.ts` (what a translation may add),
 `shopify.ts` (the read); `src/server/client-app/offers.ts` (the Offers
 screen), `translate.ts`, `photos.ts`, `words-offers.ts`. Database:
-migrations `20261203000400` to `600`.
+migrations `20261203000400` to `700`.
 
 ### Offers and news
 
@@ -378,26 +379,63 @@ store: the field names, that `price` includes VAT as the site states, that
 `/meta.json` gives the currency, and how a shop behind its own domain
 answers.
 
+### The nightly rebuild
+
+The owner decided on 2.12 that a site is rebuilt by itself when a client's
+dated content has passed. Before, "Suljettu 24.–26.12." stayed on the site
+until someone pressed Publish.
+
+- **When:** in the daily job (`/api/reminders/daily`, 05:00 UTC, so 7 or 8
+  in the morning in Finland), behind `CLIENT_APP_ENABLED`. Unset, the job
+  does nothing here.
+- **Who:** only a client with the client app on and its publishing on, with
+  exactly one live site. A client without the app is never listed and
+  `start_client_refresh` refuses it.
+- **What counts:** an opening-hours exception, an offer, or a "sold out
+  today" mark whose last day is on or after the day the live site was built
+  and before today (days in Finland). If nothing like that passed, the site
+  is not touched, however old it is.
+- **How:** the same checked way as a client's change. The database opens the
+  publish (`start_client_refresh`), the server builds from the live spec
+  version and the content through `publishClientContent`, and
+  `finish_client_publish` records it with `started_by = 'system'` and a
+  `site.refreshed` entry in the change log, plus a line in the client's
+  activity. Ended offers and old "sold out" marks are dropped from the
+  content; when only an hours exception passed, the content version stays
+  the same and the build leaves the exception out.
+- **Limits:** once a day per client. It does not count towards the client's
+  20 changes a day, and those do not stop it. At most 50 clients a run, and
+  a run stops starting new ones after 200 seconds.
+- **If it fails:** the publish is closed with the reason (`publish.failed`
+  in the log), the hosting is pointed back if the deployment got that far,
+  and the live site stays. It is tried again on the next run, three times a
+  day at most. Nobody is e-mailed about a failure.
+- The client's Undo looks past a nightly rebuild to their own latest change.
+
+Code: `src/server/client-app/refresh.ts`, `runClientRefresh` in `store.ts`,
+migration `20261203000700`. Tests: `src/server/client-app/publish.test.ts`
+and `tests/db/client-app-refresh.test.ts`, which moves the clock by making a
+site look as if it was built some days ago.
+
+Know this before switching it on: **any rebuild draws the site with the
+design code the server has that day.** That is already true of every
+client publish since part 1. With the nightly rebuild a site can be redrawn
+without anyone pressing a button, so a change to a design system reaches
+such a site the next time its dated content passes.
+
 ### What is left of part 2
 
-1. **The nightly rebuild** (the owner's decision of 2.12): when a client's
-   dated content has passed (an hours exception, an offer's last day, a
-   "sold out today" mark), the site is rebuilt and published that night
-   through the same checked way, started by "system", written to the log,
-   counted apart from the client's 20 a day, only for clients with the app
-   on, and only when what the site shows actually changes. Hooked into the
-   daily job. Not started.
-2. **The Products screen** for shop clients: the list with the shop's price
+1. **The Products screen** for shop clients: the list with the shop's price
    and stock (locked), "Sold out today", and the photo and short text per
    product; the read of the shop when the screen opens and before a
    publish (`record_client_shop_read` exists; nothing calls it yet); the
    button on Home; Share after a product is published.
-3. **The end-to-end test** (`tests/e2e/client-app.spec.ts`) does not cover
+2. **The end-to-end test** (`tests/e2e/client-app.spec.ts`) does not cover
    offers yet. The same walk is tested through the app's request handler in
    `tests/db/client-app-offers.test.ts`, without a browser.
-4. **People is still its own screen,** so with Products there would be six.
+3. **People is still its own screen,** so with Products there would be six.
    Fold it into Home.
-5. Not tried on a real phone: the photo made smaller in the browser, and
+4. Not tried on a real phone: the photo made smaller in the browser, and
    Share.
 
 ## Not built
@@ -405,18 +443,9 @@ answers.
 - Everything listed under "What is left of part 2" above.
 - Google Business Profile sync, Instagram posting, lunch menus, reviews, push
   notifications, billing, native apps.
-- **A site does not rebuild itself when an offer ends or a "sold out today"
-  mark runs out.** As with exceptions (next point), every later build leaves
-  them out, but the published site keeps showing them until the next
-  publish. A sold-out product then cannot be bought from the site the next
-  morning until someone publishes. The plan is a reminder on Home with one
-  button that publishes again; a nightly rebuild is the owner's decision.
-- **A site does not rebuild itself when an exception ends.** The app stops
-  showing an exception after its last day, and every later build leaves it
-  out, but a published site is static: its line ("Suljettu 24.–26.12.") stays
-  until the next publish by the client or the studio. The line always carries
-  its dates. A nightly rebuild would fix it, and is a decision for the owner,
-  since it would publish client sites without anyone pressing a button.
+- **A site is rebuilt once a day, not at midnight.** Between midnight and the
+  morning run, a line whose last day was yesterday is still on the site,
+  and a product marked "sold out today" cannot be bought until the run.
 - Review links and previews in Studio OS still show the spec's own hours, not
   the client's. Only publishing merges them.
 - A "this is how it will look" preview before publishing.
@@ -506,3 +535,8 @@ built.
 - **Share gives the site's home page as the link,** and the client's own
   text, never a translation.
 - **An empty change publishes only when something has run out.**
+- **The nightly rebuild runs with the morning job,** not at midnight, and
+  at most once a day per client.
+- **A failed nightly rebuild is only logged;** nobody is e-mailed.
+- **A site built before the content's date passed is the only trigger.** A
+  shop's changed price or stock does not start a rebuild.

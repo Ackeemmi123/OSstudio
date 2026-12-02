@@ -17,10 +17,11 @@ import { sendWithResend } from "@/server/publish/forms";
 import { Vercel } from "@/server/publish/vercel";
 import { buildSite, type BuildDeps } from "@/server/site-builds/build";
 import { DOCUMENT_BUCKET } from "@/server/site-documents/upload";
-import { clientAppTestFolder } from "./config";
+import { clientAppEnabled, clientAppTestFolder } from "./config";
 import { ClientAppNotReady, type ClientAppState, type ClientAppStore, type CodeRequest } from "./contract";
 import { CLIENT_PHOTO_BUCKET, checkPhoto } from "./photos";
 import type { ClientPublishContext, ClientPublishDeps, StartRefusal, StartResult } from "./publish";
+import { refreshClientSites, type RefreshReport } from "./refresh";
 import { translateForClient } from "./translate";
 
 type DbError = { code?: string; message?: string; details?: string | null } | null;
@@ -215,6 +216,11 @@ export function clientAppStore(): ClientAppStore | null {
       if (file.error || !file.data) return null;
       return { body: new Uint8Array(await file.data.arrayBuffer()), mimeType: found.mimeType };
     },
+    refreshesDue: async () => {
+      const { data, error } = await db.rpc("client_refreshes_due");
+      unless(error);
+      return (data as { clientId: string; reason: string }[] | null) ?? [];
+    },
     publishing: () => {
       const hostingConfig = publishConfig();
       const hosting = testFolder ? folderHosting(testFolder) : hostingConfig.ok ? new Vercel(hostingConfig.token, hostingConfig.teamId) : null;
@@ -222,6 +228,7 @@ export function clientAppStore(): ClientAppStore | null {
       return {
         startChange: async (token, content: ClientContent) => started(await db.rpc("start_client_change", { p_token: token, p_content: content })),
         startUndo: async (token) => started(await db.rpc("start_client_undo", { p_token: token })),
+        startRefresh: async (clientId) => started(await db.rpc("start_client_refresh", { p_client: clientId })),
         build: (context, formAction) =>
           buildSite(
             {
@@ -249,4 +256,21 @@ export function clientAppStore(): ClientAppStore | null {
       };
     },
   };
+}
+
+/**
+ * The nightly rebuild, as the daily job calls it. Does nothing while the client app is switched off, the
+ * database has no client app, or the hosting is not set up.
+ */
+export async function runClientRefresh(origin: string): Promise<RefreshReport | { skipped: string }> {
+  if (!clientAppEnabled()) return { skipped: "off" };
+  const store = clientAppStore();
+  const publishing = store?.publishing();
+  if (!store || !publishing) return { skipped: "not_configured" };
+  try {
+    return await refreshClientSites({ due: store.refreshesDue, publishing, origin, now: () => Date.now(), log: (message, details) => console.info(`[client-app] ${message}`, JSON.stringify(details)) });
+  } catch (error) {
+    if (error instanceof ClientAppNotReady) return { skipped: "no_database" };
+    throw error;
+  }
 }

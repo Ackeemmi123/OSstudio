@@ -274,6 +274,7 @@ export function homePage(input: { locale: AppLocale; nonce: string; state: Clien
   const changeText = (change: ClientAppState["changes"][number]) => {
     if (change.status === "failed") return w.failed;
     if (change.kind === "undo") return w.undid;
+    if (change.kind === "refresh") return o.refreshed;
     const what = change.what ?? ["hours"];
     return what.length !== 1 ? o.changedSite : what[0] === "offers" ? o.changedOffers : what[0] === "products" ? o.changedProducts : w.changed;
   };
@@ -297,7 +298,7 @@ ${week ? `<dl class="week">${week.lines.map((line) => `<dt>${e(line.days)}</dt><
 <nav class="buttons" aria-label="${e(state.client)}"><a class="button main" href="/app/hours">${e(w.hoursButton)}</a><a class="button main" href="/app/offers">${e(o.button)}</a></nav>
 <h2 id="recent">${e(w.recent)}</h2>
 ${state.changes.length ? `<ul class="plain" aria-labelledby="recent">${state.changes
-    .map((change, i) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}${change.by ? ` · ${e(change.by)}` : ""}</span></span>${i === 0 && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)
+    .map((change, i, all) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}${change.by ? ` · ${e(change.by)}` : ""}</span></span>${i === all.findIndex((entry) => entry.kind !== "refresh") && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)
     .join("")}</ul>` : `<p class="lead">${e(w.noChanges)}</p>`}
 <p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
 ${state.user.role === "owner" ? `<a class="button quiet" href="/app/people">${e(w.people)}</a>` : ""}

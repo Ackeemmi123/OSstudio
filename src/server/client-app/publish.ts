@@ -5,7 +5,7 @@
  *   live spec version plus the content → the hosting → the publication
  *   recorded, or nothing changed.
  *
- * Both a change and an Undo go through `publishClientContent`. The database
+ * A change, an Undo and the nightly rebuild all go through `publishClientContent`. The database
  * opens a publish only after its own checks (start_client_change,
  * start_client_undo), and records a publication only for a publish it
  * opened, so calling a later step directly gets nowhere. Storage, hosting
@@ -52,6 +52,8 @@ export type StartResult = { ok: true; context: ClientPublishContext } | { ok: fa
 export interface ClientPublishDeps {
   startChange: (token: string, content: ClientContent) => Promise<StartResult>;
   startUndo: (token: string) => Promise<StartResult>;
+  /** Opens the nightly rebuild of one client's site (refresh.ts). The database decides whether there is anything to rebuild. */
+  startRefresh: (clientId: string) => Promise<StartResult>;
   build: (context: ClientPublishContext, formAction: string) => Promise<BuiltSite>;
   hosting: Pick<Vercel, "upload" | "deploy" | "waitReady" | "promote">;
   /** Records the publication. `conflict`: the site was published anew while this one was built. */
@@ -68,7 +70,7 @@ export type ClientPublishOutcome =
   | { ok: false; reason: StartRefusal | "build" | "hosting"; problems?: HoursProblem[]; contentProblems?: ContentProblem[]; checks?: string[] };
 
 /** A change names the one kind of content it changes; the database keeps the others as they are. */
-export type ClientPublishRequest = { kind: "hours"; hours: unknown } | { kind: "offers"; offers: unknown } | { kind: "products"; products: unknown } | { kind: "undo" };
+export type ClientPublishRequest = { kind: "hours"; hours: unknown } | { kind: "offers"; offers: unknown } | { kind: "products"; products: unknown } | { kind: "undo" } | { kind: "refresh"; clientId: string };
 
 /**
  * Publishes a change to the client's opening hours, or undoes the latest
@@ -79,6 +81,9 @@ export async function publishClientContent(token: string, request: ClientPublish
   let started: StartResult;
   if (request.kind === "undo") {
     started = await deps.startUndo(token);
+  } else if (request.kind === "refresh") {
+    // The nightly rebuild: no user and no new content. What the site shows changes only because days have passed.
+    started = await deps.startRefresh(request.clientId);
   } else if (request.kind === "offers") {
     const checked = checkOffers(request.offers, todayInFinland(new Date(deps.now())));
     if (!checked.ok) return { ok: false, reason: "invalid", contentProblems: checked.problems };

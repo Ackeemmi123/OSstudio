@@ -24,7 +24,7 @@ export interface ClientAppState {
   products?: ProductNotes;
   canUndo: boolean;
   /** `what`: which kinds of content the change changed ("hours", "offers", "products"). */
-  changes: { kind: "change" | "undo"; status: "published" | "failed"; at: string; by: string | null; what?: string[] }[];
+  changes: { kind: "change" | "undo" | "refresh"; status: "published" | "failed"; at: string; by: string | null; what?: string[] }[];
   /** For the owner: the staff member, if there is one. */
   staff: { email: string } | null;
 }
@@ -72,5 +72,7 @@ export interface ClientAppStore {
   photo: (token: string, id: string) => Promise<{ body: Uint8Array; mimeType: string } | null>;
   /** What `publishClientContent` needs; null when the hosting is not set up. */
   publishing: () => ClientPublishDeps | null;
+  /** The clients whose sites the nightly rebuild is to build again, as the database lists them. */
+  refreshesDue: () => Promise<{ clientId: string; reason: string }[]>;
 }
 

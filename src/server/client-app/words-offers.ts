@@ -36,6 +36,8 @@ export interface OfferWords {
   changedOffers: string;
   changedProducts: string;
   changedSite: string;
+  /** The nightly rebuild, in the list of changes. */
+  refreshed: string;
   languages: Record<AppLocale, string>;
   translationLimit: string;
   // Photo
@@ -88,6 +90,7 @@ export const OFFER_WORDS: Record<AppLocale, OfferWords> = {
     changedOffers: "Tarjouksia muutettiin",
     changedProducts: "Tuotteita muutettiin",
     changedSite: "Sivustoa muutettiin",
+    refreshed: "Sivusto päivitettiin itsestään: päättynyt poistui",
     languages: { fi: "suomi", sv: "ruotsi", en: "englanti" },
     translationLimit: "Käännöksiä on pyydetty tänään jo paljon. Yritä huomenna uudelleen.",
     photo: "Kuva",
@@ -161,6 +164,7 @@ export const OFFER_WORDS: Record<AppLocale, OfferWords> = {
     changedOffers: "Erbjudandena ändrades",
     changedProducts: "Produkterna ändrades",
     changedSite: "Webbplatsen ändrades",
+    refreshed: "Webbplatsen uppdaterades av sig själv: det som gått ut togs bort",
     languages: { fi: "finska", sv: "svenska", en: "engelska" },
     translationLimit: "Många översättningar har redan gjorts i dag. Försök igen i morgon.",
     photo: "Bild",
@@ -234,6 +238,7 @@ export const OFFER_WORDS: Record<AppLocale, OfferWords> = {
     changedOffers: "The offers were changed",
     changedProducts: "The products were changed",
     changedSite: "The site was changed",
+    refreshed: "The site updated itself: what had ended was removed",
     languages: { fi: "Finnish", sv: "Swedish", en: "English" },
     translationLimit: "Many translations have been made today already. Try again tomorrow.",
     photo: "Photo",
