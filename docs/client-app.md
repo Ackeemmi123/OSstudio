@@ -14,7 +14,12 @@ Code: `src/server/client-app/` (requests, screens, words, the publish),
 `src/lib/client-app/` (the hours and their checks), `src/app/app/` and
 `src/app/api/client-app/` (the two routes),
 `src/components/clients/client-app.tsx` (Studio OS's side). Database:
-the three `supabase/migrations/20261203*_client_app_*.sql` files.
+the `supabase/migrations/20261203*_client_app_*.sql` files.
+
+A red team attacked parts 1 and 2 and proved sixteen holes. They are closed;
+what each fix does, and what is still open, is under
+[Fixes after the red team](#fixes-after-the-red-team). The sections below
+describe the app as it is with the fixes.
 
 ## What the client sees
 
@@ -44,25 +49,64 @@ findings; they have not been tried with a screen reader on a real phone.
 - The client enters their e-mail and gets a six-digit code by e-mail (through
   Resend, as the sites' forms do). A code, not a link: on an iPhone a link
   opens in Safari, not in the app on the home screen.
-- The code works for 10 minutes and for five wrong tries. Only the newest code
-  for an address works. Five codes an hour per address.
+- The code works for 10 minutes and for five wrong tries.
+- **One code at a time.** While a code is still good, asking again makes no
+  new one: it is the same code. So asking uses nothing up, and the code in
+  the person's inbox works whoever else asks for one.
+- **Five code e-mails an hour per address.** A code is e-mailed when it is
+  made, and once more if it is asked for again a minute or more later. The
+  hour's fifth code stays good until a new one may be sent (up to an hour),
+  so the hour never ends with only dead codes in the inbox. With five tries
+  a code, that is at most 25 guesses an hour.
 - The answer is the same for an address that is not a user's. Requests for
   unknown addresses are counted by a hash of the address, so the limit is the
   same too, and no e-mail is sent.
+- The link in the e-mail is the app's configured address
+  (`CLIENT_APP_ORIGIN`), never the address the request came to.
 - A session lasts 60 days on that device, in an `HttpOnly`, `SameSite=Lax`
   cookie for `/app` only.
-- Only hashes are stored: of the code (salted with its row's id) and of the
-  session token. A six-digit code has few possible values, so its hash is not
-  a strong secret by itself; what protects a code is its ten minutes and five
-  tries.
+- Of a session token only the hash is stored. A code is stored as its hash
+  (salted with its row's id) and, **while it is good, as written**, so the
+  same code can be given again; it is cleared when it is used or has had its
+  five tries. A six-digit code has few possible values, so its hash was never
+  a strong secret; what protects a code is its lifetime and five tries.
 - Two roles. The **owner** does everything and invites or removes one
-  **staff** member. Staff change the hours and can undo.
+  **staff** member. Staff change the hours and can undo. See
+  [People](#people).
 
 Client users are **not** Supabase Auth users. Any Auth user may call
 `create_studio`, and a client must never reach Studio OS's own functions. As
 in the client portal, each database function the server calls for a client
 takes the session token and finds the client itself; no request names a
 client.
+
+## People
+
+The owner invites one staff member by e-mail, on the People screen. The
+invitation is that person's first sign-in code.
+
+- **An invitation tells the owner nothing about other clients.** An address
+  signs in to one client. When the owner invites an address that already
+  signs in to another client, the answer and the People screen are exactly
+  what they are for a free address: "the invitation was sent", and one
+  invited staff member who can be removed. The invitation is kept as a
+  placeholder (`client_users.placeholder`) that is nobody's user: it never
+  gets a code or a session, and nothing is e-mailed to the address. Studio
+  OS's list of the client's users shows it the same way.
+- **An invitation nobody has answered holds its address only loosely.** Until
+  the invited person signs in for the first time, a studio that names the
+  address as the owner of one of its clients gets it at once, and another
+  client's staff invitation gets it after 14 days. The first inviter still
+  sees their invitation, now as a placeholder. Once the person has signed in,
+  the address is theirs.
+- **A new invitation replaces one nobody has answered**, so the answer to
+  "invite" never depends on what was invited before. A staff member who has
+  signed in must be removed first.
+- **Five invitations a day per client**, whatever the addresses, so inviting
+  and removing in a loop cannot send code e-mails to any number of people.
+- **Staff leave with the owner who invited them.** When the studio names a
+  new owner or removes the owner, the staff member is removed and signed out
+  too.
 
 ## Opening hours
 
@@ -125,7 +169,16 @@ content, each with its own check in `private.client_content_problem`.
    with `started_by = 'client'` and `content_version_id`, moves the client to
    the new version, and writes the log and an activity event. It takes only a
    publish that step 1 opened, once, and only a deployment in the site's own
-   hosting project.
+   hosting project. It looks at the two switches again: when the studio
+   turned the client's publishing, or the client app, off while the site was
+   being built, nothing is recorded and the client is told publishing is off.
+
+`start_client_change` takes the client's lock before it reads what is live,
+so a change that arrives while another publish or an Undo is being recorded
+waits, and is then built on the content after it.
+
+The address the site's forms post to is the app's configured address
+(`CLIENT_APP_ORIGIN`). Without one, nothing is published from the app.
 
 If anything fails, the publish is closed with the reason
 (`fail_client_publish`), the client is told in plain words, and the content
@@ -139,8 +192,14 @@ the latest change only.
 
 **The studio's own publish** (`/api/site-publish`) reads the client's live
 version and builds with it, so a new spec version does not put old hours
-back. When the studio restores an earlier publication, the client's content
-goes back to the version that publication was built with.
+back. It says which version it was built with, and `record_site_publication`
+records it **only while that is still what the client's site shows**. If the
+client published or undid something during the build, the record is refused
+(55006), the hosting is pointed back at what is live, and the site is built
+again with the content that is live now; after three tries the studio is told
+to try again in a moment. When the studio restores an earlier publication,
+the client's content goes back to the version that publication was built
+with.
 
 **The log.** `client_changes` holds who, what, before, after and when, for
 publishes, failures, invitations, removals and the switches. A trigger
@@ -177,7 +236,15 @@ Nothing here is on until all of these are done, in this order:
    `VERCEL_TOKEN` (and `VERCEL_TEAM_ID`), and `RESEND_API_KEY` with
    `FORM_FROM_ADDRESS` for the code e-mails. Without the mail settings no code
    can be sent, so nobody can sign in.
-4. For each client: a studio owner turns the client app on and invites the
+4. The server knows its own public address: `CLIENT_APP_ORIGIN`
+   (`https://…`, the address alone), or on Vercel the project's production
+   domain, which the platform sets itself (`VERCEL_PROJECT_PRODUCTION_URL`).
+   It goes into the sign-in e-mails and into every site a client publishes
+   (where the site's forms post), so it is never taken from a request. With
+   neither set, e-mails carry the code but no link, and nothing is published
+   from the app or by the nightly rebuild. `CLIENT_APP_ORIGIN` is not in the
+   example env files yet: add it there when it is set.
+5. For each client: a studio owner turns the client app on and invites the
    client's owner.
 
 If the switch is set before the migrations are applied, the app still answers
@@ -189,7 +256,16 @@ e-mails and published sites to a folder, and works only with
 
 ## Migrations
 
-New files, applied nowhere. Apply them together and in order. `100` to `300` are part 1; `400` to `700` are part 2.
+New files, applied nowhere. Apply them together and in order. `100` to `300`
+are part 1; `400` to `700` are part 2; `800` to `1100` are the fixes after
+the red team.
+
+**The fixes are new files, not edits to `100`–`700`.** Either was allowed,
+since none is applied anywhere. New files were chosen because they are right
+whatever happens first: if `100`–`700` were applied before this branch is
+merged, an edit to them would never run, and the holes would stay open
+without anyone noticing. The cost is that a fixed function is written out
+again in full; each says which lines were added.
 
 | File | Adds |
 | ---- | ---- |
@@ -200,9 +276,17 @@ New files, applied nowhere. Apply them together and in order. `100` to `300` are
 | `20261203000500_client_app_offers_products.sql` | The checks for `offers` and `products` (replaces `private.client_content_problem`, now with the client so a photo's owner is checked). Replaces `start_client_change` (a change keeps the other kinds; what has run out is dropped), `private.client_publish_context` (adds the photos and the shop read) and `client_app_state` (adds offers, product notes, the shop and what each change changed). Table `client_shop_reads` with `record_client_shop_read`. `client_begin_translation` (the request in the log, 40 a day) and `client_note_translation` (the note to the studio). |
 | `20261203000600_client_app_photo_retention.sql` | Lets the storage purge take files from `client-photos`, and replaces `private.anonymise_client` again: anonymising a client also removes its photos (rows now, files by the purge) and its shop read. |
 | `20261203000700_client_app_nightly_rebuild.sql` | Allows `client_publishes.kind = 'refresh'` and `site_publications.started_by = 'system'`. `client_refreshes_due` and `start_client_refresh`, for the server only. Replaces `private.client_publish_gate` (a rebuild is counted apart from the 20 a day), `start_client_undo` (looks past rebuilds) and `finish_client_publish` (records a rebuild as "system"; the activity line says what a client changed). |
+| `20261203000800_client_app_publish_order.sql` | Replaces three functions, each with a few added lines. `record_site_publication`: takes the client's lock and records only while the content version it was built with is still live (55006). `start_client_change`: takes the client's lock before reading the live content. `finish_client_publish`: refuses when the client app or the client's publishing was turned off meanwhile (0A000). No table changes. |
+| `20261203000900_client_app_code_limit.sql` | Columns `client_login_codes.code` (the code as written, while it is good), `mails`, `mailed_at`; `client_users.signed_in_at` and `placeholder`. Replaces `request_client_login_code` (one code at a time, five e-mails an hour, the fifth code lasts) and `client_sign_in` (clears a used or ended code, notes the first sign-in). |
+| `20261203001000_client_app_people.sql` | The index `client_users_one_address` no longer counts placeholders. Replaces `private.add_client_user` (an unanswered staff invitation gives way), `client_invite_staff` (five a day; replaces an unanswered invitation), `invite_client_owner` and `remove_client_user` (staff leave with their owner). Adds `client_hold_staff_invitation`, for the server only, and two private helpers. |
+| `20261203001100_client_app_translation_limit.sql` | Replaces `client_begin_translation`: 10 requests an hour per client, beside the 40 a day. |
 
 Existing rows of `site_publications` get `started_by = 'studio'` and no
 content version. No other existing data changes.
+
+`800` changes one function that exists today, `record_site_publication`. A
+server whose client app is switched off sends no content version, and is
+recorded exactly as before.
 
 All new tables have row-level security on. Nobody has direct write access,
 the service role included. Studio members read `client_apps`, `client_users`,
@@ -222,6 +306,17 @@ limits, anonymising, and an offer with a photo through the request handler:
 preview, publish, Share, a refused translation, Undo),
 `tests/db/client-app-products.test.ts` (the Products screen and the shop
 read) and `tests/db/client-app-refresh.test.ts` (the nightly rebuild).
+
+The red team's attacks are kept as tests:
+`tests/db/client-app-redteam.test.ts` and
+`src/server/client-app/redteam.test.ts` (52 attacks; the 16 that got through
+now pass). The fixes add `tests/db/client-app-fixes.test.ts` (invitations,
+staff and their owner, the limits, a client's translations beside the
+studio's runs), `src/server/client-app/fixes.test.ts` (the configured
+address, a code that is not e-mailed twice), `src/lib/client-app/translation-meanings.test.ts`
+(days, months and amounts), `src/lib/client-app/shopify.test.ts` (which
+addresses are a shop's), and cases in `src/server/publish/publish.test.ts`
+(a studio publish that a client's change crosses).
 
 - Unit (`npx vitest run`): `src/lib/client-app/hours.test.ts` (checks and
   wording), `src/server/site-builds/client-hours.test.ts` (both designs),
@@ -276,17 +371,34 @@ The client's text goes through the existing translation agent
 phone numbers replaced by stand-ins, the same instructions, the same model
 seam (`AgentModel.translateTexts`) and the same checks on the answer
 (nothing empty, stand-ins kept, the length, no instruction in brackets). The
-call is a run in the agents' ledger, inside the studio's hourly limit and
-the month's AI budget, like every agent call. The photo is never sent.
+call is a run in the agents' ledger and inside the month's AI budget, like
+every agent call. It is **not** one of the studio's own 30 runs an hour: the
+studio's limit counts the runs its members ask for, and a client has its own
+limit (below). The photo is never sent.
 
 On top of that, the **invented-facts check**
 (`src/lib/site-spec/invented-facts.ts`, used through
 `translation-check.ts`): every name, number, e-mail address and web address
 in a translation must be in the client's own text. A few equivalences are
-allowed, each only when the client's text has the same thing: a number in
-words or digits, weekdays, months and a few holidays, places with a known
-name in both languages (Turku and Åbo), and a name with or without a Finnish
-case ending.
+allowed, each only when the client's text has the same thing: a few
+holidays, places with a known name in both languages (Turku and Åbo), and a
+name with or without a Finnish case ending.
+
+**Days, months and amounts are read by what they mean**
+(`src/lib/client-app/translation-meanings.ts`), not by a capital letter,
+because Swedish and Finnish write them in lower case. A translation may say
+a weekday, a month, a number, a dozen or a half only when the client's own
+text says the same one:
+
+- weekdays and months in any case and with their endings ("maanantaina",
+  "tiistaisin", "på måndag", "söndagsbrunch", "joulukuussa", "i januari");
+- numbers in words in the three languages, Finnish with its case endings and
+  above ten too ("kahdenkymmenen", "viidelletoista"), Swedish compounds
+  ("tjugofem"); "tusina", "dussin" and "dozen" are twelve;
+- a number in words and the same number in digits are the same thing, but
+  **digits are compared as written**: "40" is not "040", the start of a
+  phone number;
+- "puoli", "halv" and "half" only when the client's text has a half too.
 
 **A language whose translation does not pass is left out:** the offer is
 not shown in that language, the client is told on the preview, and the
@@ -298,22 +410,30 @@ fields, so **the publish runs the check again** on every offer
 (`safeOffer` in `publishClientContent`) and drops what does not pass,
 whatever the fields say.
 
-Limits: 40 translation requests a day per client. Each request is written
-to the change log with who asked (`translation.requested`).
+Limits: 10 translation requests an hour and 40 a day per client. Each
+request is written to the change log with who asked
+(`translation.requested`).
 
 What the check does not catch: a single unknown word with a capital at the
 very start of a sentence is not treated as a name (a translation's first
-word always differs), and a translation that says something untrue without
-any name or number. It only runs in tests with a stand-in for the model; it
-has not been tried on real translations, so how often it refuses a good
-one is not known.
+word always differs); words for a day that are not a weekday ("tänään",
+"i morgon", "arkisin"); loose amounts ("pari", "några", "double"); and a
+translation that says something untrue without any name, day or number. It
+only runs in tests with a stand-in for the model; it has not been tried on
+real translations, so how often it refuses a good one is not known. The new
+pass refuses more than before (every weekday, month and number word must be
+the client's own), so that number will have gone up.
 
 ### Photos
 
 A photo is uploaded with the offer. The server reads its bytes with the
 same reader the studio's uploads go through (`inspectImage`): a well-formed
 JPEG, PNG or WebP, at most 3 MB, 200 to 2560 pixels a side. The file name
-and the type the browser declares are not trusted. It needs a short
+and the type the browser declares are not trusted. That reader looks at a
+file's outer structure, so the picture step then **reads the whole picture**
+(`readablePicture`), and a file it cannot read is not stored: "The photo
+could not be read, so it was not saved. Choose another photo, or save this
+one again as a JPEG." The photo needs a short
 description (160 characters), which becomes the alternative text and is
 translated like the texts, and a tick: "I have the right to use this photo,
 and the people in it agreed". **That sentence is stored as written, with
@@ -324,6 +444,10 @@ The page's script makes a phone's photo smaller before it is sent (at most
 2000 pixels, JPEG), because the hosting takes about 4.5 MB per request.
 Without scripts a large photo is refused in words. When the site is built
 the photo becomes WebP at the site's widths, by the existing picture step.
+**Nothing from the client app is published as uploaded:** if a build cannot
+read a photo, it leaves the photo out with a warning and shows its place
+without it. (The studio's own images are still copied as uploaded when the
+picture step cannot read them; that is a studio member's own file.)
 
 Files are in the private bucket `client-photos`. A photo is shown in the
 app only to its own client's signed-in users (`/app/photo/<id>`). 30 photos
@@ -369,6 +493,13 @@ For a client whose site has a shop, Home has **Products**
   product list (`https://<shop>/products.json`) and its currency
   (`/meta.json`), with GET requests and no key. Nothing in the app writes
   to a shop, and no request field for a price or stock is read.
+- **Only a shop's public address is asked.** The address must be a public
+  host name (`isShopDomain`): never an IP address, however it is written,
+  and never a name inside a network (`.internal`, `.local` and the like). A
+  redirect fails the read; it is not followed. Before the request the name
+  is looked up, and the shop is read only when every address it has is a
+  public one. So **the spec must name the shop's main domain**: a shop
+  address that redirects to another is not read, and the last read stands.
 - At build time the shop's price and "can be bought" win over the spec's
   for the variants the shop knows, matched by the variant number the buy
   links use. Prices are used only for a shop in euros, and only for the
@@ -460,9 +591,71 @@ such a site the next time its dated content passes.
 4. Not tried on a real phone: the photo made smaller in the browser, and
    Share.
 
+## Fixes after the red team
+
+The red team's report is its two test files; sixteen attacks got through.
+All sixteen are closed. In the order they were ranked:
+
+| # | The hole | The fix | Where |
+| - | -------- | ------- | ----- |
+| 1 | A studio publish that crossed a client's change put stale or undone content on the live site. | The record is refused unless the site was built with the content that is live; the server points the hosting back and builds again. | `record_site_publication` (migration `800`), `publishSite` in `src/server/publish/publish.ts`, `/api/site-publish` |
+| 2 | A stranger who asked for five codes an hour kept the owner from signing in. | Asking makes no new code while one is good, so it uses nothing up. E-mails are limited, not requests. | `request_client_login_code` (migration `900`) |
+| 3 | A change read the live content before it had the client's lock. | The lock comes first. | `start_client_change` (migration `800`) |
+| 4 | The translation check missed weekdays, months, Finnish numbers with endings, a dozen, a half, and leading zeros. | Days, months and amounts are read by what they mean. | `src/lib/client-app/translation-meanings.ts`, `translation-check.ts` |
+| 5 | A file that is not a picture, in a JPEG or PNG shell, was published as uploaded. | Refused at upload with its own message; left out at build. | `store.ts` `addPhoto`, `readablePicture` in `src/server/site-builds/images.ts`, `build.ts` |
+| 6 | An open publish landed after the studio turned publishing or the app off. | The switches are looked at again when the publish is recorded. | `finish_client_publish` (migration `800`) |
+| 7 | "Invite staff" told whether an address was another client's user, and could hold an address. | Such an invitation looks like any other and is nobody's user; an unanswered invitation gives way. | migration `1000`, `store.ts` `inviteStaff` |
+| 8 | The Shopify read followed redirects and took IP addresses. | Public host names only, no redirects, and the name must lead to public addresses. | `src/lib/client-app/shopify.ts` |
+| 9 | `/app?refused=constructor` crashed Home, Offers and Products. | The value is looked up among the known reasons' own names only. | `refusal` in `pages.ts` |
+
+And four things the red team read but did not prove, each with a test now:
+
+- The sign-in e-mail's link, and the address a published site's forms post
+  to, come from configuration (`config.ts` `clientAppOrigin`), not from the
+  request's Host header.
+- A client's translations have their own limit and are not counted in the
+  studio's 30 agent runs an hour (migration `1100`,
+  `supabase-intake-store.ts` `runsSince`).
+- Staff leave with the owner who invited them (migration `1000`).
+- Five invitations a day per client (migration `1000`).
+
+### Still open
+
+1. **Wrong guesses can still close an address for an hour.** Asking no
+   longer locks anyone out, but 25 wrong tries in an hour (five codes, five
+   tries each) use up the hour's five e-mails, and the owner then gets no
+   new code until the hour has passed. Each of those codes is also e-mailed
+   to the owner. The red team's own passing test pins this ("gets 25 guesses
+   an hour at one address and no more"), so it was left. Closing it needs
+   codes that wrong tries cannot end (longer ones), or something that tells
+   the owner's device from a stranger's.
+2. **A stranger can make an address get five code e-mails an hour**, by
+   asking every ten minutes. That is the same as before.
+3. **A shop's name could change where it leads between the look-up and the
+   request.** The check and the request each look the name up. Only the
+   studio writes a shop's address, so a client cannot choose it.
+4. **The spec still takes an IP address as a shop's address**
+   (`SHOP_DOMAIN` in `src/lib/site-spec/schema.ts`, outside the client app).
+   The read refuses it; the site's buy links would still use it.
+5. **An unanswered staff invitation holds its address against another
+   client's staff invitation for 14 days**, and against another studio's
+   owner invitation not at all. An owner invitation from a studio holds its
+   address until the studio removes it.
+6. **Studio OS lists a placeholder like any staff member.** Marking it would
+   tell the studio that the address signs in elsewhere.
+7. **With the client app switched off on the server**, a studio publish
+   draws no client content and records none, as before the fixes, while
+   `client_apps.live_version_id` stays. The app and the site then disagree
+   until the client publishes again.
+8. **Nobody outside the tests has run the fixes.** The database tests ran on
+   a plain Postgres through a stand-in for supabase-js; CI is their first
+   run on a real Supabase stack. The end-to-end test was changed (the
+   invitation's code is used to sign in; the photo is a real picture) and
+   has not been run.
+
 ## Not built
 
-- Everything listed under "What is left of part 2" above.
+- Everything listed under "What is left of part 2" and "Still open" above.
 - Google Business Profile sync, Instagram posting, lunch menus, reviews, push
   notifications, billing, native apps.
 - **A site is rebuilt once a day, not at midnight.** Between midnight and the
@@ -492,7 +685,8 @@ owner was chosen:
 - **One e-mail address belongs to one client.** Signing in then needs nothing
   but the address.
 - **One owner and at most one staff member per client.** Inviting a new owner
-  from Studio OS replaces the old one, who is signed out.
+  from Studio OS replaces the old one, who is signed out, and their staff
+  member with them.
 - **Undo is one step,** for the latest change only, and an Undo is not itself
   undone. To go further back the client changes the hours again.
 - **Every started publish counts towards the 20 a day,** failed ones and
