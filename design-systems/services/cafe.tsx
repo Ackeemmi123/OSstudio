@@ -7,7 +7,7 @@
  */
 import { ShopTeaser } from "./shop-pages";
 import type { SiteContent } from "./content";
-import { Action, CHROME, Closing, Frame, Headline, OpeningHours, PHONE_FULL_HERO, Picture, Proof, Questions, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
+import { Action, CHROME, Closing, Frame, Headline, HoursNotices, OpeningHours, PHONE_FULL_HERO, Picture, Proof, Questions, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
 import { Signature } from "./signature";
 
 /** The first priced item is what the note on the photo shows; without one, the reassurance line, or nothing. */
@@ -27,6 +27,7 @@ function VisitBar({ content }: { content: SiteContent }) {
           <strong>{CHROME[content.language].hours}</strong> {hours}
         </p>
       ) : null}
+      <HoursNotices content={content} />
       {address ? <p>{address}</p> : null}
     </div>
   );
@@ -126,6 +127,7 @@ function Visit({ content }: { content: SiteContent }) {
                 {business.hours}
               </p>
             ) : null}
+            <HoursNotices content={content} />
             {business.address ? (
               <p>
                 <span className="label">{contact.detailsLabel}</span>

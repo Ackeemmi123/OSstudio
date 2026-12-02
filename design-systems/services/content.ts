@@ -64,6 +64,8 @@ export const siteContent = z.strictObject({
     hours: words(120).optional(),
     /** Opening hours line by line, as the firm writes them: the days, then the time (none when closed). */
     openingHours: z.array(z.strictObject({ days: words(60), time: words(60).optional() })).min(2).max(10).optional(),
+    /** Exceptions to the hours, now or coming, one short line each ("Suljettu 24.–26.12."). From the client app; shown near the hours. */
+    hoursNotices: z.array(words(60)).max(3).optional(),
     /** Where guests book: the firm's own booking service, an https address. */
     booking: z.strictObject({ href: z.url({ protocol: /^https$/ }) }).optional(),
   }),

@@ -7,6 +7,7 @@
  * in the spec by its kind and place, and says exactly what is missing instead
  * of guessing. Only people and quotes marked with consent are shown.
  */
+import { drawnHours, type ClientHours } from "@/lib/client-app/hours";
 import { PRIVACY_ADDRESS } from "./standard-texts";
 import { isPlaceholderText } from "./texts";
 import type { SiteContent, SiteDesign, SiteLanguages } from "../../../design-systems/services/content";
@@ -33,6 +34,15 @@ export interface ServicesImage {
 }
 
 export type ServicesMode = { prototype: { madeBy: string } } | { client: { approvedBy: string; approvedOn: string } };
+
+/**
+ * What a client keeps in the client app, for a build to draw in place of the spec's own: today their
+ * opening hours. `today` (YYYY-MM-DD, in Finland) decides which exceptions are still to come.
+ */
+export interface ServicesClientContent {
+  hours?: ClientHours;
+  today: string;
+}
 
 export type ServicesResult = { ok: true; content: SiteContent; design: SiteDesign; pages: Record<string, string> } | { ok: false; missing: string[] };
 
@@ -196,7 +206,7 @@ export function signatureFor(
  * (which page is About, which list is the first steps) is read from the main language, so every
  * language of a site has the same pages and parts, each with its own words and addresses.
  */
-export function servicesContent(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode, locale: SiteLocale = spec.locales.default): ServicesResult {
+export function servicesContent(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode, locale: SiteLocale = spec.locales.default, client?: ServicesClientContent): ServicesResult {
   const main = spec.locales.default;
   const w = WORDS[locale];
   const missing: string[] = [];
@@ -482,9 +492,14 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
   // Address and opening hours, exactly as written in the contact section: one line, or a timetable when there are several.
   const address = t(contactSection?.address, locale).slice(0, 120);
   const hourLines = lines(t(contactSection?.hours, locale));
-  const hours = hourLines.join(" · ").slice(0, 120);
-  if (hourLines.length > 10) missing.push(`Opening hours: at most 10 lines (now ${hourLines.length}).`);
-  const openingHours = hourLines.length >= 2 ? hourLines.slice(0, 10).map((line) => { const parsed = hoursLine(line); return { days: parsed.days.slice(0, 60), ...(parsed.time ? { time: parsed.time.slice(0, 60) } : {}) }; }) : undefined;
+  if (hourLines.length > 10 && !client?.hours) missing.push(`Opening hours: at most 10 lines (now ${hourLines.length}).`);
+  // The hours the client keeps in the client app win over the spec's text, and are written in this language.
+  const clientHours = client?.hours ? drawnHours(client.hours, locale, client.today) : null;
+  const hours = clientHours ? clientHours.text : hourLines.join(" · ").slice(0, 120);
+  const openingHours = clientHours
+    ? clientHours.lines.length >= 2 ? clientHours.lines : undefined
+    : hourLines.length >= 2 ? hourLines.slice(0, 10).map((line) => { const parsed = hoursLine(line); return { days: parsed.days.slice(0, 60), ...(parsed.time ? { time: parsed.time.slice(0, 60) } : {}) }; }) : undefined;
+  const hoursNotices = clientHours?.notices.length ? clientHours.notices : undefined;
 
   // A portfolio: a page whose address says projects; each gallery on it is one project with its own page.
   const projectSections = (projectsSpecPage?.sections ?? []).filter((s): s is Extract<SiteSpecSection, { kind: "gallery" }> => s.kind === "gallery");
@@ -680,7 +695,7 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
   const content = {
     ...mode,
     language: locale,
-    business: { name: siteName.slice(0, 60), ...(shop && spec.shop ? { legalName: spec.shop.legalName, businessId: spec.shop.businessId } : {}), ...(email ? { email } : {}), ...(phone ? { phone: phone.slice(0, 30) } : {}), ...(address ? { address } : {}), ...(hours ? { hours } : {}), ...(openingHours ? { openingHours } : {}), ...(bookingHref ? { booking: { href: bookingHref } } : {}) },
+    business: { name: siteName.slice(0, 60), ...(shop && spec.shop ? { legalName: spec.shop.legalName, businessId: spec.shop.businessId } : {}), ...(email ? { email } : {}), ...(phone ? { phone: phone.slice(0, 30) } : {}), ...(address ? { address } : {}), ...(hours ? { hours } : {}), ...(openingHours ? { openingHours } : {}), ...(hoursNotices ? { hoursNotices } : {}), ...(bookingHref ? { booking: { href: bookingHref } } : {}) },
     assets,
     promise,
     reasons,
@@ -751,7 +766,7 @@ export type ServicesSitesResult = { ok: true; sites: ServicesSite[] } | { ok: fa
  * `only`: just this language, for Studio OS's preview, which draws one at a time. The others then
  * need not be finished: the main language can be previewed before the translation is written.
  */
-export function servicesSites(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode, only?: SiteLocale): ServicesSitesResult {
+export function servicesSites(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode, only?: SiteLocale, client?: ServicesClientContent): ServicesSitesResult {
   const main = spec.locales.default;
   const all = [main, ...spec.locales.available.filter((locale) => locale !== main)];
   const wanted = only ? all.filter((locale) => locale === only) : all;
@@ -764,7 +779,7 @@ export function servicesSites(spec: SiteSpec, images: Record<string, ServicesIma
       if (asked) missing.push(missingTranslationsMessage(spec, locale, untranslated));
       continue;
     }
-    const result = servicesContent(spec, images, mode, locale);
+    const result = servicesContent(spec, images, mode, locale, client);
     if (result.ok) results.set(locale, result);
     else if (asked) missing.push(...result.missing);
   }

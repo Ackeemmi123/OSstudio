@@ -297,6 +297,7 @@ export function Frame({ context, children }: { context: PageContext; children: R
           {business.phone ? <p><a href={tel(business.phone)}>{business.phone}</a></p> : null}
           {business.email ? <p><a href={`mailto:${business.email}`}>{business.email}</a></p> : null}
           {business.hours ? <p>{business.hours}</p> : null}
+          <HoursNotices content={content} />
         </div>
         <nav aria-label={chrome.footerNav}><Menu context={context} footer /></nav>
         {business.legalName ? <p className="footer-legal">{business.legalName}{business.businessId ? `, ${business.businessId}` : ""}</p> : null}
@@ -672,6 +673,7 @@ export function ContactPage({ context }: { context: PageContext }) {
             {business.phone ? <p><a href={tel(business.phone)}>{business.phone}</a></p> : null}
             {business.email ? <p><a href={`mailto:${business.email}`}>{business.email}</a></p> : null}
             {business.openingHours ? <OpeningHours content={content} /> : business.hours ? <p>{business.hours}</p> : null}
+            <HoursNotices content={content} />
           </div>
         </div>
         <ContactForm content={content} formId="contact" formAction={context.formAction} mainLanguage={context.mainLanguage} />
@@ -809,6 +811,21 @@ export function OpeningHours({ content, className = "hours" }: { content: SiteCo
   );
 }
 
+/** Exceptions to the opening hours, now or coming, each a short line of its own. Nothing when there are none. */
+export function HoursNotices({ content }: { content: SiteContent }) {
+  const notices = content.business.hoursNotices;
+  if (!notices?.length) return null;
+  return (
+    <>
+      {notices.map((notice) => (
+        <p key={notice} className="hours-notice">
+          {notice}
+        </p>
+      ))}
+    </>
+  );
+}
+
 /** A restaurant's whole menu: its groups as cards on the counter, each dish with its price and diet markings, then when to come. */
 export function MenuPage({ context }: { context: PageContext }) {
   const { content } = context;
@@ -867,6 +884,7 @@ export function MenuPage({ context }: { context: PageContext }) {
           ) : content.business.hours ? (
             <p className="menu-hours">{content.business.hours}</p>
           ) : null}
+          <HoursNotices content={content} />
         </div>
         <Action context={context} />
       </section>
