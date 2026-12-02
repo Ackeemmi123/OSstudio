@@ -1,9 +1,10 @@
 "use client";
 
-import { useId } from "react";
+import { Fragment, useId } from "react";
 import { describedBy, Field, TextArea, TextInput } from "@/components/ui/field";
 import { SITE_LOCALE_LABELS, type SiteLocale } from "@/lib/site-spec/catalog";
 import type { LocalizedText } from "@/lib/site-spec/schema";
+import { OutdatedNote } from "./outdated-marks";
 
 /** One input per website language. With a single language the language is not shown. */
 export function LocalizedInput({
@@ -46,9 +47,12 @@ export function LocalizedInput({
           onChange: (e: { target: { value: string } }) => onChange({ ...value, [locale]: e.target.value }),
         };
         return (
-          <Field key={locale} id={fieldId} label={fieldLabel} hint={fieldHint}>
-            {multiline ? <TextArea rows={3} {...common} /> : <TextInput {...common} />}
-          </Field>
+          <Fragment key={locale}>
+            <Field id={fieldId} label={fieldLabel} hint={fieldHint}>
+              {multiline ? <TextArea rows={3} {...common} /> : <TextInput {...common} />}
+            </Field>
+            {path ? <OutdatedNote path={`${path}.${locale}`} /> : null}
+          </Fragment>
         );
       })}
     </div>

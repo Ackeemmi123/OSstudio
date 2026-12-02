@@ -68,6 +68,8 @@ const slug = z.string().regex(/^$|^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lower-case let
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #1A2B3C.");
 const fontFamily = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9 -]{0,59}$/, "Use a font family name, like Inter.");
 const isoDate = z.iso.datetime({ offset: true });
+/** A path to one language's text, such as pages.0.sections.1.heading.en. */
+const OUTDATED_PATH = new RegExp(`^[A-Za-z0-9]+(?:\\.[A-Za-z0-9]+)*\\.(?:${SITE_LOCALES.join("|")})$`);
 
 /**
  * Where a piece of content came from. `brief` points at a brief value and
@@ -373,6 +375,15 @@ export const siteSpecSchema = z.strictObject({
       platform: z.enum(SHOP_PLATFORMS).optional(),
       domain: z.string().max(120).regex(SHOP_DOMAIN, "Use the shop's address alone, like shop.example.fi.").optional(),
     })
+    .optional(),
+  /**
+   * Texts in one language left with their earlier wording when the same text in another language was changed from a
+   * client's comment (outdated.ts). Each blocks approval while the text still has that wording (`was`, a fingerprint
+   * of it), until a person updates it or confirms it still says the same. Never shown on the site.
+   */
+  outdated: z
+    .array(z.strictObject({ path: z.string().max(200).regex(OUTDATED_PATH), was: z.string().regex(/^[0-9a-f]{8}$/), changed: z.enum(SITE_LOCALES), at: isoDate }))
+    .max(200)
     .optional(),
   assets: z.array(assetSchema).max(SPEC_LIMITS.assets),
   pages: z.array(pageSchema).min(1).max(SPEC_LIMITS.pages),

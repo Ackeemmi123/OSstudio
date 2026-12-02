@@ -8,6 +8,7 @@ import type { PlanInput } from "@/lib/agents/plan";
 import type { SiteDraftInput } from "@/lib/agents/site-draft";
 import type { TranslateInput } from "@/lib/agents/translate";
 import type { WarmTextInput } from "@/lib/agents/warm-text";
+import type { CommentChangeInput } from "@/lib/site-spec/comment-change";
 import type { CallAttempt, TokenUsage } from "@/lib/agents/pricing";
 
 /** What a call used, as the provider reported it. */
@@ -32,7 +33,7 @@ export interface AgentModel {
   /** True for the deterministic test provider, which uses no AI. */
   readonly test: boolean;
   /** The output allowance per call of each kind, used to reserve the most a call could cost. */
-  readonly maxOutputTokens: { intake: number; plan: number; draft: number; warm: number; translate: number };
+  readonly maxOutputTokens: { intake: number; plan: number; draft: number; warm: number; translate: number; change?: number };
   /** Client intake: proposes brief values from source material. */
   analyze(input: IntakeInput, signal: AbortSignal): Promise<ModelAnswer>;
   /** Project coordination: suggests changes to a new project's starting tasks. */
@@ -48,6 +49,8 @@ export interface AgentModel {
    * billed). Throws as a call would. A provider without AI has none.
    */
   ping?(signal: AbortSignal): Promise<void>;
+  /** Comment to change: proposes edits of a spec's texts from one review comment. Absent: the provider cannot. */
+  proposeChange?(input: CommentChangeInput, signal: AbortSignal): Promise<ModelAnswer>;
 }
 
 export class ModelError extends Error {

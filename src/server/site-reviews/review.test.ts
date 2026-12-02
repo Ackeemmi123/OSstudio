@@ -47,6 +47,19 @@ describe("client review", () => {
     expect((await postApproval(TOKEN, { name: "Anna", email: "anna@example.fi", agree: true }, deps({ code: "23505" }).d)).status).toBe(409);
   });
 
+  it("records an approval only on a link that shows its own build (gap 4)", async () => {
+    const { d, calls } = deps();
+    const approval = { name: "Anna", email: "anna@example.fi", agree: true };
+    // The link was moved on to a newer build: the approval would land on the older one, so none is taken.
+    const moved = await postApproval(TOKEN, approval, { ...d, isDraft: async () => false, shows: async () => "f".repeat(40) });
+    expect(moved.status).toBe(409);
+    expect(await moved.json()).toMatchObject({ draft: true });
+    // When it cannot tell which build the link shows, it does not guess.
+    expect((await postApproval(TOKEN, approval, { ...d, isDraft: async () => false, shows: async () => { throw new Error("storage down"); } })).status).toBe(500);
+    expect(calls).toEqual([]);
+    expect((await postApproval(TOKEN, approval, { ...d, isDraft: async () => false, shows: async (token) => token })).status).toBe(201);
+  });
+
   it("never records an approval on a draft link, and does not guess when it cannot tell", async () => {
     const { d, calls } = deps();
     const draft = await postApproval(TOKEN, { name: "Anna", email: "anna@example.fi", agree: true }, { ...d, isDraft: async () => true });

@@ -15,7 +15,7 @@ export class SupabaseWarmTextStore extends SupabaseIntakeStore implements WarmTe
     private readonly user: SupabaseClient,
     runner: SupabaseClient,
     private readonly studio: string,
-    taskType: "design.warm_text" | "design.translate" = "design.warm_text",
+    taskType: "design.warm_text" | "design.translate" | "design.comment_change" = "design.warm_text",
   ) {
     super(user, runner, studio, { id: "design", taskType });
   }

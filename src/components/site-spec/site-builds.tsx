@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Hammer, Send } from "lucide-react";
+import { ExternalLink, Hammer, RefreshCw, Send } from "lucide-react";
 import { CopyReviewLink } from "@/components/delivery/delivery";
 import { useSession } from "@/components/providers/session-provider";
 import { Field, TextInput } from "@/components/ui/field";
@@ -16,6 +16,9 @@ import { Button } from "@/components/ui/button";
 import { TextArea } from "@/components/ui/field";
 import { siteDraftResultOf } from "@/lib/agents/contract";
 import type { SiteBuildRecord, SiteReviewComment, SiteSpecRecord } from "@/lib/domain/types";
+import type { SiteSpec } from "@/lib/site-spec/schema";
+import { CommentChange } from "./comment-change";
+import type { SpecEditing } from "./site-spec-editor";
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -32,8 +35,12 @@ function state(build: SiteBuildRecord, now: number): "live" | "expired" | "off" 
  * Before the version is approved, a build is a draft link: the client sees
  * the site early and can comment and answer questions, but never approve it,
  * and it is never published (a build made after the approval is).
+ *
+ * With `editing` (a draft open in the editor), an open comment can be turned
+ * into a proposed change and applied with one click, and a draft link can be
+ * rebuilt on the same address, its comments kept.
  */
-export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
+export function SiteBuilds({ record, draft: specDraft, editing, flush }: { record: SiteSpecRecord; draft?: SiteSpec; editing?: SpecEditing; flush?: () => Promise<boolean> }) {
   const store = useStudioStore();
   const { run, pending, canEdit } = useStudioAction();
   const [builds, setBuilds] = useState<SiteBuildRecord[] | null>(null);
@@ -58,8 +65,10 @@ export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
 
   if (!designSystem || designSystem === "template") return null;
 
-  async function build() {
-    const made = await run((r) => r.buildSite!(record), "The site was not built.");
+  async function build(sameLinkAs?: SiteBuildRecord) {
+    // What is on the screen is what gets built.
+    if (flush && !(await flush())) return;
+    const made = await run((r) => r.buildSite!(record, sameLinkAs ? { sameLinkAs } : {}), "The site was not built.");
     if (made) setBuilds((list) => [made, ...(list ?? [])]);
   }
 
@@ -119,7 +128,7 @@ export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
           )}
         </div>
         {canEdit ? (
-          <Button variant="primary" size="sm" onClick={build} disabled={pending}>
+          <Button variant="primary" size="sm" onClick={() => build()} disabled={pending}>
             <Hammer aria-hidden />
             {pending ? "Building…" : draftVersion ? "Make a draft link" : "Build site"}
           </Button>
@@ -151,6 +160,13 @@ export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
                       Turn off link
                     </Button>
                   ) : null}
+                  {status === "live" && canEdit && draft && specDraft && record.status === "draft" && b.reviewsEnabled ? (
+                    <Button variant="ghost" size="xs" onClick={() => build(b)} disabled={pending} title="Builds the draft as it is now and shows it on this same address. The comments stay on the link.">
+                      <RefreshCw aria-hidden />
+                      Rebuild on this link
+                    </Button>
+                  ) : null}
+                  {b.sameLink ? <span className="text-[12.5px] text-ink-subtle">On the earlier link; its comments are there</span> : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {status === "live" && canEdit && b.reviewsEnabled && !b.approval && !draft ? (
@@ -181,7 +197,7 @@ export function SiteBuilds({ record }: { record: SiteSpecRecord }) {
                 </div>
                 {status === "live" && b.quality ? <QualityCard report={b.quality} /> : null}
                 {status === "live" && b.reviewsEnabled ? <ClientQuestions build={b} record={record} canEdit={canEdit} pending={pending} onSave={saveQuestions} /> : null}
-                {b.comments.length ? <ReviewComments build={b} canEdit={canEdit} pending={pending} onAnswer={answer} /> : null}
+                {b.comments.length ? <ReviewComments build={b} canEdit={canEdit} pending={pending} onAnswer={answer} change={editing && specDraft && record.status === "draft" ? { record, draft: specDraft, editing } : undefined} /> : null}
                 {warnings.length ? (
                   <ul className="list-disc pl-5 text-caution">
                     {warnings.map((w) => (
@@ -229,11 +245,14 @@ function ReviewComments({
   canEdit,
   pending,
   onAnswer,
+  change,
 }: {
   build: SiteBuildRecord;
   canEdit: boolean;
   pending: boolean;
-  onAnswer: (build: SiteBuildRecord, comment: SiteReviewComment, reply: string | null, resolve: boolean) => void;
+  onAnswer: (build: SiteBuildRecord, comment: SiteReviewComment, reply: string | null, resolve: boolean) => Promise<void> | void;
+  /** The draft open in the editor, for turning a comment into a change. */
+  change?: { record: SiteSpecRecord; draft: SiteSpec; editing: SpecEditing };
 }) {
   const open = build.comments.filter((c) => c.status === "open").length;
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -281,6 +300,7 @@ function ReviewComments({
                     </Button>
                   )}
                 </div>
+                {c.status === "open" && change ? <CommentChange comment={c} record={change.record} draft={change.draft} editing={change.editing} onResolve={async (reply) => onAnswer(build, c, reply, true)} /> : null}
               </div>
             ) : null}
           </li>

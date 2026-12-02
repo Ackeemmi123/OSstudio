@@ -4,6 +4,8 @@ import { logAgentError } from "@/server/agents/agent-request";
 import { serverSupabase } from "@/server/config";
 import { BUILD_BUCKET, BuildRefused, buildSite } from "@/server/site-builds/build";
 import { buildDeps } from "@/server/site-builds/deps";
+import { nextPointer, parsePointer, pointerBody, pointerPath, sameLinkCheck } from "@/server/site-builds/same-link";
+import { readPrivate, sameLinkFor } from "@/server/site-builds/same-link-store";
 
 // Fetches the images, makes each into WebP at a few widths (about a second for a full-size photo),
 // builds, checks and stores a site. The build itself stops making pictures smaller after 40 seconds.
@@ -21,17 +23,23 @@ function error(status: number, message: string, checks: unknown[] = []) {
  * with their own session; only then does the server read the images and
  * store the files.
  *
- * application/json: studioId, specId.
+ * application/json: studioId, specId, and optionally sameLinkAs: an earlier
+ * draft build of the same project whose link should show this build from now
+ * on (same-link.ts). Its comments stay on that link. The server refuses it
+ * unless that link is a live draft link and this version a draft at least as
+ * new as what the link shows (sameLinkRefusal), whatever the page allowed.
  */
 export async function POST(request: Request) {
   const supabase = serverSupabase();
   if (!supabase.ok) return error(503, supabase.reason);
   const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
   if (!token) return error(401, "Sign in to build a site.");
-  const body = (await request.json().catch(() => null)) as { studioId?: unknown; specId?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { studioId?: unknown; specId?: unknown; sameLinkAs?: unknown } | null;
   const studioId = body?.studioId;
   const specId = body?.specId;
+  const sameLinkAs = body?.sameLinkAs;
   if (typeof studioId !== "string" || !UUID.test(studioId) || typeof specId !== "string" || !UUID.test(specId)) return error(400, "The request was not understood.");
+  if (sameLinkAs !== undefined && (typeof sameLinkAs !== "string" || !UUID.test(sameLinkAs))) return error(400, "The request was not understood.");
 
   const options = { auth: { persistSession: false, autoRefreshToken: false } };
   const asUser = createClient(supabase.url, supabase.anonKey, { ...options, global: { headers: { Authorization: `Bearer ${token}` } } });
@@ -43,12 +51,27 @@ export async function POST(request: Request) {
   if (membership.role === "viewer") return error(403, "Viewers cannot build sites. Ask an owner for member access.");
 
   // Read as the person, so the database decides what they may see.
-  const { data: record, error: specError } = await asUser.from("site_specs").select("id, studio_id, client_id, project_id, version, spec").eq("id", specId).eq("studio_id", studioId).maybeSingle();
+  const { data: record, error: specError } = await asUser.from("site_specs").select("id, studio_id, client_id, project_id, version, spec, status, approved_at").eq("id", specId).eq("studio_id", studioId).maybeSingle();
   if (specError) return error(500, "The website spec could not be read. Try again.");
   if (!record) return error(404, "This website spec does not exist, or you do not have access to it.");
 
   const actor = { kind: "human", name: String(membership.display_name ?? auth.user.email ?? "Studio member"), userId: auth.user.id };
   const asServer = createClient(supabase.url, supabase.serviceRoleKey, options);
+
+  // The same link: decided here, never by the page that asks. Only a live draft link of the same project, to a newer
+  // draft (same-link.ts), so a link that takes approvals always shows the build it was made for.
+  let link: string | null = null;
+  if (sameLinkAs) {
+    let decided: { link: string } | { status: number; error: string };
+    try {
+      decided = await sameLinkFor(asUser, asServer, studioId, sameLinkAs, record);
+    } catch (failure) {
+      logAgentError("Same link check failed", failure);
+      return error(500, "The earlier link could not be checked. Try again.");
+    }
+    if ("error" in decided) return error(decided.status, decided.error);
+    link = decided.link;
+  }
   try {
     // The prototype names the agency in its own brand, never Studio OS.
     const { data: studio } = await asUser.from("studios").select("name, brand").eq("id", studioId).maybeSingle();
@@ -79,25 +102,32 @@ export async function POST(request: Request) {
       file_count: site.files.length,
       byte_count: site.files.reduce((sum, file) => sum + file.body.byteLength, 0),
       // The quality report travels with the checks, marked by its level.
-      checks: [...site.checks, site.quality],
+      checks: [...site.checks, site.quality, ...(link ? [sameLinkCheck(link)] : [])],
       share_token: site.shareToken,
       expires_at: site.expiresAt.toISOString(),
       created_by: actor,
     } });
     if (insertError) throw insertError;
+    if (link) {
+      const path = pointerPath(studioId, link);
+      // A pointer that cannot be read stops here rather than losing the link's history.
+      const earlier = parsePointer(await readPrivate(asServer, path));
+      const { error: pointerError } = await asServer.storage.from(BUILD_BUCKET).upload(path, pointerBody(nextPointer(link, earlier, site.shareToken)), { contentType: "text/plain", upsert: true });
+      if (pointerError) throw pointerError;
+    }
 
     const event = {
       id: randomUUID(),
       entity_type: "client",
       entity_id: record.client_id,
       event_type: "site_spec.built",
-      description: `Built website spec v${record.version} with ${site.designSystem}`,
+      description: `Built website spec v${record.version} with ${site.designSystem}${link ? ", on the earlier draft link" : ""}`,
       actor,
       timestamp: new Date().toISOString(),
     };
     await asUser.rpc("apply_changes", { p_studio: studioId, p_changes: { events: [event] } });
 
-    return Response.json({ id: site.id, link: `/s/${site.shareToken}/`, expiresAt: site.expiresAt.toISOString(), checks: site.checks }, { status: 201 });
+    return Response.json({ id: site.id, link: `/s/${link ?? site.shareToken}/`, expiresAt: site.expiresAt.toISOString(), checks: site.checks }, { status: 201 });
   } catch (failure) {
     if (failure instanceof BuildRefused) return error(422, failure.message, failure.checks);
     logAgentError("Site build failed", failure);

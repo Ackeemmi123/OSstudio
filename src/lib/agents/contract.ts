@@ -13,6 +13,10 @@ import type { TokenUsage } from "./pricing";
 import type { SiteDraftResult } from "./site-draft";
 import type { TranslateResult } from "./translate";
 import type { WarmTextResult } from "./warm-text";
+import type { CommentProposal } from "@/lib/site-spec/comment-change";
+
+/** A comment-to-change run's proposal, with the comment and the spec version it read. */
+export type CommentChangeResult = CommentProposal & { commentId: string; specId: string; specVersion: number; externalResearch: false };
 import type { BenchmarkResult } from "@/lib/benchmark/result";
 
 /** A pointer to a record in the shared studio data. Agents never keep their own copy of client context. */
@@ -33,6 +37,7 @@ export const AGENT_TASK_TYPES = [
   "design.review",
   "design.warm_text",
   "design.translate",
+  "design.comment_change",
   "development.build",
   "qa.review",
   "qa.benchmark",
@@ -75,7 +80,7 @@ export interface AgentRunRecord {
   inputs: EntityRef[];
   outputs: EntityRef[];
   /** An intake run's result, or a coordination run's task suggestions (see `intakeResultOf`). */
-  result: IntakeResult | PlanResult | SiteDraftResult | WarmTextResult | TranslateResult | BenchmarkResult | null;
+  result: IntakeResult | PlanResult | SiteDraftResult | WarmTextResult | TranslateResult | BenchmarkResult | CommentChangeResult | null;
   /** Why the run stopped, in plain language. */
   blocker: string | null;
   error: { message: string; retryable: boolean } | null;
@@ -118,6 +123,11 @@ export function warmTextResultOf(run: AgentRunRecord | undefined): WarmTextResul
 /** The proposed translations of a run, or null for any other kind of run. */
 export function translateResultOf(run: AgentRunRecord | undefined): TranslateResult | null {
   return run?.taskType === "design.translate" && run.result && "kind" in run.result && run.result.kind === "translate" ? run.result : null;
+}
+
+/** The change proposed from a review comment, or null for any other kind of run. */
+export function commentChangeResultOf(run: AgentRunRecord | undefined): CommentChangeResult | null {
+  return run?.taskType === "design.comment_change" && run.result && "kind" in run.result && run.result.kind === "comment_change" ? run.result : null;
 }
 
 /** The competitor comparison of a run, or null for any other kind of run. */
