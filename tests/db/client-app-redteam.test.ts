@@ -15,7 +15,11 @@
  *   3. a publish that was already open lands after the studio turned the
  *      client's publishing, or the whole client app, off;
  *   4. the owner's "invite staff" tells whether an address is another
- *      client's user, and holds an address so no other client can have it.
+ *      client's user, and holds an address so no other client can have it;
+ *   5. an undone change comes back inside another change that started
+ *      while the Undo was being recorded (the early read of hole 1);
+ *   6. a stranger who asks for five sign-in codes an hour for an owner's
+ *      address keeps the owner from getting one.
  */
 process.env.CLIENT_APP_ENABLED = "1";
 
@@ -283,6 +287,48 @@ describe("ATTACK the owner's 'invite staff' as a way to another client", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("ATTACK getting an undone change back without publishing it again", () => {
+  /*
+   * The same early read as in "a change that starts while another publish
+   * finishes", against Undo. The owner undoes "closed today"; at the moment
+   * the Undo is recorded, the staff member adds an offer. The offer's request
+   * read the content before the Undo, waits for the client's lock, and then
+   * stores "closed today + the offer" as the new version. Publishing the
+   * offer puts the undone hours back on the site.
+   */
+  it("does not come back inside another change that started while the Undo was being recorded", async () => {
+    const client = await publishedClient(owner, studio, "Leipomo Rantala (TEST)");
+    const token = (await clientOwner(owner, client)).token;
+    const staff = (await clientStaff(token)).token;
+    const closedToday: ClientHours = { ...bakeryHours(), exceptions: [{ from: today, to: today, hours: null }] };
+    const kept = await publish(token, client, { hours: bakeryHours() });
+    const undone = await publish(token, client, { hours: closedToday });
+    const opened = await startUndo(token);
+    expect(opened.error).toBeNull();
+
+    const raced = await asDatabaseOwner(async (db) => {
+      await db.query("begin");
+      await db.query("select pg_advisory_xact_lock(hashtextextended('client_publish:' || $1::text, 0))", [client.clientId]);
+      const racing = Promise.resolve(start(staff, { offers: [offer("Lussekatter")] })).then((result) => result);
+      for (let tries = 0; tries < 100; tries++) {
+        const waiting = await db.query("select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted");
+        if (waiting.rows[0].n > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      await db.query("select public.finish_client_publish($1::uuid, $2::jsonb, 1)", [(opened.data as Opened).publishId, JSON.stringify(deployment(client))]);
+      await db.query("commit");
+      return racing;
+    });
+
+    // The Undo is recorded: the site is open today again.
+    expect(await liveVersion(client)).toBe(kept);
+    if (!raced.error) {
+      const content = (raced.data as Opened).content;
+      expect(content?.hours?.exceptions, "the offer's version has the undone 'closed today' in it again").toEqual([]);
+      const [version] = await rows<{ previous_version_id: string | null }>("select v.previous_version_id from public.client_publishes p join public.client_content_versions v on v.id = p.to_version_id where p.id = $1", [(raced.data as Opened).publishId]);
+      expect(version.previous_version_id, "the offer's version was made from the undone one").not.toBe(undone);
+    }
+  });
+
   it("is refused by every way a client has: Undo again, an empty change, a failed publish, the nightly rebuild (no hole)", async () => {
     const client = await publishedClient(owner, studio, "Leipomo Rantala (TEST)");
     const token = (await clientOwner(owner, client)).token;
