@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { SupabaseRepository } from "@/lib/data/supabase-repository";
+import { jpegImage } from "@/lib/site-assets/test-images";
 import { companySpecInTwoLanguages } from "@/lib/site-spec/test-helpers";
 import { signIn } from "./helpers";
 import { appFetch, fixture, localSupabase, signedInClient } from "./supabase";
@@ -135,6 +136,97 @@ test("a client changes Tuesday's hours on her phone, the site shows them in both
   await expect(log.getByText(/Undid the latest change/)).toBeVisible();
   await expect(log.getByText(/Published new opening hours: Mon 8–16 · Tue 9–16 · Wed–Fri 8–16 · Sat–Sun closed/)).toBeVisible();
 });
+
+test("a client adds an offer with a photo, sees the translation, publishes, shares and undoes it", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { owner, studioA } = fixture();
+  const bakery = await publishedBakery();
+  const email = `riitta-${randomUUID().slice(0, 8)}@client-app.test`;
+  // The studio's owner turns the client app on and invites the client's owner (the screens for this are walked in the test above).
+  const asOwner = await signedInClient(owner);
+  expect((await asOwner.rpc("set_client_app", { p_client: bakery.clientId, p_enabled: true })).error).toBeNull();
+  expect((await asOwner.rpc("invite_client_owner", { p_client: bakery.clientId, p_email: email })).error).toBeNull();
+  expect(studioA).toBeTruthy();
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "en-GB", baseURL: test.info().project.use.baseURL });
+  const app = await phone.newPage();
+  await app.goto("/app");
+  await app.getByLabel("E-mail").fill(email);
+  await app.getByRole("button", { name: "Send the code" }).click();
+  await expect.poll(() => lastMail(email)?.text ?? "").toMatch(/\b\d{6}\b/);
+  await app.getByLabel("Code").fill(lastMail(email)!.text.match(/\b\d{6}\b/)![0]);
+  await app.getByRole("button", { name: "Sign in" }).click();
+  await expect(app.getByText("Your site is up")).toBeVisible();
+
+  // Offers: the site is in Swedish and Finnish and the app in English, so she writes in the site's main language.
+  await app.getByRole("link", { name: "Offers and news" }).click();
+  await expect(app.getByRole("heading", { name: "Offers and news", level: 1 })).toBeVisible();
+  await expect(app.getByText("Write in Swedish.")).toBeVisible();
+  await app.getByLabel("Title").fill("Lussekatter hela veckan");
+  await app.getByLabel("Short text").fill("Nybakade varje morgon.");
+  await app.locator('input[type="file"]').setInputFiles({ name: "lussekatter.jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpegImage()) });
+  await app.getByLabel("What does the photo show?").fill("Lussekatter på en plåt");
+  await app.getByLabel("I have the right to use this photo, and the people in it agreed.").check();
+  await app.getByRole("button", { name: "Translate and preview" }).click();
+
+  // The translation is shown before anything is published (the test provider writes the language's name in front).
+  await expect(app.getByRole("heading", { name: "Check before publishing" })).toBeVisible();
+  await expect(app.getByText("Translation: Finnish")).toBeVisible();
+  await expect(app.getByText("Finnish: Lussekatter hela veckan")).toBeVisible();
+  expect(publishedPageOrEmpty(bakery.hostingProject, "index.html")).not.toContain("Lussekatter");
+  await app.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(app).toHaveURL(/\/app\/offers\?done=published&share=[0-9a-f-]{36}$/, { timeout: 90_000 });
+  await expect(app.getByText("Published. It now shows on your site's home page.")).toBeVisible();
+
+  // The built site shows it in Swedish and in Finnish, with the photo and its description.
+  expect(publishedPage(bakery.hostingProject, "index.html")).toContain("Lussekatter hela veckan");
+  expect(publishedPage(bakery.hostingProject, "index.html")).toContain('alt="Lussekatter på en plåt"');
+  expect(publishedPage(bakery.hostingProject, "fi/index.html")).toContain("Finnish: Lussekatter hela veckan");
+  expect(publishedPage(bakery.hostingProject, "fi/index.html")).toContain('alt="Finnish: Lussekatter på en plåt"');
+
+  // Share: the text and the link are ready. This browser has no share sheet, so the fallback shows.
+  await expect(app.getByRole("heading", { name: "Share it on social media too" })).toBeVisible();
+  await expect(app.locator("#share-text")).toHaveValue(/Lussekatter hela veckan\nNybakade varje morgon\.\nhttps:\/\/leipomo-rantala\.example\.test/);
+  const hasShareSheet = await app.evaluate(() => typeof navigator.share === "function");
+  if (hasShareSheet) await expect(app.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+  else {
+    await expect(app.getByRole("button", { name: "Share", exact: true })).toBeHidden();
+    await expect(app.getByRole("button", { name: "Copy the text" })).toBeVisible();
+    await expect(app.getByRole("link", { name: "Link to your site" })).toBeVisible();
+  }
+  // With a share sheet, the button opens it with the text, the link and the photo.
+  await app.addInitScript(() => {
+    const seen = window as unknown as { shared?: { text?: string; url?: string; files?: number } };
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+    Object.defineProperty(navigator, "share", { configurable: true, value: async (data: ShareData) => void (seen.shared = { text: data.text, url: data.url, files: data.files?.length ?? 0 }) });
+  });
+  // The photo is fetched when the page opens, so the sheet can take it at the tap.
+  const photoFetched = app.waitForResponse((response) => response.url().includes("/app/photo/") && response.ok());
+  await app.reload();
+  await photoFetched;
+  await expect(app.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+  await app.getByRole("button", { name: "Share", exact: true }).click();
+  await expect.poll(() => app.evaluate(() => (window as unknown as { shared?: { text?: string } }).shared?.text ?? "")).toBe("Lussekatter hela veckan\nNybakade varje morgon.");
+  expect(await app.evaluate(() => (window as unknown as { shared?: { url?: string } }).shared?.url)).toBe("https://leipomo-rantala.example.test");
+
+  // Undo, from Home: the offer is off the site again.
+  await app.goto("/app");
+  await expect(app.getByText("The offers were changed")).toBeVisible();
+  await app.getByRole("button", { name: "Undo" }).click();
+  await expect(app).toHaveURL(/\/app\?done=undone$/, { timeout: 90_000 });
+  expect(publishedPage(bakery.hostingProject, "index.html")).not.toContain("Lussekatter");
+  expect(publishedPage(bakery.hostingProject, "fi/index.html")).not.toContain("Lussekatter");
+  await phone.close();
+});
+
+/** As publishedPage, or "" while nothing has been published to the project yet. */
+function publishedPageOrEmpty(hostingProject: string, file: string): string {
+  try {
+    return publishedPage(hostingProject, file);
+  } catch {
+    return "";
+  }
+}
 
 test("the client app says the same to an address it does not know, and nothing without a session", async ({ page }) => {
   await page.goto("/app");

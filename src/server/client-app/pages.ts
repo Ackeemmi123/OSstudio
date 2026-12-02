@@ -161,12 +161,12 @@ const SCRIPT = `
       if(file&&navigator.canShare&&navigator.canShare({files:[file]}))data.files=[file];
       navigator.share(data).catch(function(){});
     });}
-    if(navigator.clipboard&&copy){copy.hidden=false;copy.addEventListener('click',function(){navigator.clipboard.writeText(text+'\n'+url).then(function(){if(copied)copied.hidden=false;}).catch(function(){});});}
+    if(navigator.clipboard&&copy){copy.hidden=false;copy.addEventListener('click',function(){navigator.clipboard.writeText(text+'\\n'+url).then(function(){if(copied)copied.hidden=false;}).catch(function(){});});}
   }
   // A phone's photo is made smaller before it is sent (at most 2000 px a side, JPEG), so it fits what the server takes. Without this the file goes as it is.
   document.querySelectorAll('input[type=file][data-photo]').forEach(function(input){input.addEventListener('change',function(){
     var picked=input.files&&input.files[0];
-    if(!picked||!window.createImageBitmap||!window.DataTransfer||!/^image\/(jpeg|png|webp)$/.test(picked.type))return;
+    if(!picked||!window.createImageBitmap||!window.DataTransfer||!/^image\\/(jpeg|png|webp)$/.test(picked.type))return;
     createImageBitmap(picked,{imageOrientation:'from-image'}).then(function(bitmap){
       var scale=Math.min(1,2000/Math.max(bitmap.width,bitmap.height));
       if(scale===1&&picked.size<=2500000)return;
