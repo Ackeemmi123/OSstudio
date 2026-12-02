@@ -56,8 +56,11 @@ export interface ClientPublishDeps {
   startRefresh: (clientId: string) => Promise<StartResult>;
   build: (context: ClientPublishContext, formAction: string) => Promise<BuiltSite>;
   hosting: Pick<Vercel, "upload" | "deploy" | "waitReady" | "promote">;
-  /** Records the publication. `conflict`: the site was published anew while this one was built. */
-  finish: (publishId: string, deployment: { hosting_project: string; deployment_id: string }, ms: number) => Promise<{ ok: true } | { ok: false; conflict: boolean }>;
+  /**
+   * Records the publication. `conflict`: the site was published anew while this one was built.
+   * `switchedOff`: the studio turned the client's publishing, or the client app, off meanwhile.
+   */
+  finish: (publishId: string, deployment: { hosting_project: string; deployment_id: string }, ms: number) => Promise<{ ok: true } | { ok: false; conflict: boolean; switchedOff?: boolean }>;
   /** Closes the publish with nothing changed, and says what is live for the site now. */
   fail: (publishId: string, reason: string) => Promise<{ hostingProject: string; deploymentId: string } | null>;
   now: () => number;
@@ -129,8 +132,8 @@ export async function publishClientContent(token: string, request: ClientPublish
     const ms = Math.max(0, deps.now() - input.startedAt);
     const finished = await deps.finish(context.publishId, { hosting_project: deployment.projectId, deployment_id: deployment.id }, ms);
     if (!finished.ok) {
-      await giveUp(finished.conflict ? "conflict: the site was published anew meanwhile" : "record: the publication was not recorded");
-      return { ok: false, reason: finished.conflict ? "busy" : "failed" };
+      await giveUp(finished.switchedOff ? "off: publishing was turned off meanwhile" : finished.conflict ? "conflict: the site was published anew meanwhile" : "record: the publication was not recorded");
+      return { ok: false, reason: finished.switchedOff ? "publishing_off" : finished.conflict ? "busy" : "failed" };
     }
     deps.log?.("A client publish is live", { publish: context.publishId, kind: request.kind, ms });
     return { ok: true, ms };

@@ -262,7 +262,7 @@ export function clientAppStore(): ClientAppStore | null {
         hosting,
         finish: async (publishId, deployment, ms) => {
           const { error } = await db.rpc("finish_client_publish", { p_publish: publishId, p_deployment: deployment, p_ms: Math.round(ms) });
-          return error ? { ok: false, conflict: error.code === "55006" } : { ok: true };
+          return error ? { ok: false, conflict: error.code === "55006", switchedOff: error.code === "0A000" } : { ok: true };
         },
         fail: async (publishId, reason) => {
           const { data } = await db.rpc("fail_client_publish", { p_publish: publishId, p_reason: reason.slice(0, 300) });

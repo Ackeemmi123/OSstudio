@@ -17,7 +17,7 @@ const context: ClientPublishContext = {
 const site = { files: [{ path: "index.html", body: new TextEncoder().encode("<h1>Leipomo</h1>"), contentType: "text/html" }] } as BuiltSite;
 
 /** Everything the publish touches, recorded in order. */
-function deps(change: Partial<{ start: StartResult; build: () => Promise<BuiltSite>; deployProject: string; waitReady: () => Promise<void>; finish: { ok: true } | { ok: false; conflict: boolean }; live: { hostingProject: string; deploymentId: string } | null }> = {}) {
+function deps(change: Partial<{ start: StartResult; build: () => Promise<BuiltSite>; deployProject: string; waitReady: () => Promise<void>; finish: Awaited<ReturnType<ClientPublishDeps["finish"]>>; live: { hostingProject: string; deploymentId: string } | null }> = {}) {
   const calls: string[] = [];
   let clock = 1000;
   const value: ClientPublishDeps = {
@@ -132,6 +132,12 @@ describe("publishing a client's change", () => {
     const { value, calls } = deps({ finish: { ok: false, conflict: true }, live: { hostingProject: "prj_site", deploymentId: "dpl_studio" } });
     expect(await publishClientContent("token", { kind: "hours", hours }, input, value)).toEqual({ ok: false, reason: "busy" });
     expect(calls.slice(-2)).toEqual(["fail publish-1: conflict: the site was published anew meanwhile", "promote dpl_studio in prj_site"]);
+  });
+
+  it("puts the hosting back and says publishing is off when the studio pulled the switch while the site was being built", async () => {
+    const { value, calls } = deps({ finish: { ok: false, conflict: false, switchedOff: true } });
+    expect(await publishClientContent("token", { kind: "hours", hours }, input, value)).toEqual({ ok: false, reason: "publishing_off" });
+    expect(calls.slice(-2)).toEqual(["fail publish-1: off: publishing was turned off meanwhile", "promote dpl_live in prj_site"]);
   });
 
   it("undoes through the same steps, building with what the database says the site goes back to", async () => {

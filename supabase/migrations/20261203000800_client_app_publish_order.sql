@@ -106,3 +106,78 @@ begin
   return private.client_publish_context(v_publish, v_live);
 end;
 $$;
+
+/*
+ * As in 20261203000700, and: a publish is recorded only while the client
+ * app and the client's publishing are still on (0A000 otherwise). Before,
+ * both were looked at only when a publish opened, so a change opened a
+ * second before the studio pulled the switch landed a minute after it. The
+ * server then closes the publish and points the hosting back, as for any
+ * publish that is not recorded.
+ */
+create or replace function public.finish_client_publish(p_publish uuid, p_deployment jsonb, p_ms int) returns uuid
+  language plpgsql security definer set search_path = '' as $$
+declare
+  v_publish public.client_publishes;
+  v_app public.client_apps;
+  v_live public.site_publications;
+  v_user public.client_users;
+  v_id uuid := gen_random_uuid();
+  v_before jsonb;
+  v_after jsonb;
+  v_what jsonb;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('client_publish:' || client_id::text, 0)) from public.client_publishes where id = p_publish;
+  select * into v_publish from public.client_publishes where id = p_publish for update;
+  if v_publish.id is null or v_publish.status <> 'publishing' then
+    raise exception 'This publish is not open.' using errcode = 'P0002';
+  end if;
+  -- Added: the switches, as they are now. The row is locked, so a switch pulled at this moment waits and is then the later of the two.
+  select * into v_app from public.client_apps where client_id = v_publish.client_id for update;
+  if not coalesce(v_app.enabled, false) then
+    raise exception 'The client app was turned off for this client while the change was being built.' using errcode = '0A000';
+  end if;
+  if not v_app.publishing_enabled then
+    raise exception 'Publishing was turned off for this client while the change was being built.' using errcode = '0A000';
+  end if;
+  select * into v_live from public.site_publications where id = v_publish.based_on_publication_id and status = 'live' for update;
+  if v_live.id is null then
+    raise exception 'The site was published anew while this change was being built.' using errcode = '55006';
+  end if;
+  if coalesce(p_deployment ->> 'hosting_project', '') <> v_live.hosting_project or coalesce(p_deployment ->> 'deployment_id', '') = '' then
+    raise exception 'The deployment is not in this site''s project on the hosting.' using errcode = '22023';
+  end if;
+  select * into v_user from public.client_users where id = v_publish.user_id;
+  select content into v_before from public.client_content_versions where id = v_publish.from_version_id;
+  select content into v_after from public.client_content_versions where id = v_publish.to_version_id;
+  v_what := private.client_content_changed(v_before, v_after);
+
+  update public.site_publications set status = 'previous' where id = v_live.id;
+  insert into public.site_publications (id, studio_id, client_id, project_id, spec_id, spec_version, approved_build_id,
+    hosting_project, deployment_id, deployment_url, domain, form_key, form_recipient, site_name, status, published_by, started_by, content_version_id)
+  values (v_id, v_live.studio_id, v_live.client_id, v_live.project_id, v_live.spec_id, v_live.spec_version, v_live.approved_build_id,
+    v_live.hosting_project, p_deployment ->> 'deployment_id', v_live.deployment_url, v_live.domain, v_live.form_key,
+    v_live.form_recipient, v_live.site_name, 'live',
+    case when v_publish.kind = 'refresh' then jsonb_build_object('kind', 'system', 'name', 'Studio OS, the nightly rebuild')
+      else jsonb_build_object('kind', 'client', 'name', 'The client, in the client app', 'clientUserId', v_publish.user_id) end,
+    case when v_publish.kind = 'refresh' then 'system' else 'client' end, v_publish.to_version_id);
+  update public.client_apps set live_version_id = v_publish.to_version_id, updated_at = now() where client_id = v_publish.client_id;
+  update public.client_publishes set status = 'published', finished_at = now(), publication_id = v_id, duration_ms = greatest(coalesce(p_ms, 0), 0) where id = v_publish.id;
+  insert into public.client_changes (studio_id, client_id, actor, action, before, after, detail)
+  values (v_publish.studio_id, v_publish.client_id,
+    case when v_user.id is null then '{"kind":"system"}'::jsonb else private.client_actor(v_user) end,
+    case v_publish.kind when 'undo' then 'change.undone' when 'refresh' then 'site.refreshed' else 'content.published' end, v_before, v_after,
+    jsonb_build_object('publish', v_publish.id, 'publication', v_id, 'ms', greatest(coalesce(p_ms, 0), 0))
+      || case when v_publish.kind = 'refresh' then jsonb_build_object('passed', v_publish.reason) else '{}'::jsonb end);
+  insert into public.activity_events (id, studio_id, entity_type, entity_id, event_type, description, actor)
+  values (gen_random_uuid(), v_publish.studio_id, 'client', v_publish.client_id, 'client_app.published',
+    case v_publish.kind
+      when 'undo' then 'The client undid their latest change in the client app, and the site was published again'
+      when 'refresh' then 'The site was rebuilt and published by the nightly rebuild, because dated content from the client app had passed'
+      else format('The client changed %s in the client app, and the site was published',
+        case when v_what = '["hours"]'::jsonb then 'the opening hours' when v_what = '["offers"]'::jsonb then 'the offers'
+          when v_what = '["products"]'::jsonb then 'the product notes' else 'their content' end) end,
+    '{"kind":"system"}'::jsonb);
+  return v_id;
+end;
+$$;
