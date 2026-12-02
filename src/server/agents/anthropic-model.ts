@@ -39,6 +39,10 @@ export class AnthropicModel implements AgentModel {
     this.client = new Anthropic({ apiKey, baseURL: ANTHROPIC_API_URL, maxRetries: 1, timeout: timeoutMs });
   }
 
+  async ping(signal: AbortSignal): Promise<void> {
+    await this.client.messages.countTokens({ model: this.model, messages: [{ role: "user", content: "ok" }] }, { signal });
+  }
+
   analyze(input: IntakeInput, signal: AbortSignal): Promise<ModelAnswer> {
     return this.call(
       { system: INTAKE_SYSTEM_PROMPT, message: buildIntakeMessage(input), schema: intakeModelOutput, maxTokens: this.maxOutputTokens.intake, effort: "medium" },

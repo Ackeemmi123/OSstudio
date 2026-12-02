@@ -1,8 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
-import { runMaintenance } from "@/server/maintenance/run";
+import { runAiCheck, runMaintenance } from "@/server/maintenance/run";
 import { sendDailyDigests } from "@/server/reminders/send";
 
-// The morning e-mails, then a health check of every live site, and on the 1st the monthly reports (PageSpeed takes a while).
+// The morning e-mails, then a health check of every live site and of the AI key, and on the 1st the monthly reports (PageSpeed takes a while).
 export const maxDuration = 300;
 
 function authorized(header: string | null, secret: string): boolean {
@@ -23,6 +23,7 @@ export async function GET(request: Request) {
   // Each part runs on its own, so a failure in one does not stop the other.
   const digests = await sendDailyDigests(new URL(request.url).origin).catch(() => ({ error: "failed" }));
   const maintenance = await runMaintenance().catch(() => ({ error: "failed" }));
+  const ai = await runAiCheck().catch(() => ({ error: "failed" }));
   const failed = "error" in digests && "error" in maintenance;
-  return Response.json({ digests, maintenance }, { status: failed ? 500 : 200 });
+  return Response.json({ digests, maintenance, ai }, { status: failed ? 500 : 200 });
 }

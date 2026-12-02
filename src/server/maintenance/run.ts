@@ -3,9 +3,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { siteQuality } from "@/lib/quality/site-quality";
 import { monthlyReport, previousMonth, type MonthFacts } from "@/lib/maintenance/report";
 import { measureSpeed } from "@/server/benchmark/pagespeed";
-import { formMailConfig, serverSupabase } from "@/server/config";
+import { agentModel, formMailConfig, serverSupabase } from "@/server/config";
 import { sendWithResend } from "@/server/publish/forms";
 import { helsinkiDay } from "@/server/reminders/mail";
+import { aiAlertMail, checkAi, type AiHealth } from "@/server/agents/ai-health";
 import { checkSite } from "./health";
 
 export interface LiveSite {
@@ -103,4 +104,36 @@ export async function runMaintenance(now = new Date()): Promise<{ checked: numbe
     }
   }
   return { checked: sites.length, problems, reports };
+}
+
+/**
+ * Each morning: asks the AI provider whether it still takes the server's key (token counting, not billed). A key
+ * that expired or was revoked fails every AI action without a sound, so the studio's members are told at once,
+ * one e-mail a day while it lasts.
+ */
+export async function runAiCheck(now = new Date(), check: () => Promise<AiHealth> = () => checkAi()): Promise<{ ai: AiHealth["state"]; alerted: number } | { error: string }> {
+  const health = await check();
+  if (health.state !== "failing") return { ai: health.state, alerted: 0 };
+  const ready = setup();
+  if (!ready) return { error: "not_configured" };
+  const { db, mail } = ready;
+  if (!mail) return { ai: health.state, alerted: 0 };
+  const day = helsinkiDay(now);
+  const { data: studios } = await db.from("studios").select("id");
+  const message = aiAlertMail(health.reason, agentModelName());
+  let alerted = 0;
+  for (const studio of (studios ?? []) as { id: string }[]) {
+    const { data: members } = await db.rpc("studio_members_to_alert", { p_studio: studio.id });
+    for (const member of (members ?? []) as { userId: string; email: string }[]) {
+      const { data: first } = await db.rpc("claim_email", { p_kind: "client_event", p_user: member.userId, p_ref: `ai:${day}` });
+      if (!first) continue;
+      if (await sendWithResend(mail.apiKey, mail.from, { to: member.email, ...message }).catch(() => false)) alerted += 1;
+    }
+  }
+  return { ai: health.state, alerted };
+}
+
+function agentModelName(): string | null {
+  const config = agentModel();
+  return config.ok ? config.model.model : null;
 }
