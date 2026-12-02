@@ -321,8 +321,11 @@ describe("the records", () => {
     const record = (site: TestClient) => admin.rpc("record_site_publication", {
       p_publication: { id: randomUUID(), studio_id: studio, client_id: site.clientId, project_id: site.projectId, spec_id: site.specId, spec_version: site.specVersion, approved_build_id: null, hosting_project: site.hostingProject, deployment_id: "dpl_x", deployment_url: "https://x.example.test", domain: "", form_key: randomUUID().replace(/-/g, ""), form_recipient: "", site_name: "Test (TEST)", published_by: { kind: "human", name: "Owner", userId: owner.id }, content_version_id: version },
     });
-    expect((await record(two)).error).toBeNull();
-    expect((await live(two)).content_version_id).toBeNull();
+    // Built with content that is not what client two's site shows (they keep none): refused, and nothing of theirs moves.
+    const before = await live(two);
+    expect((await record(two)).error?.code).toBe("55006");
+    expect(await live(two)).toEqual(before);
+    expect(before.content_version_id).toBeNull();
     expect((await record(one)).error).toBeNull();
     expect(await live(one)).toMatchObject({ started_by: "studio", content_version_id: version });
   });

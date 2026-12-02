@@ -2,7 +2,7 @@ import { logAgentError } from "@/server/agents/agent-request";
 import { clientAppEnabled } from "@/server/client-app/config";
 import { liveClientContent } from "@/server/client-app/studio";
 import { isUuid, publishAccess } from "@/server/publish/access";
-import { publishSite, type PublishContext } from "@/server/publish/publish";
+import { ClientContentChanged, publishSite, type PublishContext } from "@/server/publish/publish";
 import { buildSite } from "@/server/site-builds/build";
 import { buildDeps } from "@/server/site-builds/deps";
 
@@ -25,7 +25,8 @@ export async function POST(request: Request) {
     const { data: record } = await asUser.from("site_specs").select("id, client_id, project_id, version, status, spec, approved_at").eq("id", specId).eq("studio_id", studioId).maybeSingle();
     if (!record) return null;
     // With the client app on: the hours the client keeps there, so a new spec version does not put the old ones back.
-    const clientContent = clientAppEnabled() ? await liveClientContent(asUser, record.client_id) : null;
+    // Left out (not null) while the client app is switched off: the record then does not look at the client's content.
+    const clientContent = clientAppEnabled() ? await liveClientContent(asUser, record.client_id) : undefined;
     const [{ data: client }, { data: builds }, { data: earlier }] = await Promise.all([
       asUser.from("clients").select("name, email").eq("id", record.client_id).maybeSingle(),
       asUser.from("site_builds").select("id, created_at, site_approvals(id, approver_name, created_at)").eq("spec_id", record.id).eq("spec_version", record.version).order("created_at", { ascending: false }),
@@ -59,7 +60,13 @@ export async function POST(request: Request) {
         hosting,
         record: async (publication) => {
           const { error } = await asServer.rpc("record_site_publication", { p_publication: publication });
+          // The client changed or undid something while the site was built: publishSite builds again with what is live now.
+          if (error?.code === "55006") throw new ClientContentChanged();
           if (error) throw error;
+        },
+        putBack: async (projectId) => {
+          const { data: live } = await asUser.from("site_publications").select("hosting_project, deployment_id").eq("project_id", projectId).eq("status", "live").maybeSingle();
+          if (live) await hosting.promote(String(live.hosting_project), String(live.deployment_id));
         },
       },
     );
