@@ -1,3 +1,4 @@
+import type { StudioClientApp, StudioClientAppAction } from "@/lib/client-app/studio";
 import type { QualityReport } from "@/lib/quality/site-quality";
 import type { DeliveryFacts } from "@/lib/domain/delivery";
 import { BRAND_LOGO_BUCKET, cleanBrand, type AgencyBrand } from "@/lib/domain/agency-brand";
@@ -875,6 +876,38 @@ export class SupabaseRepository implements StudioRepository {
   async revokeClientPortal(clientId: string): Promise<void> {
     const { error } = await this.client.rpc("revoke_client_portal", { p_client: clientId });
     if (error) throw toRepositoryError(error);
+  }
+
+  /** Asks the server about the client app (/api/client-app), as the signed-in member. Null: the client app is switched off there. */
+  private async clientAppRequest<T>(init: { clientId: string; action?: StudioClientAppAction }): Promise<T | null> {
+    const { data } = await this.client.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new RepositoryError("Your session has ended. Sign in again to continue.", "session");
+    let response: Response;
+    try {
+      response = init.action
+        ? await this.fetchImpl("/api/client-app", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ clientId: init.clientId, ...init.action }) })
+        : await this.fetchImpl(`/api/client-app?clientId=${encodeURIComponent(init.clientId)}`, { headers: { authorization: `Bearer ${token}` } });
+    } catch {
+      throw new RepositoryError("Studio OS could not reach the server. Check your connection and try again.", "network");
+    }
+    if (response.status === 404) return null;
+    const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
+    if (!response.ok) {
+      const codes: Record<number, RepositoryErrorCode> = { 400: "validation", 401: "session", 403: "permission", 409: "validation" };
+      throw new RepositoryError(body?.error ?? "The client app could not be reached.", codes[response.status] ?? "storage");
+    }
+    return body as T;
+  }
+
+  clientApp(clientId: string): Promise<StudioClientApp | null> {
+    return this.clientAppRequest<StudioClientApp>({ clientId });
+  }
+
+  async changeClientApp(clientId: string, action: StudioClientAppAction): Promise<{ mailed?: boolean }> {
+    const done = await this.clientAppRequest<{ mailed?: boolean }>({ clientId, action });
+    if (!done) throw new RepositoryError("The client app is switched off on the server.", "unavailable");
+    return done;
   }
 
   async siteMaintenance(projectId: string): Promise<SiteMaintenance> {
