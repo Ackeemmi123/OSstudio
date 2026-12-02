@@ -309,7 +309,8 @@ export function normalizeTranslations(output: unknown, plan: TranslatePlan, spec
       drop("It left an instruction in brackets.");
       continue;
     }
-    const notes = [proposal.note.trim().slice(0, 300)];
+    // The note is for the studio, which knows the names: its stand-ins are put back as in the text.
+    const notes = [restoreStandIns(proposal.note.trim(), plan.stands).slice(0, 300)];
     const before = numbersIn(original).join(" ");
     if (before !== numbersIn(text).join(" ")) notes.push(`Check the numbers: the original has ${before || "none"}.`);
     kept.push({ path: sent.path, name: sent.name, language: sent.language, original, text, note: notes.filter(Boolean).join(" ") });

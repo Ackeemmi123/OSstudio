@@ -55,6 +55,10 @@ describe("what a translation pass sends", () => {
 
     const result = normalizeTranslations(answer(plan, { [text.path]: "Kysy {{P3}} tai {{P4}}: {{P1}}, {{P2}}. Auki 9–17." }), plan, { id: "spec-1", version: 2, spec: s });
     expect(result.suggestions.find((x) => x.path === text.path)?.text).toBe("Kysy Saga Testsson tai Saga: info@example.fi, 040 123 4567. Auki 9–17.");
+    // A note that names a stand-in shows the studio the name, not the stand-in.
+    const withNote = answer(plan, { [text.path]: "Kysy {{P3}} tai {{P4}}: {{P1}}, {{P2}}. Auki 9–17." });
+    withNote.translations.find((t) => t.path === text.path)!.note = "Assumed {{P3}} is the owner.";
+    expect(normalizeTranslations(withNote, plan, { id: "spec-1", version: 2, spec: s }).suggestions.find((x) => x.path === text.path)?.note).toBe("Assumed Saga Testsson is the owner.");
   });
 
   it("hides the contact person's name inside the business name too, as a sole trader's often is", () => {
