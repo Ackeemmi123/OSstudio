@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { notifyReviewEvent } from "@/server/reminders/send";
 import { serverSupabase } from "@/server/config";
+import { shownToken } from "@/server/site-builds/same-link-store";
 import { draftByToken } from "./draft";
 import type { ReviewDeps, ReviewState } from "./review";
 
@@ -26,6 +27,7 @@ export function reviewDeps(origin?: string): ReviewDeps | null {
     approve: async (token, approval) => db.rpc("record_site_approval", { p_token: token, p_approval: approval }),
     answer: async (token, answers) => db.rpc("record_review_answers", { p_token: token, p_answers: answers }),
     isDraft: (token) => draftByToken(db, token),
+    shows: (token) => shownToken(db, token),
     notify: origin
       ? (token, event) => {
           // One e-mail per event and person: an approval or answers happen once per link; a comment by its words.

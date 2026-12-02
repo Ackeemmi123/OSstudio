@@ -79,6 +79,7 @@ ${contact.length ? `<p style="font-size:15px;line-height:1.6;margin:0">${contact
 const CLOSED = {
   revoked: { sv: "Länken är avstängd", en: "This link has been turned off" },
   expired: { sv: "Länken har gått ut", en: "This link has expired" },
+  gone: { sv: "Versionen finns inte längre", en: "This version is no longer available" },
 } as const;
 
 async function closed(build: ServedBuild, deps: ServeDeps, why: keyof typeof CLOSED) {
@@ -99,23 +100,35 @@ export function withBase(html: string, prefix: string, file: string): string {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (head) => `${head}${tag}`) : html;
 }
 
+/** What a link shows: its own build, a newer build its pointer names, or nothing when that newer build is gone. */
+export type ShownBuild = { kind: "own"; build: ServedBuild } | { kind: "newer"; build: ServedBuild } | { kind: "gone"; own: ServedBuild };
+
+const studioOf = (build: ServedBuild) => build.storagePrefix.split("/")[0];
+
 /**
  * The build a link shows: its own, or the newer build its pointer names (same-link.ts).
- * Turning off either turns off the link; the newer build's expiry counts.
+ * Turning off either turns off the link; the newer build's expiry counts. When the
+ * pointer names a build that is gone (or another studio's), the link says so instead
+ * of quietly showing the older build: the client would be commenting on a version
+ * the studio has already moved on from.
  */
-async function shownBuild(token: string, deps: ServeDeps): Promise<ServedBuild | null> {
+export async function shownBuild(token: string, deps: Pick<ServeDeps, "find" | "read">): Promise<ShownBuild | null> {
   const own = await deps.find(token);
-  if (!own || own.revokedAt) return own;
-  const pointer = parsePointer(await deps.read(pointerPath(own.storagePrefix.split("/")[0], token)).catch(() => null));
-  if (!pointer || pointer.current === token) return own;
+  if (!own) return null;
+  if (own.revokedAt) return { kind: "own", build: own };
+  const pointer = parsePointer(await deps.read(pointerPath(studioOf(own), token)).catch(() => null));
+  if (!pointer || pointer.current === token) return { kind: "own", build: own };
   const newer = await deps.find(pointer.current);
-  return newer ?? own;
+  if (!newer || studioOf(newer) !== studioOf(own)) return { kind: "gone", own };
+  return { kind: "newer", build: newer };
 }
 
 export async function serveBuild(token: string, segments: readonly string[], deps: ServeDeps): Promise<Response> {
   if (!TOKEN.test(token)) return text(404, "This link does not exist.");
-  const build = await shownBuild(token, deps);
-  if (!build) return text(404, "This link does not exist.");
+  const shown = await shownBuild(token, deps);
+  if (!shown) return text(404, "This link does not exist.");
+  if (shown.kind === "gone") return closed(shown.own, deps, "gone");
+  const build = shown.build;
   if (build.revokedAt) return closed(build, deps, "revoked");
   if (new Date(build.expiresAt) <= deps.now()) return closed(build, deps, "expired");
   const path = filePath(segments);
@@ -137,7 +150,8 @@ export async function serveBuild(token: string, segments: readonly string[], dep
     let html = withBase(underPrefix(new TextDecoder().decode(body), prefix), prefix, file);
     const brand = deps.review ? await deps.review(token).catch(() => null) : null;
     if (brand) {
-      const draft = deps.draft ? await deps.draft(token).catch(() => true) : false;
+      // A link showing a newer build takes comments only: an approval would be recorded against its own, older build.
+      const draft = shown.kind === "newer" ? true : deps.draft ? await deps.draft(token).catch(() => true) : false;
       html = withReviewBar(html, reviewBar(token, brand, pageLanguage(html), draft));
     }
     out = new TextEncoder().encode(html);

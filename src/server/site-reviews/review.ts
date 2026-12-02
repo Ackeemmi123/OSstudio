@@ -64,6 +64,12 @@ export interface ReviewDeps {
   notify?: (token: string, event: ReviewEvent) => void;
   /** Whether the link is a draft (built before its version was approved): it takes comments, never an approval. */
   isDraft?: (token: string) => Promise<boolean>;
+  /**
+   * The token of the build the link shows now: its own, or a newer build its pointer names (same-link.ts). An
+   * approval is recorded against the link's own build, so it is taken only when that is the build shown. Throws
+   * when it cannot tell.
+   */
+  shows?: (token: string) => Promise<string>;
 }
 
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
@@ -97,13 +103,16 @@ export async function postApproval(token: string, body: unknown, deps: ReviewDep
   if (parsed.data.website) return json(200, { ok: true });
   const { name, role, email, lang } = parsed.data;
   // A draft is for looking at and commenting on: the approval belongs to a build of the approved version.
+  // And only to the build the client sees: a link that now shows another build takes none.
   let draft: boolean;
+  let shown: string;
   try {
     draft = deps.isDraft ? await deps.isDraft(token) : false;
+    shown = deps.shows ? await deps.shows(token) : token;
   } catch {
     return json(500, { error: "The approval was not saved. Try again." });
   }
-  if (draft) return json(409, { error: "This is a draft of the website. Comment on it; the finished version comes for approval later.", draft: true });
+  if (draft || shown !== token) return json(409, { error: "This is a draft of the website. Comment on it; the finished version comes for approval later.", draft: true });
   const { error } = await deps.approve(token, { name, role, email, statement: lang ? APPROVAL_STATEMENTS[lang] : APPROVAL_STATEMENT });
   if (error?.code === "42501") return closed();
   if (error?.code === "23505") return json(409, { error: "This version is already approved." });
