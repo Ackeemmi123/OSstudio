@@ -14,7 +14,16 @@ export interface ClientAppState {
   client: string;
   studio: string;
   studioEmail: string | null;
-  site: { url: string; locale: "fi" | "sv" | "en"; locales: ("fi" | "sv" | "en")[]; specHours: Partial<Record<"fi" | "sv" | "en", string>> | null } | null;
+  site: {
+    url: string;
+    locale: "fi" | "sv" | "en";
+    locales: ("fi" | "sv" | "en")[];
+    specHours: Partial<Record<"fi" | "sv" | "en", string>> | null;
+    /** A shop on a platform the app can read (Shopify), by its address. */
+    shop?: { domain: string } | null;
+    /** The products the site sells, as the live spec lists them. Null or absent: the site has no shop. */
+    products?: SpecProduct[] | null;
+  } | null;
   publishingEnabled: boolean;
   /** A change is being published right now. */
   publishing: boolean;
@@ -22,6 +31,8 @@ export interface ClientAppState {
   /** The offers and product notes in the version the site shows. Absent from a database without part 2. */
   offers?: ClientOffer[];
   products?: ProductNotes;
+  /** What was last read from the client's shop, as stored (shopify.ts shopReadFrom reads it). */
+  shopRead?: unknown;
   canUndo: boolean;
   /** `what`: which kinds of content the change changed ("hours", "offers", "products"). */
   changes: { kind: "change" | "undo" | "refresh"; status: "published" | "failed"; at: string; by: string | null; what?: string[] }[];
@@ -38,6 +49,14 @@ export interface CodeRequest {
   locale?: string | null;
   client?: string;
   studio?: string;
+}
+
+/** A product item of the spec, as far as the app reads it. */
+export interface SpecProduct {
+  id: string;
+  title?: Partial<Record<"fi" | "sv" | "en", string>>;
+  checkoutId?: string;
+  variants?: { checkoutId?: string; label?: Partial<Record<"fi" | "sv" | "en", string>> }[];
 }
 
 export interface NewPhoto {
@@ -70,6 +89,8 @@ export interface ClientAppStore {
   addPhoto: (token: string, photo: NewPhoto) => Promise<{ ok: true; id: string } | { ok: false; reason: PhotoRefusal }>;
   /** One of the signed-in user's own client's photos, to show it in the app. Null: not theirs, or gone. */
   photo: (token: string, id: string) => Promise<{ body: Uint8Array; mimeType: string } | null>;
+  /** Reads the client's shop from its public pages and keeps the read. False when it could not be read; the last read then stands. */
+  readShop: (token: string, domain: string) => Promise<boolean>;
   /** What `publishClientContent` needs; null when the hosting is not set up. */
   publishing: () => ClientPublishDeps | null;
   /** The clients whose sites the nightly rebuild is to build again, as the database lists them. */

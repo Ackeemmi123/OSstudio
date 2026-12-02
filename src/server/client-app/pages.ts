@@ -12,6 +12,7 @@
 import { DAYS, drawnHours, hoursOn, rangeText, type ClientHours, type Day, type HoursProblem } from "@/lib/client-app/hours";
 import type { ClientAppState } from "./contract";
 import { OFFER_WORDS } from "./words-offers";
+import { PRODUCT_WORDS } from "./words-products";
 import { APP_LOCALES, WORDS, type AppLocale, type Words } from "./words";
 
 export function escapeHtml(value: string): string {
@@ -113,6 +114,8 @@ legend{font-weight:650;padding:0 .4rem;font-size:1.05rem}
 ul.plain{list-style:none;padding:0;margin:0}
 ul.plain li{padding:.75rem 0;border-top:1px solid var(--soft);display:flex;justify-content:space-between;align-items:center;gap:1rem}
 ul.plain li:first-child{border-top:0}
+ul.stock li{padding:.25rem 0;border:0;justify-content:flex-start}
+details{margin:.75rem 0 0}summary{min-height:2.75rem;display:flex;align-items:center;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:.2em}
 .when{color:var(--muted);font-size:.95rem;display:block}
 dl.week{margin:.5rem 0 0;display:grid;grid-template-columns:auto 1fr;gap:.2rem 1rem}
 dl.week dt{font-weight:600}
@@ -295,7 +298,7 @@ ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.
 ${todays !== undefined ? `<p class="big">${e(todays ? w.openToday(rangeText(todays, locale)) : w.closedToday)}</p>` : ""}
 ${week ? `<dl class="week">${week.lines.map((line) => `<dt>${e(line.days)}</dt><dd>${e(line.time)}</dd>`).join("")}</dl>${week.notices.map((notice) => `<p>${e(notice)}</p>`).join("")}` : `${specHours ? `<p>${e(specHours).replace(/\n/g, "<br>")}</p>` : ""}<p class="hint">${e(w.hoursFromSite)}</p>`}
 </section>
-<nav class="buttons" aria-label="${e(state.client)}"><a class="button main" href="/app/hours">${e(w.hoursButton)}</a><a class="button main" href="/app/offers">${e(o.button)}</a></nav>
+<nav class="buttons" aria-label="${e(state.client)}"><a class="button main" href="/app/hours">${e(w.hoursButton)}</a><a class="button main" href="/app/offers">${e(o.button)}</a>${state.site?.products?.length ? `<a class="button main" href="/app/products">${e(PRODUCT_WORDS[locale].button)}</a>` : ""}</nav>
 <h2 id="recent">${e(w.recent)}</h2>
 ${state.changes.length ? `<ul class="plain" aria-labelledby="recent">${state.changes
     .map((change, i, all) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}${change.by ? ` · ${e(change.by)}` : ""}</span></span>${i === all.findIndex((entry) => entry.kind !== "refresh") && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)

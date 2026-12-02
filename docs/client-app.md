@@ -236,10 +236,9 @@ preview, publish, Share, a refused translation, Undo).
 
 Part 2 adds offers and news with photos, translation into the site's other
 languages, a Share button, and for shop clients product notes, "sold out
-today" and a read of their Shopify shop. **Built end to end: offers, photos,
-translation and Share. Built in the database, the checks and the site build,
-but without a screen yet: product notes, "sold out today" and the Shopify
-read.** See "What is left of part 2".
+today" and a read of their Shopify shop. **All of it is built,** with the nightly rebuild the owner added on 2.12.
+What is not done is listed under "What is left of part 2": mainly the
+browser end-to-end test, and trying it on a real phone and a real shop.
 
 Code, beside part 1's: `src/lib/client-app/offers.ts` (offers and product
 notes, their checks), `translation-check.ts` (what a translation may add),
@@ -356,20 +355,33 @@ Still `start_client_change` → build → `finish_client_publish`. What changed:
 - The studio's own publish (`/api/site-publish`) builds with the client's
   offers, photos and the last shop read too.
 
-### Products and Shopify (no screen yet)
+### Products and Shopify
 
-Built and tested below the screens:
+For a client whose site has a shop, Home has **Products**
+(`/app/products`). A client without a shop has no such screen (404).
 
-- The content may hold `products`: notes by the spec's product id, each the
-  client's own short text and photo (replacing the product's first
-  paragraph and picture on the shop pages) and `soldOutOn`, which marks
-  every size sold out on that day only.
-- `readShopify` reads a shop's public product list
-  (`https://<shop>/products.json`) and currency (`/meta.json`) with GET
-  requests and no key. At build time the shop's price and "can be bought"
-  win over the spec's for the variants it knows, matched by the variant
-  number the buy links use. Prices are used only for a shop in euros and
-  only for the shop the spec names. `client_shop_reads` keeps the last read.
+- Each product the site sells is listed with **the shop's own price and
+  stock, shown and never changed here**. The shop is read when the screen
+  opens and again just before a publish (`readShopify`): its public
+  product list (`https://<shop>/products.json`) and its currency
+  (`/meta.json`), with GET requests and no key. Nothing in the app writes
+  to a shop, and no request field for a price or stock is read.
+- At build time the shop's price and "can be bought" win over the spec's
+  for the variants the shop knows, matched by the variant number the buy
+  links use. Prices are used only for a shop in euros, and only for the
+  shop the spec names. `client_shop_reads` keeps the last read; when the
+  shop cannot be read, the last read stands.
+- **Sold out today** marks every size of the product sold out on the site
+  for that day (`soldOutOn`), and **Back in stock** takes the mark away.
+  Both publish at once. The mark ends at midnight in Finland: every build
+  from then on leaves it out, and the nightly rebuild publishes the site
+  without it the next morning.
+- **The client's own short text and photo** for a product replace the
+  product's first paragraph and picture on its page. They go through the
+  same steps as an offer: photo with description and confirmation,
+  translation with the checks, a look before publishing, then Share. A
+  language without a safe translation keeps the product's original text.
+  Leaving both empty takes the client's own away again.
 
 **The Shopify fixtures are not recordings.** `shopify.fixtures.ts` is
 written by hand in the shape of Shopify's public product JSON, with
@@ -425,16 +437,16 @@ such a site the next time its dated content passes.
 
 ### What is left of part 2
 
-1. **The Products screen** for shop clients: the list with the shop's price
-   and stock (locked), "Sold out today", and the photo and short text per
-   product; the read of the shop when the screen opens and before a
-   publish (`record_client_shop_read` exists; nothing calls it yet); the
-   button on Home; Share after a product is published.
+1. **A real shop.** The Shopify read has only run against hand-written
+   fixtures (above). Try it against a development store before a client
+   relies on it.
 2. **The end-to-end test** (`tests/e2e/client-app.spec.ts`) does not cover
    offers yet. The same walk is tested through the app's request handler in
-   `tests/db/client-app-offers.test.ts`, without a browser.
-3. **People is still its own screen,** so with Products there would be six.
-   Fold it into Home.
+   `tests/db/client-app-offers.test.ts` and `client-app-products.test.ts`,
+   without a browser.
+3. **People is still its own screen,** so a shop client's owner has six
+   (sign-in, Home, Opening hours, Offers, Products, People). Fold it into
+   Home to keep to five.
 4. Not tried on a real phone: the photo made smaller in the browser, and
    Share.
 
@@ -540,3 +552,11 @@ built.
 - **A failed nightly rebuild is only logged;** nobody is e-mailed.
 - **A site built before the content's date passed is the only trigger.** A
   shop's changed price or stock does not start a rebuild.
+- **"Sold out today" publishes at once,** like "Closed today".
+- **The shop is read when the Products screen opens and before a publish,**
+  not every hour. A price changed in Shopify reaches the site at the next
+  publish or nightly rebuild of that client, not by itself.
+- **A product not found in the shop keeps the spec's price and stock,** and
+  the screen says it was not found.
+- **Share for a product gives the site's home page as the link,** not the
+  product's own page.

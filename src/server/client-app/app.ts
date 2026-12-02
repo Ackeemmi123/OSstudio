@@ -10,10 +10,11 @@
  * is tested without a server.
  */
 import { closedWeek, checkHours, hoursOn, todayInFinland, weekFromText, withoutPastExceptions, type ClientHours } from "@/lib/client-app/hours";
-import { withoutEndedOffers, type ContentLocale } from "@/lib/client-app/offers";
+import { withoutEndedOffers, withoutOldSoldOut, type ContentLocale } from "@/lib/client-app/offers";
 import { APP_ICONS } from "./icons";
 import { emptyOfferForm, offerFormFrom, offerFormProblems, offerFromForm, offersPage, textsToTranslate, translationsFrom, writingLanguage, type OfferForm } from "./offers";
 import { codePage, formFromHours, formFromRequest, homePage, hoursFromForm, hoursPage, messagePage, peoplePage, signInPage, type HoursForm } from "./pages";
+import { noteFromForm, productFormFrom, productFormProblems, productTextsToTranslate, productTranslationsFrom, productsPage, shopProducts, withNote } from "./products";
 import { publishClientContent, type ClientPublishOutcome, type ClientPublishRequest } from "./publish";
 import { ClientAppNotReady, type ClientAppState, type ClientAppStore } from "./contract";
 import { OFFER_WORDS } from "./words-offers";
@@ -140,7 +141,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
 
   if (request.method === "POST" && path === "language") {
     const chosen = field("lang");
-    const back = ["/app", "/app/hours", "/app/people", "/app/offers"].includes(field("back")) ? field("back") : "/app";
+    const back = ["/app", "/app/hours", "/app/people", "/app/offers", "/app/products"].includes(field("back")) ? field("back") : "/app";
     return goTo(back, (APP_LOCALES as readonly string[]).includes(chosen) ? `${LANGUAGE_COOKIE}=${chosen}; Path=/app; SameSite=Lax; Max-Age=31536000` : undefined);
   }
 
@@ -175,7 +176,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const state = SESSION_TOKEN.test(token) ? await store.state(token) : null;
   if (!state) {
     if (request.method === "POST") return goTo("/app", token ? sessionCookie(request, null) : undefined);
-    if (!["", "hours", "people", "offers"].includes(path)) return notFound();
+    if (!["", "hours", "people", "offers", "products"].includes(path)) return notFound();
     return html(signInPage({ locale, nonce }), nonce, 200, token ? { "Set-Cookie": sessionCookie(request, null) } : {});
   }
 
@@ -201,6 +202,12 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const currentOffers = withoutEndedOffers(state.offers ?? [], today);
   const offersScreen = (formValues: OfferForm, more: Partial<Parameters<typeof offersPage>[0]> = {}, status = 200) => html(offersPage({ locale, nonce, state, today, form: formValues, ...more }), nonce, status);
 
+  // Products: only for a client whose site has a shop.
+  const products = shopProducts(state, locale);
+  const hasProducts = products.length > 0;
+  const shopDomain = state.site?.shop?.domain ?? null;
+  const notes = withoutOldSoldOut(state.products ?? {}, today);
+
   if (request.method === "GET") {
     if (path === "") {
       const done = url.searchParams.get("done");
@@ -210,6 +217,12 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (path === "offers") {
       const done = url.searchParams.get("done");
       return offersScreen(emptyOfferForm(written, today, crypto.randomUUID()), { done: done === "published" || done === "removed" ? done : undefined, share: url.searchParams.get("share") ?? undefined, refused: url.searchParams.get("refused") ?? undefined });
+    }
+    if (path === "products" && hasProducts) {
+      // The shop is read when the screen opens, so the price and stock shown are the shop's own of this minute.
+      const fresh = shopDomain && (await store.readShop(token, shopDomain)) ? ((await store.state(token)) ?? state) : state;
+      const done = url.searchParams.get("done");
+      return html(productsPage({ locale, nonce, state: fresh, today, done: done === "published" || done === "sold_out" || done === "back" ? done : undefined, share: url.searchParams.get("share") ?? undefined, refused: url.searchParams.get("refused") ?? undefined }), nonce);
     }
     if (path.startsWith("photo/")) {
       // Only the signed-in user's own client's photos; anything else is "not found".
@@ -281,6 +294,55 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (outcome.ok) return goTo("/app/offers?done=removed");
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return goTo(`/app/offers?refused=${outcome.reason}`);
+  }
+  if (hasProducts && (path === "products/sold-out" || path === "products/back")) {
+    const id = field("id");
+    if (!products.some((product) => product.id === id)) return notFound();
+    const existing = notes[id] ?? {};
+    const note = { ...existing, soldOutOn: today };
+    if (path === "products/back") delete (note as { soldOutOn?: string }).soldOutOn;
+    // The build shows the shop's own price and stock of now.
+    if (shopDomain) await store.readShop(token, shopDomain);
+    const outcome = await publish({ kind: "products", products: withNote(notes, id, note) }, startedAt);
+    if (outcome.ok) return goTo(`/app/products?done=${path === "products/sold-out" ? "sold_out" : "back"}`);
+    if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+    return goTo(`/app/products?refused=${outcome.reason}`);
+  }
+  if (hasProducts && (path === "products/preview" || path === "products/publish")) {
+    let formValues = productFormFrom(form, written);
+    if (!products.some((product) => product.id === formValues.id)) return notFound();
+    const screen = (more: Partial<Parameters<typeof productsPage>[0]>, status = 200) => html(productsPage({ locale, nonce, state, today, form: formValues, ...more }), nonce, status);
+    if (path === "products/preview") {
+      if (field("nophoto") === "1") formValues = { ...formValues, photo: "" };
+      const file = form.get("file");
+      if (!formValues.photo && file instanceof File && file.size > 0) {
+        const added = await store.addPhoto(token, { bytes: new Uint8Array(await file.arrayBuffer()), declaredType: file.type, description: formValues.description, consent: OFFER_WORDS[locale].photoConsent, agreed: field("consent") === "1" });
+        if (!added.ok) {
+          if (added.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+          return screen({ photoProblem: OFFER_WORDS[locale].photoProblems[added.reason] }, 422);
+        }
+        formValues = { ...formValues, photo: added.id };
+      }
+      if (!formValues.photo) formValues = { ...formValues, description: "" };
+      const problems = productFormProblems(formValues, today);
+      if (problems.length) return screen({ problems }, 422);
+      // With a text or a photo there is something to translate and to look at first; without, the note is simply taken away.
+      if (formValues.text || formValues.photo) {
+        const translated = await store.translate(token, { from: formValues.language, to: siteLocales, texts: productTextsToTranslate(formValues) });
+        if (!translated.ok) {
+          if (translated.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+          return screen({ refused: "translation_limit" }, 429);
+        }
+        formValues = { ...formValues, translations: productTranslationsFrom(translated.languages) };
+        return screen({ preview: { languages: translated.languages } });
+      }
+    }
+    if (shopDomain) await store.readShop(token, shopDomain);
+    const outcome = await publish({ kind: "products", products: withNote(notes, formValues.id, noteFromForm(formValues, siteLocales, notes[formValues.id])) }, startedAt);
+    if (outcome.ok) return goTo(`/app/products?done=published${formValues.text || formValues.photo ? `&share=${formValues.id}` : ""}`);
+    if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+    if (outcome.reason === "invalid") return screen({ problems: outcome.contentProblems ?? [{ code: "shape" }] }, 422);
+    return goTo(`/app/products?refused=${outcome.reason}`);
   }
   if (path === "undo") {
     const outcome = await publish({ kind: "undo" }, startedAt);

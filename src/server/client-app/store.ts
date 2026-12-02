@@ -7,7 +7,7 @@ import { TRANSLATE_PROMPT_VERSION, translateBytes } from "@/lib/agents/translate
 import type { TranslateInput } from "@/lib/agents/translate";
 import { worstCaseMicros } from "@/lib/agents/pricing";
 import type { ClientContent } from "@/lib/client-app/hours";
-import { shopReadFrom } from "@/lib/client-app/shopify";
+import { readShopify, shopReadFrom, type ShopifyDeps } from "@/lib/client-app/shopify";
 import { STORAGE_BUCKET } from "@/lib/site-assets/limits";
 import { callWithinBudget } from "@/server/agents/budgeted-call";
 import { MAX_RUNS_PER_HOUR } from "@/server/agents/intake-runner";
@@ -215,6 +215,23 @@ export function clientAppStore(): ClientAppStore | null {
       const file = await db.storage.from(CLIENT_PHOTO_BUCKET).download(found.storagePath);
       if (file.error || !file.data) return null;
       return { body: new Uint8Array(await file.data.arrayBuffer()), mimeType: found.mimeType };
+    },
+    readShop: async (token, domain) => {
+      // In the end-to-end tests the shop is two files in the test folder; otherwise its own public pages.
+      const fetchPage: ShopifyDeps["fetch"] = testFolder
+        ? async (url) => {
+            try {
+              return { ok: true, status: 200, text: async () => readFileSync(path.join(testFolder, "shop", path.basename(new URL(url).pathname)), "utf8") };
+            } catch {
+              return { ok: false, status: 404, text: async () => "" };
+            }
+          }
+        : (url, init) => fetch(url, init);
+      const read = await readShopify(domain, { fetch: fetchPage, now: () => new Date() }).catch(() => null);
+      if (!read) return false;
+      const { error } = await db.rpc("record_client_shop_read", { p_token: token, p_read: read });
+      if (notReady(error)) throw new ClientAppNotReady();
+      return !error;
     },
     refreshesDue: async () => {
       const { data, error } = await db.rpc("client_refreshes_due");
