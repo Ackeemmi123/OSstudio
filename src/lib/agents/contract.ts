@@ -60,7 +60,8 @@ export const AGENT_RUN_STATUSES = [
 export type AgentRunStatus = (typeof AGENT_RUN_STATUSES)[number];
 
 export type AgentTrigger =
-  | { kind: "manual"; requestedBy: string }
+  /** publicOnly: a prospect's draft from its public web pages only; the retention rule keeps such a prospect 30 days. */
+  | { kind: "manual"; requestedBy: string; publicOnly?: true }
   | { kind: "event"; eventId: string; eventType: ActivityEventType };
 
 /** A durable record of one attempt. Stored so runs can be audited, retried and explained. */

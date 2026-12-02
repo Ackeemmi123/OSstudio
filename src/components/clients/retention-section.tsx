@@ -85,11 +85,19 @@ export function RetentionSection({ client }: { client: Client }) {
   );
 }
 
+/** The database's 30-day rule (20261202000100_prospect_draft_retention.sql), seen from its date: at most a month after the last activity. */
+function isWebsiteProspect(retention: ClientRetention): boolean {
+  if (retention.customer || !retention.endsAt || !retention.lastActivityAt) return false;
+  return Date.parse(retention.endsAt) - Date.parse(retention.lastActivityAt) <= 31 * 24 * 3600 * 1000;
+}
+
 function explain(retention: ClientRetention): string {
   const last = `Last activity ${formatDate(retention.lastActivityAt)}.`;
   const rule = retention.customer
     ? "A former customer is kept for 3 years after it is archived, or after 12 months without activity, whichever comes first."
-    : "A client that never became a customer is kept for 12 months after the last activity.";
+    : isWebsiteProspect(retention)
+      ? "A prospect drafted from its public website is kept for 30 days after the last activity, as axivo.fi/tietosuoja promises."
+      : "A client that never became a customer is kept for 12 months after the last activity.";
   const then = retention.hold
     ? "Nothing is anonymised while the hold is in place."
     : "Then its details, brief, source material and history are anonymised. Changes by people count as activity; agents and automated jobs do not.";

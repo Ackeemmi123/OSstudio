@@ -54,7 +54,7 @@ const PALETTES = `
 .p-teal{--paper:#f0f6f5;--paper-2:#dcebe8;--ink:#06302e;--mute:#42605d;--line:#06302e40;--deep:#06403c;--deep-2:#052f2c;--on-deep:#f0f6f5;--on-deep-mute:#c1dad6;--on-deep-line:#ffffff40;--accent:#0a6b63;--accent-on-deep:#7ff0dd;--signal:#7ff0dd;--action:#7ff0dd;--on-action:#06302e;}
 .p-ochre{--paper:#f8f3e6;--paper-2:#efe6cf;--ink:#2a2110;--mute:#5c5238;--line:#2a211040;--deep:#6b4e12;--deep-2:#523b0c;--on-deep:#fbf6e6;--on-deep-mute:#ecdfbe;--on-deep-line:#ffffff40;--accent:#7a5a12;--accent-on-deep:#f0cf7a;--action:#6b4e12;--on-action:#ffffff;--ring:#f0cf7a33;}
 .p-sage{--paper:#f6f8f3;--paper-2:#e7eee3;--ink:#1c2b22;--mute:#4f5e54;--line:#1c2b2233;--deep:#dbe8dc;--deep-2:#cfe0d1;--on-deep:#1c2b22;--on-deep-mute:#3f5246;--on-deep-line:#1c2b2233;--accent:#3a7350;--accent-on-deep:#2c5f40;--action:#2c5f40;--on-action:#ffffff}
-.p-moss{--paper:#f3f6f0;--paper-2:#e0e9db;--ink:#17281e;--mute:#4a5a4f;--line:#17281e33;--deep:#c4d8c5;--deep-2:#b3cbb5;--on-deep:#17281e;--on-deep-mute:#33463a;--on-deep-line:#17281e33;--accent:#2e6545;--accent-on-deep:#22513a;--action:#22513a;--on-action:#ffffff}
+.p-moss{--paper:#f3f6f0;--paper-2:#e0e9db;--ink:#17281e;--mute:#4a5a4f;--line:#17281e33;--deep:#a6c6aa;--deep-2:#9fc1a4;--on-deep:#17281e;--on-deep-mute:#33463a;--on-deep-line:#17281e33;--accent:#2e6545;--accent-on-deep:#22513a;--action:#22513a;--on-action:#ffffff}
 .p-mist{--paper:#f5f8fb;--paper-2:#e5edf5;--ink:#142233;--mute:#4a5a6c;--line:#14223333;--deep:#dde8f3;--deep-2:#cfdeee;--on-deep:#142233;--on-deep-mute:#3d4f63;--on-deep-line:#14223333;--accent:#2f5f8f;--accent-on-deep:#24507c;--action:#24507c;--on-action:#ffffff}
 `;
 

@@ -13,6 +13,7 @@ this goes into the privacy policy before that review.
 | Client | Kept until | Then |
 | --- | --- | --- |
 | Never a customer (never reached **Active**) | 12 months after the last client activity | Anonymised |
+| A prospect drafted from its public website ("Draft from a website": a source labelled `Public web page: …`, or a site-draft run with `publicOnly`), never a customer | 30 days after the last client activity (axivo.fi/tietosuoja). **Only once `20261202000200_prospect_draft_retention.sql` is applied**; until then the 12-month rule above, and the dialog says so | Anonymised: the pages read, the draft, its built sites and the client's details go |
 | Former customer (reached **Active** at least once) | 3 years after the relationship ended: when it was archived, or 12 months after the last client activity, whichever comes first | Anonymised |
 | On a retention hold | Until an owner releases the hold | The rule above, with at least 30 days' notice after the release |
 

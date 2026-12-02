@@ -9,11 +9,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ key
   if (!supabase.ok || !mail.ok) return new Response("Not available.", { status: 503 });
   const db = createClient(supabase.url, supabase.serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const form = await request.formData().catch(() => null);
+  const take = async (key: string) => {
+    const { data, error } = await db.rpc("take_form_send", { p_key: key });
+    if (error) throw error;
+    return (data as FormTarget | null) ?? null;
+  };
   return handleForm((await params).key, form, {
-    take: async (key) => {
-      const { data, error } = await db.rpc("take_form_send", { p_key: key });
-      if (error) throw error;
-      return (data as FormTarget | null) ?? null;
+    // Until the database has find_form_site (20261202000100), spam takes a send as it did before.
+    find: async (key) => {
+      const { data, error } = await db.rpc("find_form_site", { p_key: key });
+      if (error) return take(key);
+      return (data as Pick<FormTarget, "siteUrl"> | null) ?? null;
+    },
+    take,
+    // Before that migration, take_form_send still counts the month itself and this call fails quietly; never both.
+    counted: async (key) => {
+      await db.rpc("count_form_sent", { p_key: key });
     },
     send: (message) => sendWithResend(mail.apiKey, mail.from, message),
   });
