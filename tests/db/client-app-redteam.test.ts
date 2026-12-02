@@ -499,4 +499,56 @@ describe("ATTACK guessing a sign-in code", () => {
       expect((await admin.rpc("client_app_state", { p_token: value })).data, value).toBeNull();
     }
   });
+
+  /*
+   * The limit that stops guessing is five codes an hour per address,
+   * whoever asks (request_client_login_code counts requests by the hash of
+   * the address). A café's address is on its website. Anyone who asks for
+   * five codes for it every hour keeps its owner from ever getting a code:
+   * the owner's own request is answered "too many" and nothing is e-mailed.
+   * Devices that are already signed in keep working; a new phone, or an
+   * owner who was signed out, cannot get in. Each of the stranger's
+   * requests also sends the owner an e-mail.
+   */
+  it("does not let a stranger who only knows the address keep its owner from signing in", async () => {
+    const client = await publishedClient(owner, studio, "Leipomo Rantala (TEST)");
+    const email = address("owner");
+    expect((await owner.client.rpc("invite_client_owner", { p_client: client.clientId, p_email: email })).error).toBeNull();
+    // The stranger never sees a code and never tries one; asking is enough.
+    for (let asked = 0; asked < 5; asked++) await admin.rpc("request_client_login_code", { p_email: email });
+    const own = (await admin.rpc("request_client_login_code", { p_email: email })).data as { limited: boolean; code?: string };
+    expect(own, "the owner asked for a code and got none, because someone else had asked five times").toMatchObject({ limited: false });
+    expect(own.code).toMatch(/^[0-9]{6}$/);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* The photo upload, at the database                                          */
+/* -------------------------------------------------------------------------- */
+
+describe("ATTACK where a photo's file is stored", () => {
+  const measured = { mimeType: "image/jpeg", byteSize: 1000, width: 640, height: 480, sha256: "a".repeat(64), description: "Pullia", consent: "I have the right to use this photo, and the people in it agreed.", agreed: true };
+
+  it("stores it in the signed-in client's own folder, under a name the request cannot shape (no hole)", async () => {
+    const client = await publishedClient(owner, studio, "Leipomo Rantala (TEST)");
+    const other = await publishedClient(stranger, strangerStudio, "Axivo (TEST)");
+    const token = (await clientOwner(owner, client)).token;
+    for (const id of ["../../x", `../${other.clientId}/${randomUUID()}`, `${strangerStudio}/${other.clientId}/${randomUUID()}`, `${randomUUID()}/../../x`, `${randomUUID()}.svg`, `${randomUUID()}%2f..`, "ABCDEF12-2222-4222-8222-222222222222", "", null, 7]) {
+      const refused = await admin.rpc("client_add_photo", { p_token: token, p_photo: { ...measured, id } });
+      expect(refused.error, JSON.stringify(id)).toMatchObject({ code: "22023" });
+    }
+    // Nothing a request says about a client, a studio, a path or an extension is read.
+    const id = randomUUID();
+    const added = await admin.rpc("client_add_photo", { p_token: token, p_photo: { ...measured, id, storagePath: `${strangerStudio}/${other.clientId}/${id}.html`, storage_path: "x.svg", client_id: other.clientId, studio_id: strangerStudio, extension: "svg", name: "../../evil.html" } });
+    expect(added.error).toBeNull();
+    expect(added.data).toEqual({ id, storagePath: `${studio}/${client.clientId}/${id}.jpg` });
+    for (const mimeType of ["image/svg+xml", "text/html", "image/gif", "application/pdf", "image/jpeg; charset=utf-8", "IMAGE/JPEG", ""]) {
+      expect((await admin.rpc("client_add_photo", { p_token: token, p_photo: { ...measured, id: randomUUID(), mimeType } })).error, mimeType).toMatchObject({ code: "22023" });
+    }
+    // The same id cannot be added twice, by its own client or another, so one photo's file is never written over.
+    expect((await admin.rpc("client_add_photo", { p_token: token, p_photo: { ...measured, id } })).error).not.toBeNull();
+    const otherToken = (await clientOwner(stranger, other)).token;
+    expect((await admin.rpc("client_add_photo", { p_token: otherToken, p_photo: { ...measured, id } })).error).not.toBeNull();
+    expect((await rows("select 1 from public.client_photos where client_id = $1", [other.clientId])).length).toBe(0);
+  });
 });
