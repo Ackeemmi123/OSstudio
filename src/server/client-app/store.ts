@@ -39,6 +39,8 @@ function unless(error: DbError): void {
 
 const START_REFUSALS: Record<string, StartRefusal> = { "42501": "signed_out", "0A000": "publishing_off", "55006": "busy", "54000": "limit", P0002: "no_site", P0001: "nothing_to_undo" };
 
+const INVITE_REFUSALS: Record<string, "email" | "taken" | "signed_out" | "limit"> = { "22023": "email", "23505": "taken", "42501": "signed_out", "54000": "limit" };
+
 function started(result: { data: unknown; error: DbError }): StartResult {
   if (notReady(result.error)) throw new ClientAppNotReady();
   if (!result.error) return { ok: true, context: result.data as ClientPublishContext };
@@ -155,10 +157,17 @@ export function clientAppStore(): ClientAppStore | null {
     inviteStaff: async (token, email) => {
       const { error } = await db.rpc("client_invite_staff", { p_token: token, p_email: email });
       if (notReady(error)) throw new ClientAppNotReady();
-      if (!error) return { ok: true };
-      if (error.code === "22023") return { ok: false, refused: "email" };
-      if (error.code === "23505") return { ok: false, refused: "taken" };
-      if (error.code === "42501") return { ok: false, refused: "signed_out" };
+      if (!error) return { ok: true, mail: true };
+      if (error.code === "23505" && error.details === "taken") {
+        // The address signs in to another client. The owner must not learn that: the invitation is kept and shown
+        // like any other, and nothing is sent to the address.
+        const held = await db.rpc("client_hold_staff_invitation", { p_token: token, p_email: email });
+        if (notReady(held.error)) throw new ClientAppNotReady();
+        if (!held.error) return { ok: true, mail: (held.data as { mail?: boolean } | null)?.mail === true };
+        return { ok: false, refused: INVITE_REFUSALS[held.error.code ?? ""] ?? "taken" };
+      }
+      const refused = INVITE_REFUSALS[error.code ?? ""];
+      if (refused) return { ok: false, refused };
       throw new Error(error.message);
     },
     removeStaff: async (token) => {

@@ -30,8 +30,17 @@ alter table public.client_login_codes
   add column mails int not null default 1 check (mails between 1 and 2),
   add column mailed_at timestamptz not null default now();
 
-/* When the person first signed in. Null: invited, and the invitation is not answered yet. */
-alter table public.client_users add column signed_in_at timestamptz;
+/*
+ * signed_in_at: when the person first signed in. Null: invited, and the
+ * invitation is not answered yet.
+ * placeholder: an invitation to an address that signs in to another client
+ * (20261203001000). It is shown to the owner who made it and is nobody's
+ * user: it never gets a code or a session.
+ */
+alter table public.client_users
+  add column signed_in_at timestamptz,
+  add column placeholder boolean not null default false,
+  add constraint client_users_placeholder_is_staff check (not placeholder or role = 'staff');
 
 /*
  * Someone asks for a sign-in code. Returns {limited: true} when the address
@@ -67,7 +76,7 @@ begin
   select u.* into v_user from public.client_users u
     join public.client_apps a on a.client_id = u.client_id
     join public.clients c on c.id = u.client_id
-    where u.email = v_email and u.removed_at is null and a.enabled and c.anonymised_at is null;
+    where u.email = v_email and u.removed_at is null and not u.placeholder and a.enabled and c.anonymised_at is null;
   select * into v_last from public.client_login_codes where email_hash = v_hash order by created_at desc, id desc limit 1;
   select coalesce(sum(mails), 0), min(created_at) into v_mails, v_oldest
     from public.client_login_codes where email_hash = v_hash and created_at > now() - interval '1 hour';

@@ -96,6 +96,7 @@ export interface Words {
   removed: string;
   removeStaff: string;
   emailTaken: string;
+  tooManyInvites: string;
   // The e-mail with the code
   mailSubject: (code: string) => string;
   mailText: (code: string, client: string, studio: string, link: string) => string;
@@ -209,6 +210,7 @@ export const WORDS: Record<AppLocale, Words> = {
     removed: "Työntekijä poistettiin.",
     removeStaff: "Poista työntekijä",
     emailTaken: "Tällä osoitteella on jo käyttöoikeus.",
+    tooManyInvites: "Kutsuja on lähetetty tänään jo viisi. Yritä huomenna uudelleen.",
     mailSubject: (code) => `Kirjautumiskoodisi: ${code}`,
     mailText: (code, client, studio, link) => `Hei!\n\nKirjautumiskoodisi sivuston ${client} hallintaan on:\n\n${code}\n\nKoodi on voimassa 10 minuuttia. Kirjoita se osoitteessa ${link}\n\nJos et pyytänyt koodia, voit jättää tämän viestin huomiotta.\n\n${studio}`,
     notFound: "Sivua ei löytynyt.",
@@ -319,6 +321,7 @@ export const WORDS: Record<AppLocale, Words> = {
     removed: "Den anställda togs bort.",
     removeStaff: "Ta bort den anställda",
     emailTaken: "Den adressen har redan tillgång.",
+    tooManyInvites: "Fem inbjudningar har redan skickats i dag. Försök igen i morgon.",
     mailSubject: (code) => `Din inloggningskod: ${code}`,
     mailText: (code, client, studio, link) => `Hej!\n\nDin kod för att sköta webbplatsen för ${client} är:\n\n${code}\n\nKoden gäller i 10 minuter. Skriv den på ${link}\n\nOm du inte bad om en kod kan du bortse från det här meddelandet.\n\n${studio}`,
     notFound: "Sidan hittades inte.",
@@ -429,6 +432,7 @@ export const WORDS: Record<AppLocale, Words> = {
     removed: "The member of staff was removed.",
     removeStaff: "Remove the member of staff",
     emailTaken: "That address already has access.",
+    tooManyInvites: "Five invitations have been sent today already. Try again tomorrow.",
     mailSubject: (code) => `Your sign-in code: ${code}`,
     mailText: (code, client, studio, link) => `Hello!\n\nYour code for looking after the website of ${client} is:\n\n${code}\n\nThe code works for 10 minutes. Enter it at ${link}\n\nIf you did not ask for a code, you can ignore this message.\n\n${studio}`,
     notFound: "The page was not found.",

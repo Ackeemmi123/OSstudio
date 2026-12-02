@@ -81,8 +81,12 @@ export interface ClientAppStore {
   signIn: (email: string, code: string) => Promise<{ token: string } | null>;
   signOut: (token: string) => Promise<void>;
   state: (token: string) => Promise<ClientAppState | null>;
-  /** `refused`: why the owner's request was not carried out. */
-  inviteStaff: (token: string, email: string) => Promise<{ ok: true } | { ok: false; refused: "signed_out" | "email" | "taken" }>;
+  /**
+   * `refused`: why the owner's request was not carried out. "taken": the client has a staff member already, or the
+   * address is this client's own user; never that the address is somebody else's (that is answered like any invitation).
+   * `mail`: false when nothing is to be sent to the address.
+   */
+  inviteStaff: (token: string, email: string) => Promise<{ ok: true; mail?: boolean } | { ok: false; refused: "signed_out" | "email" | "taken" | "limit" }>;
   removeStaff: (token: string) => Promise<boolean>;
   sendMail: (mail: { to: string; subject: string; text: string }) => Promise<boolean>;
   /** Translates the client's own text into the site's other languages, checked (translate.ts). */

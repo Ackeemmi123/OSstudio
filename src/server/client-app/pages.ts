@@ -376,10 +376,10 @@ ${next < MAX_FORM_EXCEPTIONS ? exceptionRow(w, next, null, "", w.newException) :
   return shell({ locale, nonce: input.nonce, title: w.hoursTitle, body, path: "/app/hours", signedIn: state.user.email });
 }
 
-export function peoplePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; done?: "invited" | "removed"; invited?: string; problem?: "email" | "taken" }): string {
+export function peoplePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; done?: "invited" | "removed"; invited?: string; problem?: "email" | "taken" | "limit" }): string {
   const { locale, state } = input;
   const w = WORDS[locale];
-  const problem = input.problem === "email" ? w.notAnEmail : input.problem === "taken" ? w.emailTaken : "";
+  const problem = input.problem === "email" ? w.notAnEmail : input.problem === "taken" ? w.emailTaken : input.problem === "limit" ? w.tooManyInvites : "";
   const body = `<p><a class="tap" href="/app">← ${e(w.back)}</a></p>
 <h1>${e(w.peopleTitle)}</h1>
 <p class="lead">${e(w.peopleLead)}</p>

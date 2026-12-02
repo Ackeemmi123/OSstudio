@@ -359,9 +359,9 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
       if (invited.refused === "signed_out") return goTo("/app");
       return html(peoplePage({ locale, nonce, state, problem: invited.refused }), nonce, 400);
     }
-    // The invitation is the staff member's first sign-in code.
-    const asked = await store.requestCode(email);
-    if (asked.code && asked.email && asked.mail !== false) {
+    // The invitation is the staff member's first sign-in code. The answer below is the same whether or not one is sent.
+    const asked = invited.mail === false ? { limited: true as const } : await store.requestCode(email);
+    if ("code" in asked && asked.code && asked.email && asked.mail !== false) {
       const mail = { to: asked.email, subject: w.mailSubject(asked.code), text: w.mailText(asked.code, asked.client ?? "", asked.studio ?? "", `${url.origin}/app`) };
       deps.later(() => store.sendMail(mail));
     }
