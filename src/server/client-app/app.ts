@@ -34,6 +34,12 @@ export interface ClientAppDeps {
   nonce: string;
   /** Runs work after the response is sent (the code e-mail), so a known address answers as fast as an unknown one. */
   later: (work: () => Promise<unknown>) => void;
+  /**
+   * The app's public address from the server's configuration (config.ts `clientAppOriginFor`), for the link in a
+   * sign-in e-mail and for where a published site's forms post. Null: not configured, so e-mails carry no link and
+   * nothing is published. Left out (tests that call this directly): the request's own address.
+   */
+  origin?: string | null;
 }
 
 const notFound = () => new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
@@ -122,6 +128,9 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const w = WORDS[locale];
   const { nonce } = deps;
   const url = new URL(request.url);
+  // Never the request's own address when the server was told its address (or told that it has none).
+  const origin = deps.origin === undefined ? url.origin : deps.origin;
+  const appLink = origin ? `${origin}/app` : null;
   const today = todayInFinland(deps.now());
 
   if (request.method === "GET" && path === "manifest.webmanifest") {
@@ -153,7 +162,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (asked.limited) return html(signInPage({ locale, nonce, email, problem: "limited" }), nonce, 429);
     // Asking again while a code is good gives the same code; it is not e-mailed every time (asked.mail).
     if (asked.code && asked.email && asked.mail !== false) {
-      const mail = { to: asked.email, subject: w.mailSubject(asked.code), text: w.mailText(asked.code, asked.client ?? "", asked.studio ?? "", `${url.origin}/app`) };
+      const mail = { to: asked.email, subject: w.mailSubject(asked.code), text: w.mailText(asked.code, asked.client ?? "", asked.studio ?? "", appLink) };
       deps.later(() => store.sendMail(mail));
     }
     // The same page whether or not the address is a user's.
@@ -184,8 +193,13 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const publish = async (work: ClientPublishRequest, startedAt: number): Promise<ClientPublishOutcome> => {
     const publishing = store.publishing();
     if (!publishing) return { ok: false, reason: "failed" };
+    if (!origin) {
+      // A site's forms post to this server. Without its configured address nothing is built: a guess would be the request's Host.
+      console.error("[client-app] Nothing was published: the app's own address is not configured (CLIENT_APP_ORIGIN)");
+      return { ok: false, reason: "failed" };
+    }
     try {
-      return await publishClientContent(token, work, { origin: url.origin, startedAt }, publishing);
+      return await publishClientContent(token, work, { origin, startedAt }, publishing);
     } catch (error) {
       if (error instanceof ClientAppNotReady) throw error;
       console.error("[client-app] A client publish failed", error);
@@ -278,7 +292,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     const translated = await store.translate(token, { from: formValues.language, to: siteLocales, texts: textsToTranslate(formValues) });
     if (!translated.ok) {
       if (translated.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
-      return offersScreen(formValues, { refused: "translation_limit" }, 429);
+      return offersScreen(formValues, { refused: translated.reason === "limit_hour" ? "translation_limit_hour" : "translation_limit" }, 429);
     }
     return offersScreen({ ...formValues, translations: translationsFrom(translated.languages) }, { preview: { languages: translated.languages } });
   }
@@ -332,7 +346,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
         const translated = await store.translate(token, { from: formValues.language, to: siteLocales, texts: productTextsToTranslate(formValues) });
         if (!translated.ok) {
           if (translated.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
-          return screen({ refused: "translation_limit" }, 429);
+          return screen({ refused: translated.reason === "limit_hour" ? "translation_limit_hour" : "translation_limit" }, 429);
         }
         formValues = { ...formValues, translations: productTranslationsFrom(translated.languages) };
         return screen({ preview: { languages: translated.languages } });
@@ -362,7 +376,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     // The invitation is the staff member's first sign-in code. The answer below is the same whether or not one is sent.
     const asked = invited.mail === false ? { limited: true as const } : await store.requestCode(email);
     if ("code" in asked && asked.code && asked.email && asked.mail !== false) {
-      const mail = { to: asked.email, subject: w.mailSubject(asked.code), text: w.mailText(asked.code, asked.client ?? "", asked.studio ?? "", `${url.origin}/app`) };
+      const mail = { to: asked.email, subject: w.mailSubject(asked.code), text: w.mailText(asked.code, asked.client ?? "", asked.studio ?? "", appLink) };
       deps.later(() => store.sendMail(mail));
     }
     return goTo("/app/people?done=invited");

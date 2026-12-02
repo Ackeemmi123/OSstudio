@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { clientAppEnabled } from "@/server/client-app/config";
+import { clientAppEnabled, clientAppOriginFor } from "@/server/client-app/config";
 import { clientAppStore } from "@/server/client-app/store";
 import { changeStudioClientApp, clientAppOff, parseStudioAction, readStudioClientApp } from "@/server/client-app/studio";
 import { APP_LOCALES, WORDS, type AppLocale } from "@/server/client-app/words";
@@ -41,7 +41,8 @@ export async function POST(request: Request) {
   const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   const action = parseStudioAction(body);
   if (typeof body.clientId !== "string" || !UUID.test(body.clientId) || !action) return fail(400, "The request was not understood.");
-  const origin = new URL(request.url).origin;
+  // The link in the invitation: from configuration, never from the request's Host header. Null: the e-mail carries no link.
+  const origin = clientAppOriginFor(request.url);
   return changeStudioClientApp(body.clientId, action, {
     db: access.db,
     invite: async (email) => {
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       if (asked.mail === false) return true;
       const locale: AppLocale = (APP_LOCALES as readonly string[]).includes(asked.locale ?? "") ? (asked.locale as AppLocale) : "fi";
       const words = WORDS[locale];
-      return store.sendMail({ to: asked.email, subject: words.mailSubject(asked.code), text: words.mailText(asked.code, asked.client ?? "", asked.studio ?? "", `${origin}/app`) });
+      return store.sendMail({ to: asked.email, subject: words.mailSubject(asked.code), text: words.mailText(asked.code, asked.client ?? "", asked.studio ?? "", origin ? `${origin}/app` : null) });
     },
   });
 }

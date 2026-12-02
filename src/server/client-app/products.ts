@@ -158,7 +158,7 @@ export function productsPage(input: ProductsPageInput): string {
   const usable = read && read.domain === site?.shop?.domain ? read : null;
   const problems = input.problems ?? [];
   const problem = problems.length ? (o.problems[problems[0].code] ?? o.problems.shape) : "";
-  const refused = input.refused === "translation_limit" ? o.translationLimit : refusal(w, input.refused);
+  const refused = input.refused === "translation_limit" ? o.translationLimit : input.refused === "translation_limit_hour" ? o.translationLimitHour : refusal(w, input.refused);
   const done = input.done === "sold_out" ? p.markedSoldOut : input.done === "back" ? p.markedBack : input.done === "published" ? p.published : "";
 
   const shared = input.share ? products.find((product) => product.id === input.share) : undefined;

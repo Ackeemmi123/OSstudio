@@ -40,6 +40,7 @@ export interface OfferWords {
   refreshed: string;
   languages: Record<AppLocale, string>;
   translationLimit: string;
+  translationLimitHour: string;
   // Photo
   photo: string;
   photoHint: string;
@@ -93,6 +94,7 @@ export const OFFER_WORDS: Record<AppLocale, OfferWords> = {
     refreshed: "Sivusto päivitettiin itsestään: päättynyt poistui",
     languages: { fi: "suomi", sv: "ruotsi", en: "englanti" },
     translationLimit: "Käännöksiä on pyydetty tänään jo paljon. Yritä huomenna uudelleen.",
+    translationLimitHour: "Käännöksiä on pyydetty tämän tunnin aikana jo kymmenen. Yritä tunnin kuluttua uudelleen.",
     photo: "Kuva",
     photoHint: "Ei pakollinen. JPEG, PNG tai WebP, enintään 3 Mt.",
     photoDescription: "Mitä kuvassa on?",
@@ -168,6 +170,7 @@ export const OFFER_WORDS: Record<AppLocale, OfferWords> = {
     refreshed: "Webbplatsen uppdaterades av sig själv: det som gått ut togs bort",
     languages: { fi: "finska", sv: "svenska", en: "engelska" },
     translationLimit: "Många översättningar har redan gjorts i dag. Försök igen i morgon.",
+    translationLimitHour: "Tio översättningar har redan gjorts den här timmen. Försök igen om en timme.",
     photo: "Bild",
     photoHint: "Frivillig. JPEG, PNG eller WebP, högst 3 MB.",
     photoDescription: "Vad visar bilden?",
@@ -243,6 +246,7 @@ export const OFFER_WORDS: Record<AppLocale, OfferWords> = {
     refreshed: "The site updated itself: what had ended was removed",
     languages: { fi: "Finnish", sv: "Swedish", en: "English" },
     translationLimit: "Many translations have been made today already. Try again tomorrow.",
+    translationLimitHour: "Ten translations have been made this hour already. Try again in an hour.",
     photo: "Photo",
     photoHint: "Optional. JPEG, PNG or WebP, at most 3 MB.",
     photoDescription: "What does the photo show?",

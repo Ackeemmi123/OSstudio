@@ -31,14 +31,15 @@ export type Translated = Partial<Record<ContentLocale, TranslatedLanguage>>;
 
 export interface TranslateDeps {
   /** Records the client's request and checks the day's limit. `client`: the business name, which stays as it is. */
-  begin: (languages: ContentLocale[]) => Promise<{ ok: true; client: string; industry: string | null } | { ok: false; reason: "signed_out" | "limit" }>;
+  begin: (languages: ContentLocale[]) => Promise<{ ok: true; client: string; industry: string | null } | { ok: false; reason: "signed_out" | "limit" | "limit_hour" }>;
   /** One call to the translation agent's model, within the AI budget. Null when it could not be made. */
   call: (input: TranslateInput) => Promise<unknown | null>;
   /** Tells the studio which languages were left out, and why. */
   note: (left: { language: ContentLocale; reason: string }[]) => Promise<void>;
 }
 
-export type TranslateOutcome = { ok: true; languages: Translated } | { ok: false; reason: "signed_out" | "limit" };
+/** "limit": the client's 40 requests a day are used up. "limit_hour": its 10 an hour. */
+export type TranslateOutcome = { ok: true; languages: Translated } | { ok: false; reason: "signed_out" | "limit" | "limit_hour" };
 
 const NOT_MADE = "The translation could not be made.";
 

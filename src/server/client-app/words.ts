@@ -99,7 +99,8 @@ export interface Words {
   tooManyInvites: string;
   // The e-mail with the code
   mailSubject: (code: string) => string;
-  mailText: (code: string, client: string, studio: string, link: string) => string;
+  /** `link`: the app's address, or null when the server does not know its own (the sentence with it is then left out). */
+  mailText: (code: string, client: string, studio: string, link: string | null) => string;
   notFound: string;
   error: string;
 }
@@ -212,7 +213,7 @@ export const WORDS: Record<AppLocale, Words> = {
     emailTaken: "Tällä osoitteella on jo käyttöoikeus.",
     tooManyInvites: "Kutsuja on lähetetty tänään jo viisi. Yritä huomenna uudelleen.",
     mailSubject: (code) => `Kirjautumiskoodisi: ${code}`,
-    mailText: (code, client, studio, link) => `Hei!\n\nKirjautumiskoodisi sivuston ${client} hallintaan on:\n\n${code}\n\nKoodi on voimassa 10 minuuttia. Kirjoita se osoitteessa ${link}\n\nJos et pyytänyt koodia, voit jättää tämän viestin huomiotta.\n\n${studio}`,
+    mailText: (code, client, studio, link) => `Hei!\n\nKirjautumiskoodisi sivuston ${client} hallintaan on:\n\n${code}\n\nKoodi on voimassa 10 minuuttia.${link ? ` Kirjoita se osoitteessa ${link}` : ""}\n\nJos et pyytänyt koodia, voit jättää tämän viestin huomiotta.\n\n${studio}`,
     notFound: "Sivua ei löytynyt.",
     error: "Jokin meni vikaan. Yritä uudelleen.",
   },
@@ -323,7 +324,7 @@ export const WORDS: Record<AppLocale, Words> = {
     emailTaken: "Den adressen har redan tillgång.",
     tooManyInvites: "Fem inbjudningar har redan skickats i dag. Försök igen i morgon.",
     mailSubject: (code) => `Din inloggningskod: ${code}`,
-    mailText: (code, client, studio, link) => `Hej!\n\nDin kod för att sköta webbplatsen för ${client} är:\n\n${code}\n\nKoden gäller i 10 minuter. Skriv den på ${link}\n\nOm du inte bad om en kod kan du bortse från det här meddelandet.\n\n${studio}`,
+    mailText: (code, client, studio, link) => `Hej!\n\nDin kod för att sköta webbplatsen för ${client} är:\n\n${code}\n\nKoden gäller i 10 minuter.${link ? ` Skriv den på ${link}` : ""}\n\nOm du inte bad om en kod kan du bortse från det här meddelandet.\n\n${studio}`,
     notFound: "Sidan hittades inte.",
     error: "Något gick fel. Försök igen.",
   },
@@ -434,7 +435,7 @@ export const WORDS: Record<AppLocale, Words> = {
     emailTaken: "That address already has access.",
     tooManyInvites: "Five invitations have been sent today already. Try again tomorrow.",
     mailSubject: (code) => `Your sign-in code: ${code}`,
-    mailText: (code, client, studio, link) => `Hello!\n\nYour code for looking after the website of ${client} is:\n\n${code}\n\nThe code works for 10 minutes. Enter it at ${link}\n\nIf you did not ask for a code, you can ignore this message.\n\n${studio}`,
+    mailText: (code, client, studio, link) => `Hello!\n\nYour code for looking after the website of ${client} is:\n\n${code}\n\nThe code works for 10 minutes.${link ? ` Enter it at ${link}` : ""}\n\nIf you did not ask for a code, you can ignore this message.\n\n${studio}`,
     notFound: "The page was not found.",
     error: "Something went wrong. Try again.",
   },

@@ -280,9 +280,18 @@ describe("the checks on offers, product notes and photos cannot be skipped", () 
     expect((await start(token, {})).error?.details).toBe("unchanged");
   });
 
-  it("stops at 40 translation requests a day, and writes each to the log with who asked", async () => {
-    for (let n = 0; n < 40; n++) expect((await admin.rpc("client_begin_translation", { p_token: token, p_languages: ["sv"] })).error, String(n)).toBeNull();
-    expect((await admin.rpc("client_begin_translation", { p_token: token, p_languages: ["sv"] })).error?.code).toBe("54000");
+  it("stops at 10 translation requests an hour and 40 a day, and writes each to the log with who asked", async () => {
+    const begin = () => admin.rpc("client_begin_translation", { p_token: token, p_languages: ["sv"] });
+    for (let n = 0; n < 10; n++) expect((await begin()).error, String(n)).toBeNull();
+    expect((await begin()).error).toMatchObject({ code: "54000", details: "hour" });
+    // Thirty more from earlier today (the log takes no changes, so they are written as the day's first): the day is used up.
+    await rows(
+      `insert into public.client_changes (studio_id, client_id, actor, action, detail, created_at)
+       select studio_id, client_id, actor, action, detail, date_trunc('day', now() at time zone 'Europe/Helsinki') at time zone 'Europe/Helsinki'
+       from public.client_changes, generate_series(1, 3) where client_id = $1 and action = 'translation.requested'`,
+      [client.clientId],
+    );
+    expect((await begin()).error).toMatchObject({ code: "54000", details: "day" });
     const logged = await rows<{ actor: { email: string } }>("select actor from public.client_changes where client_id = $1 and action = 'translation.requested'", [client.clientId]);
     expect(logged).toHaveLength(40);
     expect(logged[0].actor.email).toContain("@client-app.test");

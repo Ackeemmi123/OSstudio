@@ -11,7 +11,6 @@ import type { ClientContent } from "@/lib/client-app/hours";
 import { readShopify, shopReadFrom, type ShopifyDeps } from "@/lib/client-app/shopify";
 import { STORAGE_BUCKET } from "@/lib/site-assets/limits";
 import { callWithinBudget } from "@/server/agents/budgeted-call";
-import { MAX_RUNS_PER_HOUR } from "@/server/agents/intake-runner";
 import { SupabaseIntakeStore } from "@/server/agents/supabase-intake-store";
 import { agentModel, aiMonthlyBudget, formMailConfig, publishConfig, serverSupabase } from "@/server/config";
 import { sendWithResend } from "@/server/publish/forms";
@@ -105,7 +104,8 @@ function folderHosting(folder: string): ClientPublishDeps["hosting"] {
 
 /**
  * One call to the translation agent's model for a client's own text, accounted like every agent run: a run in
- * the ledger, the studio's hourly limit, and the month's AI budget reserved before the call and settled after.
+ * the ledger (asked for by no member, so it is not one of the studio's own 30 an hour), and the month's AI budget
+ * reserved before the call and settled after.
  * Null when the call could not be made (no model, no budget, the Design agent busy with this client, a failure).
  */
 async function translateCall(db: SupabaseClient, studioId: string, clientId: string, input: TranslateInput): Promise<unknown | null> {
@@ -116,7 +116,8 @@ async function translateCall(db: SupabaseClient, studioId: string, clientId: str
   const needed = worstCaseMicros(model.model ?? "", translateBytes(input), model.maxOutputTokens.translate);
   if (needed === null) return null;
   const runs = new SupabaseIntakeStore(db, db, studioId, { id: "design", taskType: "design.translate" });
-  if ((await runs.runsSince(new Date(Date.now() - 3_600_000).toISOString())) >= MAX_RUNS_PER_HOUR) return null;
+  // Not held to the studio's 30 runs an hour, and not counted in them: a client has its own limit, 10 requests an
+  // hour and 40 a day, which the database checked when it took the request (client_begin_translation).
   // No member asked: the client did, in the client app (the request is in its change log).
   const run = await runs.insertRun({ clientId, idempotencyKey: `client_app.translate:${randomUUID()}`, attempt: 1, status: "running", requestedBy: null as unknown as string, inputs: [{ type: "client", id: clientId }], runner: model.runner, model: model.model, promptVersion: TRANSLATE_PROMPT_VERSION, blocker: null });
   if (!run) return null;
@@ -192,7 +193,7 @@ export function clientAppStore(): ClientAppStore | null {
         begin: async (languages) => {
           const { data, error } = await db.rpc("client_begin_translation", { p_token: token, p_languages: languages });
           if (notReady(error)) throw new ClientAppNotReady();
-          if (error) return { ok: false, reason: error.code === "54000" ? "limit" : "signed_out" };
+          if (error) return { ok: false, reason: error.code === "54000" ? (error.details === "hour" ? "limit_hour" : "limit") : "signed_out" };
           const begun = data as { studioId: string; clientId: string; client: string };
           ids = { studioId: begun.studioId, clientId: begun.clientId };
           return { ok: true, client: begun.client, industry: null };
@@ -300,8 +301,10 @@ export function clientAppStore(): ClientAppStore | null {
  * The nightly rebuild, as the daily job calls it. Does nothing while the client app is switched off, the
  * database has no client app, or the hosting is not set up.
  */
-export async function runClientRefresh(origin: string): Promise<RefreshReport | { skipped: string }> {
+export async function runClientRefresh(origin: string | null): Promise<RefreshReport | { skipped: string }> {
   if (!clientAppEnabled()) return { skipped: "off" };
+  // `origin`: this server's configured address (config.ts). Without it no site is rebuilt: its forms would post to a guess.
+  if (!origin) return { skipped: "no_address" };
   const store = clientAppStore();
   const publishing = store?.publishing();
   if (!store || !publishing) return { skipped: "not_configured" };

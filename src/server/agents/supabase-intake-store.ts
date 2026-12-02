@@ -74,6 +74,9 @@ export class SupabaseIntakeStore implements IntakeStore {
       .from("agent_runs")
       .select("id", { count: "exact", head: true })
       .eq("studio_id", this.studioId)
+      // The runs a member asked for. A client's own translation in the client app is asked for by no member and has
+      // its own limit (client_begin_translation), so a busy client cannot use up the studio's hour.
+      .not("requested_by", "is", null)
       .gte("created_at", isoTime);
     if (error) throw error;
     return count ?? 0;

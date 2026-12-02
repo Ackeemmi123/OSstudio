@@ -142,7 +142,7 @@ export function offersPage(input: OffersPageInput): string {
   const canPublish = Boolean(site) && state.publishingEnabled;
   const problems = input.problems ?? [];
   const problem = problems.length ? (o.problems[problems[0].code] ?? o.problems.shape) : "";
-  const refused = input.refused === "translation_limit" ? o.translationLimit : refusal(w, input.refused);
+  const refused = input.refused === "translation_limit" ? o.translationLimit : input.refused === "translation_limit_hour" ? o.translationLimitHour : refusal(w, input.refused);
   const dates = (offer: { from: string; to: string }) => datesText(offer.from, offer.to, locale);
 
   const shared = input.share ? current.find((offer) => offer.id === input.share) : undefined;

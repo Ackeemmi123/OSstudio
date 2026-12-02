@@ -2,13 +2,16 @@
  * The client app's fixes after the red team, against a local Supabase
  * stack: what the red team's own tests (client-app-redteam.test.ts) do not
  * pin down. Inviting people without telling or holding anything, staff who
- * leave with their owner, and the limits on invitations.
+ * leave with their owner, the limits on invitations, and a client's
+ * translations counted apart from the studio's own agent runs.
  * Every client and address is an invented TEST one.
  */
 process.env.CLIENT_APP_ENABLED = "1";
+process.env.STUDIO_AGENT_PROVIDER = "fixture";
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { handleClientApp, SESSION_COOKIE } from "@/server/client-app/app";
+import { SupabaseIntakeStore } from "@/server/agents/supabase-intake-store";
 import { clientAppStore } from "@/server/client-app/store";
 import { admin, anonClient, createStudio, createUser, type TestUser } from "./helpers";
 import { address, clientOwner, clientStaff, lastMail, publishedClient, rows, signIn } from "./client-app-helpers";
@@ -211,6 +214,42 @@ describe("the limit on invitations", () => {
     expect((await state(boss))?.staff).toBeNull();
     // The studio's own invitation of an owner is not one of the five.
     expect((await owner.client.rpc("invite_client_owner", { p_client: mine.clientId, p_email: address("new-owner") })).error).toBeNull();
+  });
+});
+
+describe("a client's translations and the studio's own agent runs", () => {
+  it("are counted apart: neither uses up the other's hour, and a client stops at ten an hour", async () => {
+    const mine = await publishedClient(owner, studio, "Leipomo Rantala (TEST)");
+    const token = (await clientOwner(owner, mine)).token;
+    const store = clientAppStore()!;
+    const request = { from: "sv" as const, to: ["sv" as const, "fi" as const], texts: { title: { text: "Lussekatter hela veckan", max: 80 } } };
+    const hourAgo = () => new Date(Date.now() - 3_600_000).toISOString();
+    const studioRuns = () => new SupabaseIntakeStore(admin, admin, studio, { id: "design", taskType: "design.translate" }).runsSince(hourAgo());
+
+    // Three translations by the client: three runs in the ledger, asked for by no member, and none of the studio's hour used.
+    for (let n = 0; n < 3; n++) expect(await store.translate(token, request)).toMatchObject({ ok: true, languages: { fi: { ok: true } } });
+    const runs = await rows<{ requested_by: string | null; status: string }>("select requested_by, status from public.agent_runs where client_id = $1", [mine.clientId]);
+    expect(runs).toEqual(Array.from({ length: 3 }, () => ({ requested_by: null, status: "succeeded" })));
+    expect(await studioRuns()).toBe(0);
+
+    // The studio's members use up their hour (30 runs). The client still gets a translation.
+    await rows(
+      `insert into public.agent_runs (studio_id, client_id, agent, task_type, idempotency_key, status, "trigger", runner, model, requested_by)
+       select studio_id, client_id, agent, task_type, 'member-run-' || n, 'succeeded', "trigger", runner, model, $2
+       from (select * from public.agent_runs where client_id = $1 limit 1) one, generate_series(1, 30) n`,
+      [mine.clientId, owner.id],
+    );
+    expect(await studioRuns()).toBe(30);
+    expect(await store.translate(token, request)).toMatchObject({ ok: true, languages: { fi: { ok: true } } });
+    expect(await studioRuns()).toBe(30);
+
+    // The client's own limit: ten requests an hour. The eleventh is refused before any model call.
+    for (let n = 4; n < 10; n++) expect((await store.translate(token, request)).ok, String(n)).toBe(true);
+    expect(await store.translate(token, request)).toEqual({ ok: false, reason: "limit_hour" });
+    expect((await rows("select 1 from public.agent_runs where client_id = $1 and requested_by is null", [mine.clientId])).length).toBe(10);
+    // Another client of the same studio has its own ten.
+    const twin = await publishedClient(owner, studio, "Leipomo Rantala 2 (TEST)");
+    expect((await store.translate((await clientOwner(owner, twin)).token, request)).ok).toBe(true);
   });
 });
 

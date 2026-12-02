@@ -12,6 +12,47 @@ export function clientAppEnabled(env: Env = process.env): boolean {
 }
 
 /**
+ * The app's own public address ("https://studio.example.fi"), from the
+ * server's configuration and never from a request: CLIENT_APP_ORIGIN, or on
+ * Vercel the project's production domain, which the platform sets
+ * (VERCEL_PROJECT_PRODUCTION_URL). Null when neither is set, or when
+ * CLIENT_APP_ORIGIN is set to something that is not an https address.
+ *
+ * It goes into the sign-in e-mails ("enter the code at …") and into every
+ * site a client publishes (where the site's forms post). A request's Host
+ * header says what its sender wants it to say, so neither is built from it.
+ */
+export function clientAppOrigin(env: Env = process.env): string | null {
+  const set = env.CLIENT_APP_ORIGIN?.trim();
+  if (set) {
+    try {
+      const url = new URL(set);
+      const local = LOCAL_HOSTS.includes(url.hostname);
+      if ((url.protocol === "https:" || (url.protocol === "http:" && local)) && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash) return url.origin;
+    } catch {
+      // Not an address: the same as a wrong one.
+    }
+    return null;
+  }
+  const vercel = env.VERCEL_PROJECT_PRODUCTION_URL?.trim().toLowerCase();
+  return vercel && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(vercel) ? `https://${vercel}` : null;
+}
+
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+/**
+ * As `clientAppOrigin`, for a request. A server on this machine with nothing
+ * configured (development, the tests) uses its own address; any other
+ * request gets null, and never its own Host.
+ */
+export function clientAppOriginFor(requestUrl: string, env: Env = process.env): string | null {
+  const configured = clientAppOrigin(env);
+  if (configured || env.CLIENT_APP_ORIGIN?.trim()) return configured;
+  const url = new URL(requestUrl);
+  return LOCAL_HOSTS.includes(url.hostname) ? url.origin : null;
+}
+
+/**
  * For the end-to-end tests only: a folder where sign-in e-mails and
  * published sites are written instead of going to the mail service and the
  * hosting. Like the agents' test provider, it needs
