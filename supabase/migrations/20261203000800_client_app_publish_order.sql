@@ -53,3 +53,56 @@ begin
       coalesce(' on ' || nullif(p_publication ->> 'domain', ''), '')), 500), '{"kind":"system"}'::jsonb);
 end;
 $$;
+
+/*
+ * As in 20261203000500, and: the client's lock is taken before the live
+ * content is read. Before, a change that arrived while another publish (or
+ * an Undo) was being recorded read the content from before it, waited for
+ * the lock in the gate, and then stored "the old content plus its own
+ * kind": the other publish was silently taken back, or an undone change
+ * came back. Now it waits first and reads what is live after it.
+ * The gate takes the same lock again, which the same transaction may.
+ */
+create or replace function public.start_client_change(p_token text, p_content jsonb) returns jsonb
+  language plpgsql security definer set search_path = '' as $$
+declare
+  v_user public.client_users := private.client_session_user(p_token);
+  v_live public.site_publications;
+  v_problem text;
+  v_current uuid;
+  v_before jsonb;
+  v_content jsonb;
+  v_version public.client_content_versions;
+  v_publish public.client_publishes;
+begin
+  if v_user.id is null then
+    raise exception 'Sign in again.' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p_content) is distinct from 'object' or not (private.jsonb_keys(p_content) <@ array['hours', 'offers', 'products']) then
+    raise exception 'The content is not right.' using errcode = '22023', detail = 'shape';
+  end if;
+  -- Added: the client's lock before anything of the client's is read.
+  perform pg_advisory_xact_lock(hashtextextended('client_publish:' || v_user.client_id::text, 0));
+  select live_version_id into v_current from public.client_apps where client_id = v_user.client_id;
+  select content into v_before from public.client_content_versions where id = v_current;
+  v_content := private.client_content_tidy(coalesce(v_before, '{}'::jsonb) || p_content, (now() at time zone 'Europe/Helsinki')::date);
+  -- An empty list of offers, or no product notes, is the same as none.
+  if private.client_content_plain(v_content) = private.client_content_plain(coalesce(v_before, '{}'::jsonb)) then
+    raise exception 'Nothing has changed.' using errcode = '22023', detail = 'unchanged';
+  end if;
+  v_problem := private.client_content_problem(v_content, v_user.client_id);
+  if v_problem is not null then
+    raise exception 'The content is not right.' using errcode = '22023', detail = v_problem;
+  end if;
+  v_live := private.client_publish_gate(v_user);
+  insert into public.client_content_versions (studio_id, client_id, version, content, previous_version_id, created_by)
+  values (v_user.studio_id, v_user.client_id,
+    coalesce((select max(version) from public.client_content_versions where client_id = v_user.client_id), 0) + 1,
+    v_content, v_current, v_user.id)
+  returning * into v_version;
+  insert into public.client_publishes (studio_id, client_id, user_id, kind, based_on_publication_id, from_version_id, to_version_id)
+  values (v_user.studio_id, v_user.client_id, v_user.id, 'change', v_live.id, v_current, v_version.id)
+  returning * into v_publish;
+  return private.client_publish_context(v_publish, v_live);
+end;
+$$;
