@@ -80,7 +80,8 @@ test("a client changes Tuesday's hours on her phone, the site shows them in both
   await expect(section.getByTestId("client-app-status")).toHaveText("The client app is on for this client.");
   await section.getByLabel("The client's owner (e-mail)").fill(email);
   await section.getByRole("button", { name: "Invite by e-mail" }).click();
-  await expect(section.getByText(email)).toBeVisible();
+  // The address shows in the users list and again in the change log ("invited …"): look in the list.
+  await expect(section.getByRole("list", { name: "The client's users" }).getByText(email)).toBeVisible();
   await expect.poll(() => lastMail(email)?.subject ?? "").toMatch(/\d{6}/);
 
   // The client, on a phone: signs in with her e-mail and a new code.
