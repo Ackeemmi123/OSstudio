@@ -1,8 +1,10 @@
 /**
  * A published site's form: the visitor's message is mailed to the client's
  * contact and never stored. A spam field, a size limit and at most 20
- * messages an hour per site. The visitor is sent back to the site's own
- * "sent" or "not sent" page.
+ * messages an hour per site. A message caught by the spam field, or an empty
+ * one, never takes one of those 20, and only a mailed message is counted for
+ * the month's report. The visitor is sent back to the site's own "sent" or
+ * "not sent" page.
  */
 const FIELDS = ["name", "email", "phone", "company", "date", "message"] as const;
 type Field = (typeof FIELDS)[number];
@@ -49,7 +51,12 @@ export interface FormTarget {
 }
 
 export interface FormDeps {
+  /** Where a live form's site is, without taking one of its sends; null when the form is not live. */
+  find: (key: string) => Promise<Pick<FormTarget, "siteUrl"> | null>;
+  /** Takes one of the site's sends for the hour, and says where the message goes. */
   take: (key: string) => Promise<FormTarget | null>;
+  /** Counts a mailed message for the month's report. */
+  counted: (key: string) => Promise<void>;
   send: (mail: { to: string; replyTo?: string; subject: string; text: string }) => Promise<boolean>;
 }
 
@@ -62,17 +69,22 @@ export async function handleForm(key: string, form: FormData | null, deps: FormD
     const v = form.get(name);
     return typeof v === "string" ? v.replace(/\r\n?/g, "\n").trim() : "";
   };
+  const entries = FIELDS.map((field) => [field, value(field).slice(0, field === "message" ? 5000 : 300)] as const).filter(([, v]) => v);
+  const spam = Boolean(value("website"));
+  // A bot fills the hidden field and is told the message was sent; an empty message is not sent.
+  // Neither takes one of the site's sends for the hour, so spam cannot shut out a real visitor.
+  if (spam || !entries.length || entries.every(([field]) => field === "name")) {
+    const site = await deps.find(key);
+    if (!site) return new Response("Not found.", { status: 404 });
+    return back(site.siteUrl ?? "/", spam ? "sent" : "not-sent", value("back"));
+  }
   const target = await deps.take(key);
   if (!target) return new Response("Not found.", { status: 404 });
   const siteUrl = target.siteUrl ?? "/";
-  // A bot fills the hidden field; it is told the message was sent.
-  if (value("website")) return back(siteUrl, "sent", value("back"));
   if (target.limited || !target.recipient) return back(siteUrl, "not-sent", value("back"));
 
   const lang = value("lang");
   const words = MAIL[Object.hasOwn(MAIL, lang) ? (lang as MailLanguage) : "sv"];
-  const entries = FIELDS.map((field) => [field, value(field).slice(0, field === "message" ? 5000 : 300)] as const).filter(([, v]) => v);
-  if (!entries.length || entries.every(([field]) => field === "name")) return back(siteUrl, "not-sent", value("back"));
   const email = entries.find(([field]) => field === "email")?.[1];
   const replyTo = email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 200 ? email : undefined;
   const text = [
@@ -86,6 +98,8 @@ export async function handleForm(key: string, form: FormData | null, deps: FormD
     .filter((line, i, all) => line || all[i - 1])
     .join("\n");
   const sent = await deps.send({ to: target.recipient, replyTo, subject: words.subject(target.siteName ?? words.theSite).slice(0, 150), text }).catch(() => false);
+  // The count is for the report only; a failure to count never fails the visitor's message.
+  if (sent) await deps.counted(key).catch(() => undefined);
   return back(siteUrl, sent ? "sent" : "not-sent", value("back"));
 }
 

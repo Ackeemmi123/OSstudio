@@ -152,7 +152,7 @@ describe("building a company site in two languages", () => {
       const form = new FormData();
       for (const [name, value] of Object.entries({ form: "contact", lang: "sv", name: "Test Testsson (TEST)", email: "test@example.fi", message: "Hej", ...fields })) form.set(name, value);
       const mails: { subject: string }[] = [];
-      const response = await handleForm("k".repeat(32), form, { take: async () => ({ limited: false, recipient: "client@example.fi", siteName: "Test", siteUrl: "https://test.example" }), send: async (mail) => (mails.push(mail), true) });
+      const response = await handleForm("k".repeat(32), form, { find: async () => ({ siteUrl: "https://test.example" }), take: async () => ({ limited: false, recipient: "client@example.fi", siteName: "Test", siteUrl: "https://test.example" }), counted: async () => undefined, send: async (mail) => (mails.push(mail), true) });
       return { location: response.headers.get("location"), subject: mails[0].subject };
     };
     // The Finnish page's fields: the visitor returns to the Finnish sent page, the firm's mail is in Swedish.
