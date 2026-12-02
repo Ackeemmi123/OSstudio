@@ -273,7 +273,15 @@ export function siteOrigin(url: string | null | undefined): string | null {
 function hostHasName(host: string, own: string | null): boolean {
   const bare = host.replace(/^www\./, "").toLocaleLowerCase();
   if (own && bare === own) return false;
-  return bare.split(/[.\-_]/).some((label) => label.length >= 3 && firstNameTier(label) === "name");
+  return bare.split(/[.\-_]/).some((label) => (label.length >= 3 && firstNameTier(label) === "name") || nameAndSurname(label));
+}
+
+/** A first name run together with a surname in one word, as in a personal domain: "pekkavirtanen", "annasvensson". */
+function nameAndSurname(word: string): boolean {
+  for (let cut = 3; cut <= word.length - 4; cut += 1) {
+    if (firstNameTier(word.slice(0, cut)) === "name" && SURNAME_ENDING.test(word.slice(cut))) return true;
+  }
+  return false;
 }
 
 /* ------------------------------------------------------------------------ */

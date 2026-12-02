@@ -174,3 +174,19 @@ describe("first names", () => {
     for (const word of ["Will", "May", "Arvo", "Per", "Sama"]) expect(firstNameTier(word), word).toBe("also_word");
   });
 });
+
+describe("a personal domain with the name run together (lead's red team, 2.12)", () => {
+  it("is removed by the redaction and refused by the check on its own", () => {
+    for (const text of ["Lue blogia: pekkavirtanen.fi", "Katso annasvensson.se/blogi", "Kuvat: https://www.mattikorhonen.fi/galleria"]) {
+      const sent = redactContacts(text, options).text;
+      expect(sent, text).not.toMatch(/virtanen|svensson|korhonen/i);
+      expect(checkOutgoing(sent, options).ok, text).toBe(true);
+      expect(checkOutgoing(text, options).found.name, text).toBeGreaterThan(0);
+    }
+  });
+
+  it("keeps a brand that only starts like a first name", () => {
+    expect(redactContacts("Myymme marimekko.fi -kankaita.", options).text).toContain("marimekko.fi");
+    expect(checkOutgoing("Myymme marimekko.fi -kankaita.", options).ok).toBe(true);
+  });
+});

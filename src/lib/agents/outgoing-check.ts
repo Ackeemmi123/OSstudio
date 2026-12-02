@@ -138,10 +138,18 @@ export function checkOutgoing(message: string, options: CheckOptions): OutgoingC
   for (const m of withoutBusiness.matchAll(/(?:https?:\/\/)?((?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,})(\/[^\s"<>]*)?/gu)) {
     const host = m[1].toLowerCase().replace(/^www\./, "");
     const labels = [...host.split(/[.\-_]/), ...(m[2] ?? "").toLowerCase().split(/[^\p{L}]+/u)];
-    if (labels.some((label) => label.length >= 3 && firstNameTier(foldName(label)) === "name")) add("name");
+    if (labels.some((label) => (label.length >= 3 && firstNameTier(foldName(label)) === "name") || runTogetherName(foldName(label)))) add("name");
   }
 
   return { ok: Object.keys(found).length === 0, found };
+}
+
+/** A listed first name followed by a surname-like ending in one word ("pekkavirtanen", "annasvensson"). Its own rule, not the redaction's. */
+function runTogetherName(word: string): boolean {
+  for (let cut = 3; cut <= word.length - 4; cut += 1) {
+    if (firstNameTier(word.slice(0, cut)) === "name" && /(?:nen|sen|sson|son|berg|lund|qvist|kvist|ström|strom|holm|gren)$/u.test(word.slice(cut))) return true;
+  }
+  return false;
 }
 
 const KIND_WORDS: Record<FindingKind, [string, string]> = {
