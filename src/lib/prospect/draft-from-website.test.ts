@@ -10,7 +10,9 @@ import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildSiteDraftMessage, SITE_DRAFT_SYSTEM_PROMPT } from "@/lib/agents/site-draft-prompt";
 import type { DraftFile } from "@/lib/agents/site-draft";
-import { findLeaks, redactContacts } from "@/lib/agents/public-only";
+import { checkOutgoing } from "@/lib/agents/outgoing-check";
+import { publicOnlyDraftInput, redactContacts } from "@/lib/agents/public-only";
+import { messageHash, type DraftPreview } from "@/lib/agents/public-preview";
 import { buildNewClient } from "@/lib/domain/clients";
 import { buildSource } from "@/lib/domain/intake";
 import { buildProject } from "@/lib/domain/projects";
@@ -24,7 +26,7 @@ import { WebsiteFixtureModel } from "@/server/agents/testing/website-fixture-mod
 import { splitText } from "@/server/client-materials/files";
 import { htmlText, readWebPage } from "@/server/client-materials/web";
 import { buildSite } from "@/server/site-builds/build";
-import { draftFromWebsite, PROSPECT_DRAFT_DAYS, type DraftRepository } from "./draft-from-website";
+import { draftFromWebsite, NothingSent, PROSPECT_DRAFT_DAYS, type DraftRepository } from "./draft-from-website";
 
 const FIXTURES = join(process.cwd(), "tests/fixtures/prospects");
 const page = (name: string) => readFileSync(join(FIXTURES, `${name}.html`), "utf8");
@@ -87,11 +89,11 @@ class TestRepository implements DraftRepository {
   async startSiteSpec(_projectId: string, from?: Parameters<DraftRepository["startSiteSpec"]>[1]) {
     return startSiteSpec(this.client!, this.project!, [], this.deps, from).record;
   }
-  async requestSiteDraft(clientId: string, projectId: string, options: { aiConsent: true; publicOnly?: boolean }): Promise<AgentRunRecord> {
+  async requestSiteDraft(clientId: string, projectId: string, options: { aiConsent: true; publicOnly?: boolean; approvedMessage?: string }): Promise<AgentRunRecord> {
     const store = new DraftStore(this.client, [...this.extraSources, ...this.sources], DESIGN);
     store.project = this.project;
     this.store = store;
-    const outcome = await runSiteDraft({ store, model: this.model, clientId, projectId, requestedBy: "user-1", publicOnly: options.publicOnly, timeoutMs: 5_000, capMicros: 25_000_000, now: () => NOW });
+    const outcome = await runSiteDraft({ store, model: this.model, clientId, projectId, requestedBy: "user-1", publicOnly: options.publicOnly, approvedMessage: options.approvedMessage, timeoutMs: 5_000, capMicros: 25_000_000, now: () => NOW });
     if (!outcome.body.run) throw new Error(outcome.body.error ?? "No run.");
     return outcome.body.run;
   }
@@ -125,10 +127,11 @@ describe("draft from a website, on three invented TEST businesses", () => {
       const repo = new TestRepository(page(firm.file));
       const steps: string[] = [];
       const started = performance.now();
-      const result = await draftFromWebsite(repo, { name: firm.name, urls: [firm.url], by: "Studio member (TEST)" }, { onStep: (s) => steps.push(s) });
+      let shown: DraftPreview | null = null;
+      const result = await draftFromWebsite(repo, { name: firm.name, urls: [firm.url], by: "Studio member (TEST)" }, { onStep: (s) => steps.push(s), approve: async (preview) => ((shown = preview), true) });
       const total = Math.round(performance.now() - started);
 
-      expect(steps).toEqual(["client", "read", "project", "spec", "draft", "apply", "build"]);
+      expect(steps).toEqual(["client", "read", "project", "spec", "review", "draft", "apply", "build"]);
       expect(result.industry).toBe(firm.industry);
       expect(result.locale).toBe(firm.locale);
       expect(result.build.link).toMatch(/^\/s\/[A-Za-z0-9_-]{32,64}\/$/);
@@ -144,7 +147,13 @@ describe("draft from a website, on three invented TEST businesses", () => {
       expect(input.files).toEqual([]);
       const sent = sentText(repo.model);
       for (const personal of PERSONAL) expect(sent, personal).not.toContain(personal);
-      expect(findLeaks(buildSiteDraftMessage(input), { names: [], emails: [] }, firm.name)).toEqual([]);
+      expect(checkOutgoing(buildSiteDraftMessage(input), { businessName: firm.name, website: firm.url })).toEqual({ ok: true, found: {} });
+      // The person saw exactly this message, and the server sent only it.
+      expect(shown!.message).toBe(buildSiteDraftMessage(input));
+      expect(shown!.check.ok).toBe(true);
+      expect(shown!.removed.emails + shown!.removed.phones + shown!.removed.names).toBeGreaterThan(0);
+      const marked = shown!.sources.flatMap((s) => s.lines).filter((line) => line.kind !== "same");
+      expect(marked.length).toBeGreaterThan(0);
       // The business and its address are kept.
       expect(sent).toContain(firm.name);
       expect(sent).toMatch(/\d{5} (Helsinki|Helsingfors)/);
@@ -177,7 +186,7 @@ describe("draft from a website, on three invented TEST businesses", () => {
   it("leaves out call notes and recorded contact details, even when the page repeats them", async () => {
     const notes: SourceDocument = { id: "notes-1", clientId: "x", type: "phone", label: "Call notes", content: "Called Maija Mallikas on 040 000 0001, she wants a quote.", receivedAt: "2026-11-30T10:00:00.000Z" };
     const repo = new TestRepository(page("bakery"), [notes], { contactPerson: "Maija Mallikas", email: "maija.mallikas@ruiskukka-test.example" });
-    await draftFromWebsite(repo, { name: "Leipomo Ruiskukka (TEST)", urls: ["https://ruiskukka-test.example/"], by: "Studio member (TEST)" });
+    await draftFromWebsite(repo, { name: "Leipomo Ruiskukka (TEST)", urls: ["https://ruiskukka-test.example/"], by: "Studio member (TEST)" }, { approve: async () => true });
     const sent = sentText(repo.model);
     expect(sent).not.toContain("Call notes");
     expect(sent).not.toContain("quote.");
@@ -186,8 +195,62 @@ describe("draft from a website, on three invented TEST businesses", () => {
 
   it("refuses to call the AI when the contact person's name is in the business name", async () => {
     const repo = new TestRepository(page("bakery"), [], { contactPerson: "Teppo Ruiskukka" });
-    await expect(draftFromWebsite(repo, { name: "Leipomo Ruiskukka (TEST)", urls: ["https://ruiskukka-test.example/"], by: "Studio member (TEST)" })).rejects.toThrow(/contact person's details/);
+    let shown: DraftPreview | null = null;
+    await expect(draftFromWebsite(repo, { name: "Leipomo Ruiskukka (TEST)", urls: ["https://ruiskukka-test.example/"], by: "Studio member (TEST)" }, { approve: async (p) => ((shown = p), true) })).rejects.toThrow(/contact person's details/);
+    // The person was shown why; even a yes sends nothing.
+    expect(shown!.check.ok).toBe(false);
     expect(repo.model.seen).toHaveLength(0);
+  });
+
+  it("sends nothing when the person says no at the preview, or when there is no one to ask", async () => {
+    const declined = new TestRepository(page("bakery"));
+    const steps: string[] = [];
+    await expect(draftFromWebsite(declined, { name: "Leipomo Ruiskukka (TEST)", urls: ["https://ruiskukka-test.example/"], by: "Studio member (TEST)" }, { onStep: (s) => steps.push(s), approve: async () => false })).rejects.toThrow(NothingSent);
+    expect(steps.at(-1)).toBe("review");
+    expect(declined.model.seen).toHaveLength(0);
+    expect(declined.store).toBeNull();
+
+    const unattended = new TestRepository(page("bakery"));
+    await expect(draftFromWebsite(unattended, { name: "Leipomo Ruiskukka (TEST)", urls: ["https://ruiskukka-test.example/"], by: "Studio member (TEST)" })).rejects.toThrow(NothingSent);
+    expect(unattended.model.seen).toHaveLength(0);
+  });
+
+  it("the server sends only the message a person approved: not without approval, not after a change", async () => {
+    const repo = new TestRepository(page("bakery"));
+    let shown: DraftPreview | null = null;
+    // Stop at the preview: the material is stored, nothing is sent yet.
+    await expect(draftFromWebsite(repo, { name: "Leipomo Ruiskukka (TEST)", urls: ["https://ruiskukka-test.example/"], by: "Studio member (TEST)" }, { approve: async (p) => ((shown = p), false) })).rejects.toThrow(NothingSent);
+    const ask = (approvedMessage?: string, extra: SourceDocument[] = []) => {
+      const store = new DraftStore(repo.client, [...repo.sources, ...extra], DESIGN);
+      store.project = repo.project;
+      return runSiteDraft({ store, model: repo.model, clientId: repo.client!.id, projectId: repo.project!.id, requestedBy: "user-1", publicOnly: true, approvedMessage, timeoutMs: 5_000, capMicros: 25_000_000, now: () => NOW });
+    };
+    expect((await ask()).status).toBe(409);
+    expect((await ask("0".repeat(64))).status).toBe(409);
+    // A page added after the person looked: the message changed, so the old approval does not cover it.
+    const later: SourceDocument = { id: "later-1", clientId: repo.client!.id, type: "other", label: "Public web page: Later (TEST)", content: "Uusi sivu, jota kukaan ei nähnyt. (TEST)", receivedAt: "2026-12-01T10:00:00.000Z" };
+    expect((await ask(shown!.hash, [later])).status).toBe(409);
+    expect(repo.model.seen).toHaveLength(0);
+    // The approved message itself goes, and the run says it was public-only (the retention rule reads that).
+    const outcome = await ask(shown!.hash);
+    expect(outcome.status).toBe(200);
+    expect(repo.model.seen).toHaveLength(1);
+    expect(outcome.body.run?.trigger).toMatchObject({ kind: "manual", publicOnly: true });
+    expect(await messageHash(buildSiteDraftMessage(repo.model.seen[0]))).toBe(shown!.hash);
+  });
+
+  it("the preview's lines, joined, are exactly the text sent for each page", async () => {
+    const repo = new TestRepository(page("accountant"));
+    let shown: DraftPreview | null = null;
+    await expect(draftFromWebsite(repo, { name: "Ledgerline Accounting (TEST)", urls: ["https://ledgerline-test.example/"], by: "Studio member (TEST)" }, { approve: async (p) => ((shown = p), false) })).rejects.toThrow(NothingSent);
+    const { input } = publicOnlyDraftInput(repo.client!, repo.sources, "website");
+    expect(shown!.sources.map((s) => s.label)).toEqual(input.sources.map((s) => s.label));
+    shown!.sources.forEach((source, i) => {
+      const text = source.lines.flatMap((line) => (line.kind === "removed" ? [] : [line.kind === "same" ? line.text : line.segments.map((s) => s.text).join("")]));
+      expect(text.join("\n")).toBe(input.sources[i].content);
+    });
+    expect(shown!.sources.flatMap((s) => s.lines).some((line) => line.kind === "removed")).toBe(true);
+    expect(shown!.sources.flatMap((s) => s.lines).some((line) => line.kind === "changed" && line.segments.some((seg) => seg.removed))).toBe(true);
   });
 });
 

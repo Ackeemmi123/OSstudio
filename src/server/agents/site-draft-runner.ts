@@ -11,7 +11,9 @@ import { authorize } from "@/lib/agents/permissions";
 import { worstCaseMicros } from "@/lib/agents/pricing";
 import { checkSiteDraftInput, normalizeSiteDraft, siteDraftFingerprint, siteDraftIdempotencyKey, type DraftFile, type SiteDraftInput, type SiteDraftResult } from "@/lib/agents/site-draft";
 import { buildSiteDraftMessage, SITE_DRAFT_PROMPT_VERSION, siteDraftBytes } from "@/lib/agents/site-draft-prompt";
-import { findLeaks, publicOnlyDraftInput } from "@/lib/agents/public-only";
+import { describeFindings } from "@/lib/agents/outgoing-check";
+import { publicOnlyDraftInput } from "@/lib/agents/public-only";
+import { checkDraftMessage, messageHash } from "@/lib/agents/public-preview";
 import type { ProjectType } from "@/lib/domain/types";
 import { callWithinBudget } from "./budgeted-call";
 import { buildIntakeInput, MAX_ATTEMPTS, MAX_RUNS_PER_HOUR, type IntakeStore, type RunOutcome } from "./intake-runner";
@@ -40,6 +42,8 @@ export async function runSiteDraft(options: {
    * and the exact message is checked for contact details before it is sent.
    */
   publicOnly?: boolean;
+  /** With publicOnly: the hash of the message a person approved in the preview. Anything else is refused. */
+  approvedMessage?: string;
   timeoutMs: number;
   capMicros: number;
   now?: () => number;
@@ -61,9 +65,15 @@ export async function runSiteDraft(options: {
   let skipped: SiteDraftResult["skippedFiles"] = [];
   if (publicOnly) {
     input = publicOnlyDraftInput(loaded.client, loaded.sources, project.projectType).input;
-    const leaks = findLeaks(buildSiteDraftMessage(input), { names: [loaded.client.contactPerson], emails: [loaded.client.email] }, loaded.client.name);
-    if (leaks.length) {
-      return { status: 422, body: { error: `The public material still holds what looks like a contact person's details (${[...new Set(leaks.map((l) => l.kind))].join(", ")}), so nothing was sent to the AI. Check the web page sources.` } };
+    const message = buildSiteDraftMessage(input);
+    // The final check, with its own rules (outgoing-check.ts). It names the kinds it found, never the details.
+    const check = checkDraftMessage(message, loaded.client);
+    if (!check.ok) {
+      return { status: 422, body: { error: `Nothing was sent to the AI: the final check found ${describeFindings(check.found)} in the text that would be sent. Make this draft by hand, with the prospect's written consent.` } };
+    }
+    // A person looked at exactly this message and approved it (public-preview.ts).
+    if (!options.approvedMessage || options.approvedMessage !== (await messageHash(message))) {
+      return { status: 409, body: { error: "Nothing was sent to the AI: the text to send was not approved, or it changed after it was shown. Look at it again." } };
     }
   } else {
     const kept = await store.loadFiles(clientId);
@@ -112,6 +122,7 @@ export async function runSiteDraft(options: {
     model: model.model,
     promptVersion: SITE_DRAFT_PROMPT_VERSION,
     blocker: check.ok ? null : check.blocker,
+    publicOnly,
   });
   if (!run) {
     const winner = await store.activeRun(clientId);

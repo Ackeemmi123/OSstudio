@@ -65,6 +65,15 @@ function decodeEntities(text: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/** A mailto: or tel: address as written; a broken %-escape keeps the raw text instead of failing the whole page. */
+function decodeAddress(address: string): string {
+  try {
+    return decodeURIComponent(address).trim();
+  } catch {
+    return address.trim();
+  }
+}
+
 /** The readable text of an HTML page: title, description, headings and paragraphs, without scripts, styles or menus. */
 export function htmlText(html: string): { title: string; text: string } {
   const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
@@ -73,7 +82,7 @@ export function htmlText(html: string): { title: string; text: string } {
     .replace(/<(script|style|noscript|svg|template|iframe|nav)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")
     // An e-mail or phone link keeps its address beside its words, so a name in the link is read as contact details (see public-only.ts).
-    .replace(/<a\b[^>]*\bhref\s*=\s*["']\s*(?:mailto|tel):([^"'?]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi, (_, address: string, words: string) => `${words} ${decodeURIComponent(address).trim()}`)
+    .replace(/<a\b[^>]*\bhref\s*=\s*["']\s*(?:mailto|tel):([^"'?]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi, (_, address: string, words: string) => `${words} ${decodeAddress(address)}`)
     .replace(/<(br|hr)\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|section|article|header|footer|li|h[1-6]|tr|blockquote|figcaption)>/gi, "\n")
     .replace(/<(h[1-6])[^>]*>/gi, "\n## ")

@@ -463,8 +463,8 @@ export class SupabaseRepository implements StudioRepository {
     return this.client.storage.from(BRAND_LOGO_BUCKET).getPublicUrl(path).data.publicUrl;
   }
 
-  requestSiteDraft(clientId: string, projectId: string, options: { force?: boolean; aiConsent: true; publicOnly?: boolean }): Promise<AgentRunRecord> {
-    return this.runAgent(this.agentEndpoint.replace(/\/intake$/, "/site-draft"), { clientId, projectId, force: options.force ?? false, aiConsent: options.aiConsent, ...(options.publicOnly ? { publicOnly: true } : {}) }, "The draft could not be started.");
+  requestSiteDraft(clientId: string, projectId: string, options: { force?: boolean; aiConsent: true; publicOnly?: boolean; approvedMessage?: string }): Promise<AgentRunRecord> {
+    return this.runAgent(this.agentEndpoint.replace(/\/intake$/, "/site-draft"), { clientId, projectId, force: options.force ?? false, aiConsent: options.aiConsent, ...(options.publicOnly ? { publicOnly: true, approvedMessage: options.approvedMessage } : {}) }, "The draft could not be started.");
   }
 
   requestBenchmark(clientId: string, projectId: string, competitors: string[]): Promise<AgentRunRecord> {

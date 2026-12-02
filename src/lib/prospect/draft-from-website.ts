@@ -3,24 +3,42 @@
  * prospect the owner is about to call. It chains what Studio OS already has,
  * in the order a person would click it today: the client, its public web
  * pages kept as sources, a website project, the spec started in the company
- * design for the trade, the website draft agent (public-only, so the AI gets
- * nothing but the public pages: public-only.ts), the draft taken in and tidied,
- * and a build behind a private link. A person reviews the link before sending.
+ * design for the trade, a person's look at exactly what will go to the AI
+ * (public-preview.ts), the website draft agent (public-only, so the AI gets
+ * nothing but the redacted public pages: public-only.ts), the draft taken in
+ * and tidied, and a build behind a private link. A person reviews the link
+ * before sending.
  */
 import { siteDraftResultOf } from "@/lib/agents/contract";
-import { PUBLIC_WEB_PREFIXES } from "@/lib/agents/public-only";
+import { describeFindings } from "@/lib/agents/outgoing-check";
+import { PROSPECT_SOURCE_PREFIX } from "@/lib/agents/public-only";
+import { buildDraftPreview, type DraftPreview } from "@/lib/agents/public-preview";
 import { applyAndTidy, takeEverything } from "@/lib/agents/site-draft-apply";
 import type { StudioRepository } from "@/lib/data/repository";
 import type { SiteLocale } from "@/lib/site-spec/catalog";
 import { INDUSTRY_PROFILES, type Industry } from "@/lib/site-spec/industries";
 import type { SiteSpec } from "@/lib/site-spec/schema";
-import type { Client, SiteBuildRecord, SiteSpecRecord } from "@/lib/domain/types";
+import type { Client, SiteBuildRecord, SiteSpecRecord, SourceDocument } from "@/lib/domain/types";
 
 /** How long a prospect's draft and its material are kept after the last contact (axivo.fi/tietosuoja). */
 export const PROSPECT_DRAFT_DAYS = 30;
+/**
+ * Whether the database deletes a prospect's material by itself 30 days after
+ * the last contact. False until supabase/migrations/20261202000200_prospect_draft_retention.sql
+ * is applied (the owner approves migrations): until then only the draft link
+ * closes after 30 days, and the dialog says so. Turn on with the migration.
+ */
+export const PROSPECT_AUTO_DELETE = false;
+
+/** What happens to a prospect's material, as the dialog says it: true to what the database does with `autoDelete`. */
+export function keepingNote(autoDelete = PROSPECT_AUTO_DELETE): string {
+  return autoDelete
+    ? `If nothing follows, the prospect, the pages read and the draft are deleted ${PROSPECT_DRAFT_DAYS} days after the last contact (Data retention on the prospect's page shows the date).`
+    : `The draft link closes after ${PROSPECT_DRAFT_DAYS} days. Automatic deletion ${PROSPECT_DRAFT_DAYS} days after the last contact waits for a database update the owner approves; until then the prospect and the pages read are kept like any lead (12 months), so if nothing follows, ask the owner to erase the prospect within ${PROSPECT_DRAFT_DAYS} days.`;
+}
 /** Pages read for one draft: the address and a few more of the same site. */
 export const MAX_DRAFT_PAGES = 5;
-export const DRAFT_SOURCE_PREFIX = PUBLIC_WEB_PREFIXES[1];
+export const DRAFT_SOURCE_PREFIX = PROSPECT_SOURCE_PREFIX;
 
 const INDUSTRY_WORDS: [Industry, RegExp][] = [
   ["cafe_restaurant", /leipomo|leipä|kahvila|ravintola|lounas|bakery|café|cafe|restaurant|bageri|kafé|restaurang|konditori|pulla/giu],
@@ -75,12 +93,13 @@ export function publicBusinessEmail(text: string): string | null {
 const PLACEHOLDER_EMAIL: Record<SiteLocale, string> = { fi: "[sähköposti]", sv: "[e-post]", en: "[e-mail]" };
 const PROJECT_NAME: Record<SiteLocale, string> = { fi: "Verkkosivuluonnos", sv: "Webbplatsutkast", en: "Website draft" };
 
-export type DraftStep = "client" | "read" | "project" | "spec" | "draft" | "apply" | "build";
+export type DraftStep = "client" | "read" | "project" | "spec" | "review" | "draft" | "apply" | "build";
 export const DRAFT_STEP_LABELS: Record<DraftStep, string> = {
   client: "Adding the prospect",
   read: "Reading the public pages",
   project: "Creating the website project",
   spec: "Starting the spec in the company design",
+  review: "Your look at what goes to the AI",
   draft: "Drafting with AI (public content only)",
   apply: "Taking the draft in",
   build: "Building the draft link",
@@ -89,6 +108,9 @@ export const DRAFT_STEP_LABELS: Record<DraftStep, string> = {
 type Needed = "createClient" | "addSource" | "createProject";
 type Optional = "readClientWebPage" | "startSiteSpec" | "requestSiteDraft" | "saveSiteSpecDraft" | "buildSite";
 export type DraftRepository = Pick<StudioRepository, Needed> & Required<Pick<StudioRepository, Optional>>;
+
+/** The person said no at the preview, or the final check found something: nothing went to the AI. */
+export class NothingSent extends Error {}
 
 export interface DraftFromWebsiteResult {
   client: Client;
@@ -102,14 +124,16 @@ export interface DraftFromWebsiteResult {
 }
 
 /**
- * Runs the whole chain. `onStep` hears each step as it starts and the time
- * the previous one took. Throws with the step's own message when one fails;
- * whatever was made by then stays, so a person can continue by hand.
+ * Runs the whole chain. `onStep` hears each step as it starts. `approve`
+ * gets the exact text that would go to the AI, with the removals marked, and
+ * resolves true to send it; without it nothing is sent. Throws with the
+ * step's own message when one fails; whatever was made by then stays, so a
+ * person can continue by hand (the retention rule deletes it in time).
  */
 export async function draftFromWebsite(
   repo: DraftRepository,
   input: { name: string; urls: string[]; by: string },
-  options: { onStep?: (step: DraftStep) => void; clock?: () => number } = {},
+  options: { onStep?: (step: DraftStep) => void; approve?: (preview: DraftPreview) => Promise<boolean>; clock?: () => number } = {},
 ): Promise<DraftFromWebsiteResult> {
   const clock = options.clock ?? (() => performance.now());
   const timings: DraftFromWebsiteResult["timings"] = {};
@@ -128,13 +152,14 @@ export async function draftFromWebsite(
   // No contact person, e-mail or notes: a prospect's record starts with its public name and address only.
   const client = await step("client", () => repo.createClient({ name: input.name.trim(), website: urls[0], projectType: "website", sourceType: "other" }));
 
+  const added: SourceDocument[] = [];
   const text = await step("read", async () => {
     const all: string[] = [];
     for (const url of urls) {
       const read = await repo.readClientWebPage(client.id, url);
       for (const [i, part] of read.parts.entries()) {
         const label = `${DRAFT_SOURCE_PREFIX}${read.title}`.slice(0, 90);
-        await repo.addSource(client.id, { type: "other", label: read.parts.length > 1 ? `${label} (${i + 1}/${read.parts.length})` : label, content: i === 0 ? `${read.url}\n\n${part}` : part });
+        added.push(await repo.addSource(client.id, { type: "other", label: read.parts.length > 1 ? `${label} (${i + 1}/${read.parts.length})` : label, content: i === 0 ? `${read.url}\n\n${part}` : part }));
         all.push(part);
       }
     }
@@ -146,7 +171,15 @@ export async function draftFromWebsite(
   const project = await step("project", () => repo.createProject(client.id, { name: PROJECT_NAME[locale], projectType: "website", tasks: [] }));
   const started = await step("spec", () => repo.startSiteSpec(project.id, { template: "services", locales: [locale], industry, design: "services" }));
 
-  const run = await step("draft", () => repo.requestSiteDraft(client.id, project.id, { aiConsent: true, publicOnly: true }));
+  // The person sees exactly what the AI would get, built from the same records the server reads.
+  const preview = await step("review", async () => {
+    const shown = await buildDraftPreview(client, added, "website");
+    const approved = options.approve ? await options.approve(shown) : false;
+    if (!shown.check.ok) throw new NothingSent(`The final check found ${describeFindings(shown.check.found)}, so nothing was sent to the AI.`);
+    if (!approved) throw new NothingSent("Nothing was sent to the AI.");
+    return shown;
+  });
+  const run = await step("draft", () => repo.requestSiteDraft(client.id, project.id, { aiConsent: true, publicOnly: true, approvedMessage: preview.hash }));
   const draft = siteDraftResultOf(run);
   if (!draft || run.status !== "needs_approval") throw new Error(run.error?.message ?? run.blocker ?? "The draft did not finish.");
 
