@@ -4,6 +4,7 @@
  * hosting come in as deps so the order and the refusals can be tested.
  */
 import { randomBytes, randomUUID } from "node:crypto";
+import type { ClientContent } from "@/lib/client-app/hours";
 import type { BuiltSite } from "@/server/site-builds/build";
 import { cleanDomain, hostingProjectName, HostingError, type DomainSetup, type Vercel } from "./vercel";
 
@@ -14,6 +15,8 @@ export interface PublishContext {
   approvedBuildId: string | null;
   /** Who approved that build on the link, and when (YYYY-MM-DD). */
   approval?: { name: string; on: string } | null;
+  /** What the client keeps in the client app (their opening hours), drawn in place of the spec's own; `versionId` is recorded with the publication. */
+  clientContent?: { versionId: string; content: ClientContent } | null;
   /** The form key of the project's earlier publications, so form addresses stay the same. */
   formKey: string | null;
   /** Where the project's latest earlier publication is: its domain, or its lasting address on the hosting. */
@@ -48,6 +51,19 @@ async function inBatches<T, R>(items: T[], size: number, work: (item: T) => Prom
   return out;
 }
 
+/**
+ * Puts a built site's files on the hosting as one production deployment and waits until it answers.
+ * With `projectId`, in that project and no other. Folder addresses always end in a slash, so the
+ * pages' relative links resolve the same however a visitor types them.
+ */
+export async function putOnHosting(site: Pick<BuiltSite, "files">, projectName: string, hosting: Pick<Vercel, "upload" | "deploy" | "waitReady">, projectId?: string) {
+  const hosted = [...site.files.filter((file) => file.path !== "vercel.json"), { path: "vercel.json", body: new TextEncoder().encode(JSON.stringify({ trailingSlash: true })) }];
+  const files = await inBatches(hosted, 6, async (file) => ({ path: file.path, ...(await hosting.upload(file.body)) }));
+  const deployment = await hosting.deploy(projectName, files, projectId);
+  await hosting.waitReady(deployment.id);
+  return deployment;
+}
+
 export async function publishSite(
   input: { specId: string; domain?: string; origin: string; actor: { kind: "human"; name: string; userId: string }; studioId: string },
   deps: PublishDeps,
@@ -71,11 +87,7 @@ export async function publishSite(
   }
 
   try {
-    // Folder addresses always end in a slash, so the pages' relative links resolve the same however a visitor types them.
-    const hosted = [...site.files.filter((file) => file.path !== "vercel.json"), { path: "vercel.json", body: new TextEncoder().encode(JSON.stringify({ trailingSlash: true })) }];
-    const files = await inBatches(hosted, 6, async (file) => ({ path: file.path, ...(await deps.hosting.upload(file.body)) }));
-    const deployment = await deps.hosting.deploy(hostingProjectName(context.client.name, context.spec.projectId), files);
-    await deps.hosting.waitReady(deployment.id);
+    const deployment = await putOnHosting(site, hostingProjectName(context.client.name, context.spec.projectId), deps.hosting);
     await deps.hosting.openToPublic(deployment.projectId);
     const address = (await deps.hosting.productionAddress(deployment.projectId)) ?? deployment.url;
     const setup = domain ? await deps.hosting.connectDomain(deployment.projectId, domain) : null;
@@ -96,6 +108,7 @@ export async function publishSite(
       form_recipient: context.client.email ?? "",
       site_name: context.siteName.slice(0, 120),
       published_by: input.actor,
+      ...(context.clientContent ? { content_version_id: context.clientContent.versionId } : {}),
     });
     return { ok: true, publicationId: id, url: domain ? `https://${domain}` : address, domain: setup };
   } catch (error) {

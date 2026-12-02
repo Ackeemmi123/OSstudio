@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/site-builds": ["./design-systems/services/fonts/**", "./node_modules/sharp/**", "./node_modules/@img/**"],
     "/api/site-publish": ["./design-systems/services/fonts/**", "./node_modules/sharp/**", "./node_modules/@img/**"],
+    // The client app publishes too (src/server/client-app/publish.ts).
+    "/app/[[...path]]": ["./design-systems/services/fonts/**", "./node_modules/sharp/**", "./node_modules/@img/**"],
   },
   // Baseline protections for every page and API route. Studio OS is never
   // embedded in another site and uses no camera, microphone or location.

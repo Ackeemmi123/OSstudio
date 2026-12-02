@@ -77,11 +77,15 @@ export class Vercel {
     return { sha, size: body.byteLength };
   }
 
-  /** A production deployment of uploaded files, in the named project (made on the first deployment). */
-  async deploy(project: string, files: { path: string; sha: string; size: number }[]): Promise<Deployment> {
+  /**
+   * A production deployment of uploaded files, in the named project (made on the first deployment).
+   * With `projectId`, in that existing project whatever the name says: a site that is already
+   * published is found by its id, so a renamed client never gets a second project.
+   */
+  async deploy(project: string, files: { path: string; sha: string; size: number }[], projectId?: string): Promise<Deployment> {
     const data = await this.call<{ id: string; url: string; projectId: string; readyState: string }>("POST", "/v13/deployments", {
       query: { skipAutoDetectionConfirmation: "1" },
-      json: { name: project, target: "production", files: files.map((f) => ({ file: f.path, sha: f.sha, size: f.size })), projectSettings: { framework: null } },
+      json: { name: project, ...(projectId ? { project: projectId } : {}), target: "production", files: files.map((f) => ({ file: f.path, sha: f.sha, size: f.size })), projectSettings: { framework: null } },
     });
     return { id: data.id, url: `https://${data.url}`, projectId: data.projectId, readyState: data.readyState };
   }

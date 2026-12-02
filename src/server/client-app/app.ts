@@ -1,0 +1,255 @@
+/**
+ * The client app's requests: every address under /app. Signing in with an
+ * e-mailed code, the home screen, opening hours, Undo and the owner's one
+ * staff member. Each screen is a plain form that posts here and is sent on
+ * to a page (so reloading never repeats a publish).
+ *
+ * A request knows its client only through the session cookie; no address or
+ * form field names a client. Without a good session every signed-in address
+ * shows the sign-in page, whatever the reason. Pure apart from `deps`, so it
+ * is tested without a server.
+ */
+import { closedWeek, checkHours, hoursOn, todayInFinland, weekFromText, withoutPastExceptions, type ClientHours } from "@/lib/client-app/hours";
+import { APP_ICONS } from "./icons";
+import { codePage, formFromHours, formFromRequest, homePage, hoursFromForm, hoursPage, messagePage, peoplePage, signInPage, type HoursForm } from "./pages";
+import { publishClientContent, type ClientPublishOutcome, type ClientPublishRequest } from "./publish";
+import { ClientAppNotReady, type ClientAppState, type ClientAppStore } from "./contract";
+import { APP_LOCALES, WORDS, type AppLocale } from "./words";
+
+export const SESSION_COOKIE = "client_app_session";
+export const LANGUAGE_COOKIE = "client_app_lang";
+const SESSION_TOKEN = /^[0-9a-f]{64}$/;
+const SESSION_SECONDS = 60 * 24 * 60 * 60;
+const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+export interface ClientAppDeps {
+  /** CLIENT_APP_ENABLED. Off: every address answers 404. */
+  enabled: boolean;
+  store: ClientAppStore | null;
+  now: () => Date;
+  nonce: string;
+  /** Runs work after the response is sent (the code e-mail), so a known address answers as fast as an unknown one. */
+  later: (work: () => Promise<unknown>) => void;
+}
+
+const notFound = () => new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
+
+function cookies(request: Request): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
+    const at = part.indexOf("=");
+    if (at > 0) out[part.slice(0, at).trim()] = part.slice(at + 1).trim();
+  }
+  return out;
+}
+
+/** The language the person chose, or their browser's first of ours, or Finnish. */
+export function localeOf(request: Request): AppLocale {
+  const chosen = cookies(request)[LANGUAGE_COOKIE];
+  if ((APP_LOCALES as readonly string[]).includes(chosen)) return chosen as AppLocale;
+  for (const part of (request.headers.get("accept-language") ?? "").split(",")) {
+    const language = part.trim().slice(0, 2).toLowerCase();
+    if ((APP_LOCALES as readonly string[]).includes(language)) return language as AppLocale;
+  }
+  return "fi";
+}
+
+function secure(request: Request): boolean {
+  const url = new URL(request.url);
+  // A browser keeps a Secure cookie on localhost too; the plain-http case is only a test server on 127.0.0.1.
+  return url.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https" || !["127.0.0.1", "localhost"].includes(url.hostname);
+}
+
+function sessionCookie(request: Request, token: string | null): string {
+  return `${SESSION_COOKIE}=${token ?? ""}; Path=/app; HttpOnly; SameSite=Lax; Max-Age=${token ? SESSION_SECONDS : 0}${secure(request) ? "; Secure" : ""}`;
+}
+
+/** A form may only be posted from the app's own pages. */
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return request.headers.get("sec-fetch-site") !== "cross-site";
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+function html(body: string, nonce: string, status = 200, extra: Record<string, string> = {}): Response {
+  const headers = new Headers({
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Robots-Tag": "noindex, nofollow",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+  });
+  for (const [key, value] of Object.entries(extra)) headers.append(key, value);
+  return new Response(body, { status, headers });
+}
+
+function goTo(path: string, setCookie?: string): Response {
+  const headers = new Headers({ Location: path, "Cache-Control": "no-store" });
+  if (setCookie) headers.append("Set-Cookie", setCookie);
+  return new Response(null, { status: 303, headers });
+}
+
+/** The week the hours form starts from: the client's own, or what their site's text says, or every day closed. */
+function startingHours(state: ClientAppState, today: string): { hours: ClientHours; unread: boolean } {
+  if (state.hours) return { hours: withoutPastExceptions(state.hours, today), unread: false };
+  const text = state.site?.specHours ? (state.site.specHours[state.site.locale] ?? Object.values(state.site.specHours)[0] ?? "") : "";
+  const week = text ? weekFromText(text) : null;
+  return { hours: { week: week ?? closedWeek(), exceptions: [] }, unread: !week };
+}
+
+export async function handleClientApp(request: Request, segments: string[], deps: ClientAppDeps): Promise<Response> {
+  if (!deps.enabled || !deps.store) return notFound();
+  try {
+    return await route(request, segments.join("/"), deps, deps.store);
+  } catch (error) {
+    // The database does not have the client app yet: the same as the app being off.
+    if (error instanceof ClientAppNotReady) return notFound();
+    throw error;
+  }
+}
+
+async function route(request: Request, path: string, deps: ClientAppDeps, store: ClientAppStore): Promise<Response> {
+  const locale = localeOf(request);
+  const w = WORDS[locale];
+  const { nonce } = deps;
+  const url = new URL(request.url);
+  const today = todayInFinland(deps.now());
+
+  if (request.method === "GET" && path === "manifest.webmanifest") {
+    const manifest = { name: w.appName, short_name: w.appName, start_url: "/app", scope: "/app", display: "standalone", background_color: "#f7f9fc", theme_color: "#f7f9fc", lang: locale, icons: [192, 512].map((size) => ({ src: `/app/icon-${size}.png`, sizes: `${size}x${size}`, type: "image/png", purpose: "any maskable" })) };
+    return new Response(JSON.stringify(manifest), { headers: { "Content-Type": "application/manifest+json; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  if (request.method === "GET" && (path === "icon-192.png" || path === "icon-512.png")) {
+    return new Response(Buffer.from(APP_ICONS[path === "icon-192.png" ? 192 : 512], "base64"), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
+  }
+  if (request.method !== "GET" && request.method !== "POST") return notFound();
+  if (request.method === "POST" && !sameOrigin(request)) return html(messagePage({ locale, nonce, message: w.error }), nonce, 403);
+  const form = request.method === "POST" ? await request.formData().catch(() => new FormData()) : new FormData();
+  const field = (name: string) => {
+    const value = form.get(name);
+    return typeof value === "string" ? value.trim() : "";
+  };
+
+  if (request.method === "POST" && path === "language") {
+    const chosen = field("lang");
+    const back = ["/app", "/app/hours", "/app/people"].includes(field("back")) ? field("back") : "/app";
+    return goTo(back, (APP_LOCALES as readonly string[]).includes(chosen) ? `${LANGUAGE_COOKIE}=${chosen}; Path=/app; SameSite=Lax; Max-Age=31536000` : undefined);
+  }
+
+  // Signing in.
+  if (request.method === "POST" && path === "code") {
+    const email = field("email").toLowerCase();
+    if (email.length > 254 || !EMAIL.test(email)) return html(signInPage({ locale, nonce, email: email.slice(0, 254), problem: "email" }), nonce, 400);
+    const asked = await store.requestCode(email);
+    if (asked.limited) return html(signInPage({ locale, nonce, email, problem: "limited" }), nonce, 429);
+    if (asked.code && asked.email) {
+      const mail = { to: asked.email, subject: w.mailSubject(asked.code), text: w.mailText(asked.code, asked.client ?? "", asked.studio ?? "", `${url.origin}/app`) };
+      deps.later(() => store.sendMail(mail));
+    }
+    // The same page whether or not the address is a user's.
+    return html(codePage({ locale, nonce, email }), nonce);
+  }
+  if (request.method === "POST" && path === "sign-in") {
+    const email = field("email").toLowerCase();
+    const code = field("code").replace(/\s/g, "");
+    const session = EMAIL.test(email) && /^[0-9]{6}$/.test(code) ? await store.signIn(email, code) : null;
+    if (!session) return html(codePage({ locale, nonce, email: email.slice(0, 254), wrong: true }), nonce, 401);
+    return goTo("/app", sessionCookie(request, session.token));
+  }
+
+  const token = cookies(request)[SESSION_COOKIE] ?? "";
+  if (request.method === "POST" && path === "sign-out") {
+    if (SESSION_TOKEN.test(token)) await store.signOut(token);
+    return goTo("/app", sessionCookie(request, null));
+  }
+
+  // Everything below is for a signed-in user. Without a good session it is the sign-in page, whatever was asked for.
+  const state = SESSION_TOKEN.test(token) ? await store.state(token) : null;
+  if (!state) {
+    if (request.method === "POST") return goTo("/app", token ? sessionCookie(request, null) : undefined);
+    if (!["", "hours", "people"].includes(path)) return notFound();
+    return html(signInPage({ locale, nonce }), nonce, 200, token ? { "Set-Cookie": sessionCookie(request, null) } : {});
+  }
+
+  const publish = async (work: ClientPublishRequest, startedAt: number): Promise<ClientPublishOutcome> => {
+    const publishing = store.publishing();
+    if (!publishing) return { ok: false, reason: "failed" };
+    try {
+      return await publishClientContent(token, work, { origin: url.origin, startedAt }, publishing);
+    } catch (error) {
+      if (error instanceof ClientAppNotReady) throw error;
+      console.error("[client-app] A client publish failed", error);
+      return { ok: false, reason: "failed" };
+    }
+  };
+  const start = startingHours(state, today);
+  const canCloseToday = Boolean(state.site) && state.publishingEnabled && hoursOn(start.hours, today) !== null && !start.unread;
+  const hoursScreen = (formValues: HoursForm, outcome?: Extract<ClientPublishOutcome, { ok: false }>, status = 200) =>
+    html(hoursPage({ locale, nonce, state, form: formValues, problems: outcome?.problems, refused: outcome && outcome.reason !== "invalid" ? outcome.reason : undefined, checks: outcome?.checks, unread: start.unread, canCloseToday }), nonce, status);
+
+  if (request.method === "GET") {
+    if (path === "") {
+      const done = url.searchParams.get("done");
+      return html(homePage({ locale, nonce, state, today, done: done === "published" || done === "undone" ? done : undefined, refused: url.searchParams.get("refused") ?? undefined, iPhone: /iPhone|iPad|iPod/.test(request.headers.get("user-agent") ?? "") }), nonce);
+    }
+    if (path === "hours") return hoursScreen(formFromHours(start.hours));
+    if (path === "people" && state.user.role === "owner") {
+      const done = url.searchParams.get("done");
+      return html(peoplePage({ locale, nonce, state, done: done === "invited" || done === "removed" ? done : undefined }), nonce);
+    }
+    return notFound();
+  }
+
+  const startedAt = deps.now().getTime();
+  if (path === "hours") {
+    const formValues = formFromRequest(form);
+    const outcome = await publish({ kind: "hours", hours: hoursFromForm(formValues) }, startedAt);
+    if (outcome.ok) return goTo("/app?done=published");
+    if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+    return hoursScreen(formValues, outcome, outcome.reason === "invalid" ? 422 : 409);
+  }
+  if (path === "hours/closed-today") {
+    // Today closed, whatever today's other exception said.
+    const exceptions = [...start.hours.exceptions.filter((exception) => !(exception.from === today && exception.to === today)), { from: today, to: today, hours: null }];
+    const hours = { week: start.hours.week, exceptions };
+    // A longer exception that covers today is the person's to sort out on the hours screen.
+    const checked = checkHours(hours, today);
+    if (!checked.ok) return hoursScreen(formFromHours(hours), { ok: false, reason: "invalid", problems: checked.problems }, 422);
+    const outcome = await publish({ kind: "hours", hours }, startedAt);
+    if (outcome.ok) return goTo("/app?done=published");
+    if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+    return hoursScreen(formFromHours(hours), outcome, 409);
+  }
+  if (path === "undo") {
+    const outcome = await publish({ kind: "undo" }, startedAt);
+    if (outcome.ok) return goTo("/app?done=undone");
+    if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+    return goTo(`/app?refused=${outcome.reason}`);
+  }
+  if (path === "people/invite" && state.user.role === "owner") {
+    const email = field("email").toLowerCase();
+    if (email.length > 254 || !EMAIL.test(email)) return html(peoplePage({ locale, nonce, state, problem: "email" }), nonce, 400);
+    const invited = await store.inviteStaff(token, email);
+    if (!invited.ok) {
+      if (invited.refused === "signed_out") return goTo("/app");
+      return html(peoplePage({ locale, nonce, state, problem: invited.refused }), nonce, 400);
+    }
+    // The invitation is the staff member's first sign-in code.
+    const asked = await store.requestCode(email);
+    if (asked.code && asked.email) {
+      const mail = { to: asked.email, subject: w.mailSubject(asked.code), text: w.mailText(asked.code, asked.client ?? "", asked.studio ?? "", `${url.origin}/app`) };
+      deps.later(() => store.sendMail(mail));
+    }
+    return goTo("/app/people?done=invited");
+  }
+  if (path === "people/remove" && state.user.role === "owner") {
+    await store.removeStaff(token);
+    return goTo("/app/people?done=removed");
+  }
+  return notFound();
+}

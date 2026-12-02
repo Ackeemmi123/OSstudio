@@ -1,0 +1,121 @@
+/**
+ * The one way a client's content reaches their published site:
+ *
+ *   the checks → a publish opened in the database → the site built from the
+ *   live spec version plus the content → the hosting → the publication
+ *   recorded, or nothing changed.
+ *
+ * Both a change and an Undo go through `publishClientContent`. The database
+ * opens a publish only after its own checks (start_client_change,
+ * start_client_undo), and records a publication only for a publish it
+ * opened, so calling a later step directly gets nowhere. Storage, hosting
+ * and the database come in as deps, so the order and the refusals are
+ * tested without them.
+ */
+import { checkHours, todayInFinland, type ClientContent, type HoursProblem } from "@/lib/client-app/hours";
+import { putOnHosting } from "@/server/publish/publish";
+import { HostingError, hostingProjectName, type Vercel } from "@/server/publish/vercel";
+import type { BuiltSite, StoredDocument, StoredImage } from "@/server/site-builds/build";
+
+/** What the database hands back when it opens a publish (private.client_publish_context). */
+export interface ClientPublishContext {
+  publishId: string;
+  studioId: string;
+  clientId: string;
+  clientName: string;
+  projectId: string;
+  specVersion: number;
+  spec: unknown;
+  /** The content the site is to show; null when an Undo goes back to the spec's own hours. */
+  content: ClientContent | null;
+  hostingProject: string;
+  domain: string | null;
+  /** The site's public address. */
+  address: string;
+  formKey: string;
+  approval: { name: string; on: string } | null;
+  publishedOn: string;
+  images: StoredImage[];
+  documents: StoredDocument[];
+}
+
+/** Why the database did not open a publish, from its error. */
+export type StartRefusal = "signed_out" | "invalid" | "unchanged" | "publishing_off" | "busy" | "limit" | "no_site" | "nothing_to_undo" | "failed";
+export type StartResult = { ok: true; context: ClientPublishContext } | { ok: false; reason: StartRefusal };
+
+export interface ClientPublishDeps {
+  startChange: (token: string, content: ClientContent) => Promise<StartResult>;
+  startUndo: (token: string) => Promise<StartResult>;
+  build: (context: ClientPublishContext, formAction: string) => Promise<BuiltSite>;
+  hosting: Pick<Vercel, "upload" | "deploy" | "waitReady" | "promote">;
+  /** Records the publication. `conflict`: the site was published anew while this one was built. */
+  finish: (publishId: string, deployment: { hosting_project: string; deployment_id: string }, ms: number) => Promise<{ ok: true } | { ok: false; conflict: boolean }>;
+  /** Closes the publish with nothing changed, and says what is live for the site now. */
+  fail: (publishId: string, reason: string) => Promise<{ hostingProject: string; deploymentId: string } | null>;
+  now: () => number;
+  log?: (message: string, details: Record<string, unknown>) => void;
+}
+
+export type ClientPublishOutcome =
+  | { ok: true; ms: number }
+  /** `problems`: what is wrong with the hours. `build`: the site's own build checks said no, in their words. */
+  | { ok: false; reason: StartRefusal | "build" | "hosting"; problems?: HoursProblem[]; checks?: string[] };
+
+export type ClientPublishRequest = { kind: "hours"; hours: unknown } | { kind: "undo" };
+
+/**
+ * Publishes a change to the client's opening hours, or undoes the latest
+ * change. `origin`: this server's address, where the site's forms post.
+ * `startedAt`: when the client pressed Publish, for the measured time.
+ */
+export async function publishClientContent(token: string, request: ClientPublishRequest, input: { origin: string; startedAt: number }, deps: ClientPublishDeps): Promise<ClientPublishOutcome> {
+  let started: StartResult;
+  if (request.kind === "undo") {
+    started = await deps.startUndo(token);
+  } else {
+    const checked = checkHours(request.hours, todayInFinland(new Date(deps.now())));
+    if (!checked.ok) return { ok: false, reason: "invalid", problems: checked.problems };
+    started = await deps.startChange(token, { hours: checked.hours });
+  }
+  if (!started.ok) return started;
+  const context = started.context;
+
+  let site: BuiltSite;
+  try {
+    site = await deps.build(context, `${input.origin.replace(/\/$/, "")}/api/site-forms/${context.formKey}`);
+  } catch (error) {
+    const checks = ((error as { checks?: { level: string; message: string }[] }).checks ?? []).filter((check) => check.level === "error").map((check) => check.message);
+    await deps.fail(context.publishId, `build: ${error instanceof Error ? error.message : "not built"} ${checks.join(" ")}`.trim());
+    return { ok: false, reason: "build", checks };
+  }
+
+  // From here the hosting may already show the new site. If anything goes wrong, it is pointed back at what the database says is live.
+  let deployed = false;
+  const giveUp = async (reason: string): Promise<void> => {
+    const live = await deps.fail(context.publishId, reason).catch(() => null);
+    if (deployed && live) await deps.hosting.promote(live.hostingProject, live.deploymentId).catch((error) => deps.log?.("A failed client publish could not be put back on the hosting", { publish: context.publishId, error: String(error) }));
+  };
+  try {
+    const hosted = { upload: deps.hosting.upload.bind(deps.hosting), waitReady: deps.hosting.waitReady.bind(deps.hosting), deploy: async (...args: Parameters<Vercel["deploy"]>) => {
+      deployed = true;
+      return deps.hosting.deploy(...args);
+    } };
+    const deployment = await putOnHosting(site, hostingProjectName(context.clientName, context.projectId), hosted, context.hostingProject);
+    if (deployment.projectId !== context.hostingProject) {
+      await giveUp("hosting: the deployment was made outside the site's project");
+      return { ok: false, reason: "hosting" };
+    }
+    const ms = Math.max(0, deps.now() - input.startedAt);
+    const finished = await deps.finish(context.publishId, { hosting_project: deployment.projectId, deployment_id: deployment.id }, ms);
+    if (!finished.ok) {
+      await giveUp(finished.conflict ? "conflict: the site was published anew meanwhile" : "record: the publication was not recorded");
+      return { ok: false, reason: finished.conflict ? "busy" : "failed" };
+    }
+    deps.log?.("A client publish is live", { publish: context.publishId, kind: request.kind, ms });
+    return { ok: true, ms };
+  } catch (error) {
+    await giveUp(error instanceof HostingError ? `hosting: ${error.message}` : "failed");
+    if (error instanceof HostingError) return { ok: false, reason: "hosting" };
+    throw error;
+  }
+}
