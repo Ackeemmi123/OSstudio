@@ -13,8 +13,14 @@ function form(values: Record<string, string>) {
 
 function deps(target: FormTarget | null = TARGET, ok = true) {
   const mails: Parameters<FormDeps["send"]>[0][] = [];
-  const d: FormDeps = { take: async () => target, send: async (m) => (mails.push(m), ok) };
-  return { d, mails };
+  const calls = { taken: 0, counted: 0 };
+  const d: FormDeps = {
+    find: async () => (target ? { siteUrl: target.siteUrl } : null),
+    take: async () => (calls.taken++, target),
+    counted: async () => void calls.counted++,
+    send: async (m) => (mails.push(m), ok),
+  };
+  return { d, mails, calls };
 }
 
 describe("site forms", () => {
@@ -34,6 +40,27 @@ describe("site forms", () => {
     expect((await handleForm(KEY, form({ message: "Hej" }), deps({ ...TARGET, limited: true }).d)).headers.get("location")).toBe("https://forening.example/not-sent/");
     expect((await handleForm(KEY, form({ message: "Hej" }), deps(TARGET, false).d)).headers.get("location")).toBe("https://forening.example/not-sent/");
     expect((await handleForm(KEY, form({ message: "Hej" }), deps(null).d)).status).toBe(404);
+  });
+
+  it("never lets spam or an empty message take one of the site's 20 sends an hour, and counts only mailed messages", async () => {
+    const bot = deps();
+    for (let i = 0; i < 25; i++) await handleForm(KEY, form({ name: "x", message: "spam", website: "http://spam" }), bot.d);
+    expect((await handleForm(KEY, form({ name: "Anna" }), bot.d)).headers.get("location")).toBe("https://forening.example/not-sent/");
+    expect((await handleForm(KEY, form({}), bot.d)).headers.get("location")).toBe("https://forening.example/not-sent/");
+    expect(bot.calls).toEqual({ taken: 0, counted: 0 });
+    expect((await handleForm(KEY, form({ website: "http://spam" }), deps(null).d)).status).toBe(404);
+
+    const real = deps();
+    await handleForm(KEY, form({ name: "Anna", message: "Hej" }), real.d);
+    expect(real.calls).toEqual({ taken: 1, counted: 1 });
+    const failing = deps(TARGET, false);
+    await handleForm(KEY, form({ name: "Anna", message: "Hej" }), failing.d);
+    expect(failing.calls).toEqual({ taken: 1, counted: 0 });
+
+    // A count that fails never turns a mailed message into "not sent".
+    const uncounted = deps();
+    uncounted.d.counted = async () => { throw new Error("no such function"); };
+    expect((await handleForm(KEY, form({ message: "Hej" }), uncounted.d)).headers.get("location")).toBe("https://forening.example/sent/");
   });
 
   it("writes the mail to the client in the site's language, and in Swedish for a form from before", async () => {

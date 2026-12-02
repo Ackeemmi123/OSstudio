@@ -69,6 +69,27 @@ describe("site publications", () => {
     expect((await admin.rpc("take_form_send", { p_key: key })).data).toEqual({ limited: true });
   });
 
+  it("tell where a live form's site is without taking a send, and count only mailed messages for the month", async () => {
+    const p = await newProject();
+    const key = randomUUID().replace(/-/g, "");
+    expect((await admin.rpc("find_form_site", { p_key: key })).data).toBeNull();
+    await admin.rpc("record_site_publication", { p_publication: publication(p, key) });
+    for (const user of [owner, outsider]) {
+      expect((await user.client.rpc("find_form_site", { p_key: key })).error).not.toBeNull();
+      expect((await user.client.rpc("count_form_sent", { p_key: key })).error).not.toBeNull();
+    }
+    for (let i = 0; i < 25; i++) expect((await admin.rpc("find_form_site", { p_key: key })).data).toEqual({ siteUrl: "https://forening.example" });
+    expect((await admin.rpc("take_form_send", { p_key: key })).data).toMatchObject({ limited: false });
+    const month = () => asDatabaseOwner(async (db) => (await db.query("select coalesce(sum(count), 0)::int as n from public.site_form_monthly where form_key = $1", [key])).rows[0].n as number);
+    expect(await month()).toBe(0);
+    expect((await admin.rpc("count_form_sent", { p_key: key })).error).toBeNull();
+    expect((await admin.rpc("count_form_sent", { p_key: key })).error).toBeNull();
+    expect(await month()).toBe(2);
+    const unknown = randomUUID().replace(/-/g, "");
+    await admin.rpc("count_form_sent", { p_key: unknown });
+    expect(await asDatabaseOwner(async (db) => (await db.query("select count(*)::int as n from public.site_form_monthly where form_key = $1", [unknown])).rows[0].n)).toBe(0);
+  });
+
   it("keep a record after the client is anonymised, without where its forms went", async () => {
     const p = await newProject();
     const key = randomUUID().replace(/-/g, "");
