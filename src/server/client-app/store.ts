@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
+import { lookup } from "node:dns/promises";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -245,7 +246,9 @@ export function clientAppStore(): ClientAppStore | null {
             }
           }
         : (url, init) => fetch(url, init);
-      const read = await readShopify(domain, { fetch: fetchPage, now: () => new Date() }).catch(() => null);
+      // Outside the tests the name is looked up first: a shop's name that leads into a private network is not read.
+      const resolve = testFolder ? undefined : async (host: string) => (await lookup(host, { all: true })).map((entry) => entry.address);
+      const read = await readShopify(domain, { fetch: fetchPage, resolve, now: () => new Date() }).catch(() => null);
       if (!read) return false;
       const { error } = await db.rpc("record_client_shop_read", { p_token: token, p_read: read });
       if (notReady(error)) throw new ClientAppNotReady();

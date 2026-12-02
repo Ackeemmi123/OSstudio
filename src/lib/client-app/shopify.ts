@@ -5,6 +5,13 @@
  * fetch) and its currency from https://<shop>/meta.json. Read only: nothing
  * here can write to a shop, and nothing but public addresses is used.
  *
+ * The server makes these requests, so the address must be a shop's and
+ * nothing else's (`isShopDomain`): a public host name, never an IP address
+ * or a name inside a network. A redirect is refused, not followed, since
+ * whoever answers at the shop's address could send the server anywhere. And
+ * where the caller can look the name up (`resolve`), every address it has
+ * must be a public one.
+ *
  * Tested against fixtures in the shape of that public JSON
  * (shopify.fixtures.ts). No development store exists yet, so it has not been
  * run against a live shop.
@@ -12,6 +19,47 @@
 
 /** A shop's address alone (schema.ts SHOP_DOMAIN). */
 const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+/** How a public host name ends: letters, or an internationalised ending. Never digits, so nothing a URL reads as an IPv4 address ("127.0.0.1", "0x7f.0.0.1", "127.1"). */
+const PUBLIC_ENDING = /^(?:[a-z]{2,24}|xn--[a-z0-9-]{2,59})$/;
+/** Endings that are never a shop on the internet: names inside a network, and reserved ones. */
+const NOT_PUBLIC = new Set(["internal", "local", "localhost", "localdomain", "lan", "home", "corp", "intranet", "private", "arpa", "invalid", "onion"]);
+
+/** Whether a text is a shop's public host name: no scheme, port, path or user, no IP address, no name inside a network. */
+export function isShopDomain(domain: string): boolean {
+  if (typeof domain !== "string" || domain.length > 120 || !DOMAIN.test(domain)) return false;
+  const ending = domain.slice(domain.lastIndexOf(".") + 1);
+  return PUBLIC_ENDING.test(ending) && !NOT_PUBLIC.has(ending);
+}
+
+/**
+ * Whether an IP address, as a name lookup gives it, is one on the public internet: not this machine, not a private
+ * or link-local network (169.254.169.254 is where cloud machines keep their keys), not a reserved range.
+ * Anything that is not plainly a public address is not.
+ */
+export function isPublicAddress(address: string): boolean {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(address);
+  if (v4) {
+    const [a, b, c] = v4.slice(1).map(Number);
+    if (v4.slice(1).some((part) => Number(part) > 255)) return false;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
+    if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return false;
+    if (a === 203 && b === 0 && c === 113) return false;
+    return true;
+  }
+  const v6 = address.toLowerCase();
+  if (!/^[0-9a-f:.]+$/.test(v6) || !v6.includes(":")) return false;
+  // An IPv4 address written inside an IPv6 one is judged as that IPv4 address.
+  const mapped = /^(?:::ffff:|64:ff9b::)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(v6);
+  if (mapped) return isPublicAddress(mapped[1]);
+  // Only the global unicast range (2000::/3), without the ranges kept for documentation and for IPv4 inside IPv6.
+  if (!/^[23]/.test(v6) || /^2001:0?db8:/.test(v6) || /^2002:/.test(v6) || /^2001:0{0,4}:/.test(v6)) return false;
+  return true;
+}
 /** Shopify's own limit for one page of products.json. */
 const PAGE_SIZE = 250;
 const MAX_PAGES = 4;
@@ -65,13 +113,16 @@ export function variantsFromProductsJson(json: unknown): { variants: Record<stri
 }
 
 export interface ShopifyDeps {
-  fetch: (url: string, init: { signal: AbortSignal; headers: Record<string, string>; redirect: "follow" }) => Promise<{ ok: boolean; status: number; text: () => Promise<string> }>;
+  /** `redirect: "error"`: an answer that sends the request on to another address fails the read. */
+  fetch: (url: string, init: { signal: AbortSignal; headers: Record<string, string>; redirect: "error" }) => Promise<{ ok: boolean; status: number; text: () => Promise<string> }>;
+  /** The IP addresses a host name has, when the caller can look them up. The shop is read only when all of them are public. */
+  resolve?: (host: string) => Promise<string[]>;
   now: () => Date;
   timeoutMs?: number;
 }
 
 async function getJson(url: string, deps: ShopifyDeps, signal: AbortSignal): Promise<unknown> {
-  const response = await deps.fetch(url, { signal, headers: { Accept: "application/json" }, redirect: "follow" });
+  const response = await deps.fetch(url, { signal, headers: { Accept: "application/json" }, redirect: "error" });
   if (!response.ok) throw new Error(`The shop answered ${response.status}.`);
   const text = await response.text();
   if (text.length > MAX_BYTES) throw new Error("The shop's product list is too large.");
@@ -80,10 +131,15 @@ async function getJson(url: string, deps: ShopifyDeps, signal: AbortSignal): Pro
 
 /**
  * Reads a shop's variants. Throws when the shop cannot be read; the caller
- * then keeps what it read last. Only GET requests to the shop's own address.
+ * then keeps what it read last. Only GET requests to the shop's own address,
+ * which must be a public host name; no redirect is followed.
  */
 export async function readShopify(domain: string, deps: ShopifyDeps): Promise<ShopRead> {
-  if (!DOMAIN.test(domain) || domain.length > 120) throw new Error("Not a shop's address.");
+  if (!isShopDomain(domain)) throw new Error("Not a shop's address.");
+  if (deps.resolve) {
+    const addresses = await deps.resolve(domain);
+    if (!addresses.length || !addresses.every(isPublicAddress)) throw new Error("The shop's address does not lead to the public internet.");
+  }
   const signal = AbortSignal.timeout(deps.timeoutMs ?? 6000);
   const variants: Record<string, ShopVariant> = {};
   for (let page = 1; page <= MAX_PAGES; page++) {
