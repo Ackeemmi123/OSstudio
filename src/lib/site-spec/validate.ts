@@ -6,7 +6,8 @@
  * - `approvalBlockers` lists what stops a version from being approved:
  *   missing texts, brief values that are not (or no longer) confirmed,
  *   proposals nobody accepted, placeholder images, poor contrast, leftover
- *   draft text. The server runs it again before an approval, and the database
+ *   draft text, texts left out of date by a change in another language. The
+ *   server runs it again before an approval, and the database
  *   repeats the brief and image checks.
  */
 import { CONTEXT_FIELD_LABELS } from "@/lib/domain/labels";
@@ -14,6 +15,7 @@ import type { Client, SiteAssetRecord } from "@/lib/domain/types";
 import { SECTION_LABELS, SITE_LOCALE_LABELS, SITE_LOCALES, SPEC_LIMITS, type SiteLocale } from "./catalog";
 import { hasInstructionInside, isPlaceholderText, visibleTexts } from "./texts";
 import { inLanguage, shopProblems } from "./shop";
+import { outdatedBlockers } from "./outdated";
 import { servicesSites } from "./to-services";
 import { siteSpecSchema, type LocalizedText, type SiteSpec, type SiteSpecButton, type SiteSpecPage, type SiteSpecSection } from "./schema";
 
@@ -242,6 +244,8 @@ export function approvalBlockers(spec: SiteSpec, client: Pick<Client, "id" | "co
     if (leftover) blockers.push({ path, message: `${name} still says "${leftover[0]}".` });
     if (hasInstructionInside(text)) blockers.push({ path, message: `${name} still has an instruction in square brackets.` });
   }
+  // A text another language's change from a client's comment left with its earlier wording (outdated.ts).
+  blockers.push(...outdatedBlockers(spec));
 
   require(spec.seo.siteName, "seo.siteName", "The site name");
   require(spec.seo.defaultDescription, "seo.defaultDescription", "The default description");

@@ -14,8 +14,10 @@ import type { SpecEditing } from "./site-spec-editor";
 
 /**
  * Comment to change, on one open comment: the Design agent proposes the edit,
- * shown as before and after; one click writes it into the draft (saved like
- * any edit) and resolves the comment with a reply saying what changed.
+ * shown as before and after in every language it changes; texts in another
+ * language it leaves as they were are listed, and Apply marks them out of date.
+ * One click writes it into the draft (saved like any edit) and resolves the
+ * comment with a reply saying what changed.
  */
 export function CommentChange({
   comment,
@@ -57,7 +59,12 @@ export function CommentChange({
       setFailure("The texts changed since the proposal. Propose again.");
       return;
     }
-    editing.change((current) => Object.assign(current, applyCommentProposal(current, proposal, comment.page).spec));
+    editing.change((current) => {
+      const next = applyCommentProposal(current, proposal, comment.page).spec;
+      // The whole spec as Apply left it: a part it removed (marks no longer needed) goes too.
+      for (const key of Object.keys(current)) if (!(key in next)) delete (current as Record<string, unknown>)[key];
+      Object.assign(current, next);
+    });
     await onResolve(reply);
     setProposal(null);
   }
@@ -91,6 +98,19 @@ export function CommentChange({
       ) : (
         <p className="text-[12.5px] text-ink">The agent asks: {proposal.question || "nothing to change was found."}</p>
       )}
+      {proposal.changes.length && proposal.stale?.length ? (
+        <div className="flex flex-col gap-1 rounded-[var(--radius-control)] border border-caution/30 bg-caution/[0.06] px-2.5 py-2 text-[12.5px]" data-testid="comment-change-stale">
+          <p className="font-medium text-caution">Not changed in the other language. Applying keeps these texts as they are and marks them out of date, which blocks approval until someone updates them or confirms they still say the same:</p>
+          <ul className="flex flex-col gap-1">
+            {proposal.stale.map((text) => (
+              <li key={text.path}>
+                <p className="text-ink-subtle">{text.where}</p>
+                <p className="whitespace-pre-wrap text-ink">{text.text}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {proposal.dropped.length ? (
         <details className="text-[12px] text-ink-subtle">
           <summary className="cursor-pointer">{proposal.dropped.length} left out by the checks</summary>

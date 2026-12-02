@@ -24,6 +24,7 @@ import { Autosaver, type SaveStatus } from "@/lib/site-spec/autosave";
 import type { SiteLocale } from "@/lib/site-spec/catalog";
 import { refreshFromBrief } from "@/lib/site-spec/edit";
 import { fillSearchDescriptions, fillStandardTexts } from "@/lib/site-spec/quick-fills";
+import { confirmOutdated, openOutdated } from "@/lib/site-spec/outdated";
 import { localeOfPath, pageIndexOfPath, pathCandidates } from "@/lib/site-spec/paths";
 import type { SiteSpec, SiteSpecSource } from "@/lib/site-spec/schema";
 import { qualityWarnings } from "@/lib/site-spec/checks";
@@ -33,6 +34,7 @@ import { approvalBlockers, parseSiteSpec, type SpecIssue } from "@/lib/site-spec
 import { BrandEditor } from "./brand-editor";
 import type { ImageLibrary } from "./images-editor";
 import { LivePreview } from "./live-preview";
+import { OutdatedMarks, type OutdatedMarksValue } from "./outdated-marks";
 import { DocumentLibraryProvider } from "./document-picker";
 import { PagesEditor } from "./pages-editor";
 import { SettingsEditor } from "./settings-editor";
@@ -282,6 +284,9 @@ export function SiteSpecEditor({
       }),
     personSource: () => ({ kind: "person", by: myName.slice(0, 120), at: new Date().toISOString() }),
   };
+  // Texts a change in another language left out of date: each field says so, and a person can confirm it still fits.
+  const outdatedMarks = useMemo(() => new Map((parsed.ok ? openOutdated(parsed.spec) : []).map((mark) => [mark.path, mark.changed])), [parsed]);
+  const outdated: OutdatedMarksValue = { marks: outdatedMarks, confirm: editable ? (path) => editing.change((current) => confirmOutdated(current, path)) : undefined };
 
   async function act(write: () => Promise<SiteSpecRecord | undefined>) {
     const next = await write();
@@ -342,6 +347,7 @@ export function SiteSpecEditor({
 
   return (
     <div className="flex flex-col gap-6 xl:relative xl:left-1/2 xl:w-[min(calc(100vw-4rem),1560px)] xl:-translate-x-1/2">
+      <OutdatedMarks.Provider value={outdated}>
       <div className="z-20 flex flex-col gap-3 bg-canvas py-2 sm:flex-row sm:items-end sm:justify-between xl:sticky xl:top-14">
         <div className="min-w-0">
           <p className="text-[13px] text-ink-subtle">
@@ -601,6 +607,7 @@ export function SiteSpecEditor({
           </Button>
         </ModalFooter>
       </Modal>
+      </OutdatedMarks.Provider>
     </div>
   );
 }

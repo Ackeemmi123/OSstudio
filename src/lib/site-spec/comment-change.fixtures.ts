@@ -4,6 +4,7 @@
  * five kinds of notes a client typed during one meeting, with the answers a
  * model would give. Every name, address and text here is made up.
  */
+import type { SiteLocale } from "./catalog";
 import type { CommentChangeModelOutput, ReviewNote } from "./comment-change";
 import type { SiteSpec } from "./schema";
 import { briefClient, websiteProject } from "./test-helpers";
@@ -12,20 +13,26 @@ import { templateSpec } from "./templates";
 const OLD_EMAIL = "info@kivikko-test.example";
 const NEW_EMAIL = "toimisto@kivikko-test.example";
 
-/** Kivikko Rakennusperintö (TEST), in Finnish, built with the company design. */
-export function kivikkoSpec(): SiteSpec {
+/**
+ * Kivikko Rakennusperintö (TEST), in Finnish, built with the company design. With `english`, the site is in
+ * Finnish and English, every text in both, as a studio would have it after translating.
+ */
+export function kivikkoSpec(options: { english?: boolean } = {}): SiteSpec {
   const client = briefClient();
-  const spec = templateSpec(client, websiteProject(client), "services", ["fi"]).spec as SiteSpec;
+  const locales: SiteLocale[] = options.english ? ["fi", "en"] : ["fi"];
+  const spec = templateSpec(client, websiteProject(client), "services", locales).spec as SiteSpec;
   let n = 0;
   // Every instruction written out, as a person would, before the texts that matter here.
-  const fill = (node: unknown, key = ""): unknown => {
+  const fill = (node: unknown, key = "", locale = ""): unknown => {
     if (typeof node === "string") {
       if (!node.startsWith("[")) return node;
       n += 1;
-      return key === "price" ? "" : `Teksti ${n}.`;
+      return key === "price" ? "" : locale === "en" ? `Text ${n}.` : `Teksti ${n}.`;
     }
-    if (Array.isArray(node)) return node.map((child) => fill(child, key));
-    if (node && typeof node === "object") return Object.fromEntries(Object.entries(node as Record<string, unknown>).map(([k, child]) => [k, fill(child, k === "fi" ? key : k)]));
+    if (Array.isArray(node)) return node.map((child) => fill(child, key, locale));
+    if (node && typeof node === "object") {
+      return Object.fromEntries(Object.entries(node as Record<string, unknown>).map(([k, child]) => (k === "fi" || k === "en" || k === "sv" ? [k, fill(child, key, k)] : [k, fill(child, k, locale)])));
+    }
     return node;
   };
   const s = fill(spec) as SiteSpec;
@@ -73,7 +80,61 @@ export function kivikkoSpec(): SiteSpec {
   }
   const legal = privacy.sections.find((section) => section.kind === "text");
   if (legal?.kind === "text") legal.body = { fi: `Tietosuojaa koskevat kysymykset: ${OLD_EMAIL}.` };
+  // The business's details, as the contact details and the footer show them.
+  for (const section of contact.sections) {
+    if (section.kind !== "contact") continue;
+    section.address = { fi: "Testikatu 1 (TEST), 00100 Esimerkkilä" };
+    section.hours = { fi: "Ma–Pe 8–16\nLa–Su suljettu" };
+  }
+  const hero = home.sections.find((section) => section.kind === "hero");
+  if (hero?.kind === "hero") hero.reassurance = { fi: "Toimisto on avoinna Ma–Pe 8–16." };
+  if (options.english) inEnglish(s);
   return s;
+}
+
+/** The same texts in English, written as a studio would; the English pages have their own addresses. */
+function inEnglish(s: SiteSpec) {
+  const [home, about, contact, privacy] = s.pages;
+  s.seo.siteName.en = "Kivikko Building Heritage (TEST)";
+  about.title.en = "About us";
+  about.slug.en = "about-us";
+  contact.slug.en = "contact";
+  privacy.slug.en = "privacy";
+  for (const section of home.sections) {
+    if (section.kind === "hero") {
+      section.heading.en = "Building heritage restored in the right order";
+      section.emphasis = { fi: "", en: "" };
+      section.subheading.en = "We help housing companies, parishes and private owners study, plan and repair old buildings through the whole project.";
+      section.reassurance = { ...section.reassurance, en: "The office is open Mon–Fri 8–16." };
+    }
+    if (section.kind === "features") {
+      section.heading.en = "What we do";
+      const english = ["Condition surveys", "Repair plans", "Building history surveys", "Site supervision", "Training for housing companies"];
+      section.items.forEach((item, i) => {
+        item.title.en = english[i];
+        item.body.en = `How we work on ${english[i].toLowerCase()}, in a sentence.`;
+      });
+    }
+  }
+  for (const section of about.sections) {
+    if (section.kind === "text") {
+      section.heading.en = "Partners";
+      section.body.en = "We have made surveys for Testilä parish union (TEST) and Esimerkkilä municipality (TEST), among others. Every building is different, and we always start by listening to the owner.";
+    }
+    if (section.kind === "team") {
+      section.items[0].role.en = "Professor, building history";
+      section.items[0].bio = { ...section.items[0].bio, en: "Aino Testinen (TEST) is a professor who has studied timber building for over thirty years." };
+      section.items[1].role.en = "Structural engineer";
+    }
+  }
+  for (const section of contact.sections) {
+    if (section.kind !== "contact") continue;
+    section.body.en = `Ask us: ${OLD_EMAIL} or by phone 040 000 0000. Professor Aino Testinen (TEST) leads the large projects.`;
+    section.address = { ...section.address, en: "Testikatu 1 (TEST), 00100 Esimerkkilä" };
+    section.hours = { ...section.hours, en: "Mon–Fri 8–16\nSat–Sun closed" };
+  }
+  const legal = privacy.sections.find((section) => section.kind === "text");
+  if (legal?.kind === "text") legal.body.en = `Questions about privacy: ${OLD_EMAIL}.`;
 }
 
 export interface MeetingNote {
@@ -110,7 +171,7 @@ export const MEETING_NOTES: MeetingNote[] = [
     kind: "the list is too much: a simple list",
     comment: { id: "22222222-2222-4222-8222-222222222222", page: "/", target: "h2: Mitä teemme", body: "Tämä lista on liikaa. Pelkkä yksinkertainen lista riittää.", author },
     answer: {
-      edits: [{ op: "list", path: "pages.0.sections.1.items", find: "", text: "Kuntotutkimukset\nKorjaussuunnitelmat\nRakennushistorialliset selvitykset\nValvonta työmaalla\nKoulutukset taloyhtiöille" }],
+      edits: [{ op: "list", path: "pages.0.sections.1.items.fi", find: "", text: "Kuntotutkimukset\nKorjaussuunnitelmat\nRakennushistorialliset selvitykset\nValvonta työmaalla\nKoulutukset taloyhtiöille" }],
       reply: "Lista on nyt yksinkertainen: pelkät otsikot ilman selitystekstejä.",
       question: "",
     },
