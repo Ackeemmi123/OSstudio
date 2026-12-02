@@ -7,7 +7,7 @@
  */
 import { ShopTeaser } from "./shop-pages";
 import type { SiteContent } from "./content";
-import { Action, CHROME, Closing, Frame, Headline, PHONE_FULL_HERO, Picture, Proof, Questions, Services, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
+import { Action, CHROME, Closing, Frame, Headline, PHONE_FULL_HERO, Offers, Picture, Proof, Questions, Services, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
 import { Signature } from "./signature";
 
 function Hero({ context }: { context: PageContext }) {
@@ -90,6 +90,7 @@ export function AtelierHome({ context }: { context: PageContext }) {
       <Signature context={context} />
       <Approach content={content} />
       {hasGallery ? <Services content={content} /> : null}
+      <Offers context={context} />
       <ShopTeaser context={context} />
       <Proof content={content} />
       <Questions content={content} />

@@ -19,6 +19,7 @@
  */
 import { siteSpecSchema, type SiteSpec, type SiteSpecPage, type SiteSpecSection } from "@/lib/site-spec/schema";
 import { HOURS_LABEL, drawnHours, type ClientHours } from "@/lib/client-app/hours";
+import { drawnOffers, offersHeading, withoutEndedOffers, type ClientOffer } from "@/lib/client-app/offers";
 import { missingTranslations, missingTranslationsMessage } from "@/lib/site-spec/translations";
 import { SPECULATION_TAG, withoutSpeculationRules } from "../navigation";
 import { STYLES } from "./styles";
@@ -71,6 +72,12 @@ export interface AssociationOptions {
    * "Öppettider: …" line of the spec's own. `today` (YYYY-MM-DD, in Finland) decides which exceptions are still to come.
    */
   clientHours?: { hours: ClientHours; today: string };
+  /**
+   * The offers and news the client keeps in the client app. Those that have not ended on `today` are shown
+   * on the home page, each in the languages it has words in. `photos`: the client's own photos as files of
+   * the site (as `files` and `pictures` are for the spec's), by client_photos.id.
+   */
+  clientOffers?: { offers: ClientOffer[]; today: string; photos?: Record<string, { path: string; width: number; height: number; variants?: { path: string; width: number }[]; color?: string }> };
 }
 
 export interface BuiltFile {
@@ -191,6 +198,32 @@ function clientHoursHtml(site: Site): string {
   const drawn = drawnHours(client.hours, site.locale, client.today);
   const lines = [...drawn.lines.map((line) => `${line.days} ${line.time}`), ...drawn.notices];
   return `<dl class="details hours"><div><dt>${HOURS_LABEL[site.locale]}</dt><dd>${lines.map((line) => escapeHtml(line)).join("<br>")}</dd></div></dl>`;
+}
+
+/** The offers' own rules, in the stylesheet only when the site shows offers, so a site without them is written exactly as before. */
+const OFFER_STYLES = `
+.offer-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.offer-list[data-count="1"]{grid-template-columns:minmax(0,560px)}.offer-list[data-count="2"]{grid-template-columns:repeat(2,1fr)}
+.offer{background:var(--card);border:1px solid var(--line);padding:22px;border-radius:var(--r);min-width:0;overflow-wrap:anywhere}
+.offer img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:var(--r);margin-bottom:14px}
+.offer h3{margin:0 0 8px}.offer p{margin:0 0 8px}.offer .offer-dates{margin:0;color:var(--muted);font-size:.9rem}
+@media (max-width:820px){.offer-list,.offer-list[data-count="2"]{grid-template-columns:1fr}}
+`;
+
+/** The client's offers that hold today, on the home page: a title, a short text, when it holds and perhaps their photo. */
+function clientOffersHtml(site: Site): string {
+  const client = site.options.clientOffers;
+  const offers = client ? drawnOffers(client.offers, site.locale, client.today) : [];
+  if (!client || !offers.length) return "";
+  const picture = (photo: { id: string; alt: string } | undefined): string => {
+    const file = photo ? client.photos?.[photo.id] : undefined;
+    if (!photo || !file) return "";
+    const srcset = (file.variants ?? []).map((variant) => `${fileUrl(variant.path)} ${variant.width}w`).join(", ");
+    const colour = file.color && /^#[0-9a-f]{6}$/i.test(file.color) ? ` style="background-color:${file.color}"` : "";
+    return `<img src="${escapeHtml(fileUrl(file.path))}"${srcset ? ` srcset="${escapeHtml(srcset)}" sizes="(max-width: 820px) calc(100vw - 92px), 330px"` : ""} alt="${escapeHtml(photo.alt)}" width="${file.width}" height="${file.height}" loading="lazy" decoding="async"${colour}>`;
+  };
+  const items = offers.map((offer) => `<li class="offer">${picture(offer.photo)}<h3>${escapeHtml(offer.title)}</h3>${offer.text ? `<p>${escapeHtml(offer.text)}</p>` : ""}<p class="offer-dates">${escapeHtml(offer.dates)}</p></li>`).join("");
+  return `<section class="sec offers"><div class="wrap"><div class="head"><h2>${offersHeading(site.locale)}</h2></div><ul class="offer-list" data-count="${offers.length}">${items}</ul></div></section>`;
 }
 
 export interface EventDate {
@@ -530,7 +563,7 @@ function buildLanguage(site: Site, files: BuiltFile[]): void {
     let body = page.sections.map((entry, i) => section(site, page, entry, i === 0)).join("");
     if (isHome) {
       const [hero, ...rest] = page.sections;
-      body = (hero ? section(site, page, hero, true) : "") + upcomingOnHome(site) + rest.map((entry) => section(site, page, entry, false)).join("");
+      body = (hero ? section(site, page, hero, true) : "") + clientOffersHtml(site) + upcomingOnHome(site) + rest.map((entry) => section(site, page, entry, false)).join("");
     }
     const h1s = (body.match(/<h1[ >]/g) ?? []).length;
     if (h1s !== 1) throw new Error(`The page ${text(page.title, locale)} has ${h1s} main headings; it needs exactly one. Start it with a section that has a heading.`);
@@ -576,7 +609,8 @@ export function build(input: unknown, options: AssociationOptions): BuiltFile[] 
       if (spec.pages.some((page) => page.slug[locale] === STATEMENT_SLUG[locale])) throw new Error(`A page of the site has the accessibility statement's address /${STATEMENT_SLUG[locale]}/.`);
     }
   }
-  const files: BuiltFile[] = [{ path: "site.css", text: STYLES(spec) }];
+  const showsOffers = options.clientOffers ? withoutEndedOffers(options.clientOffers.offers, options.clientOffers.today).length > 0 : false;
+  const files: BuiltFile[] = [{ path: "site.css", text: STYLES(spec) + (showsOffers ? OFFER_STYLES : "") }];
   for (const locale of languages) buildLanguage(siteFor(locale), files);
   const { chrome } = first;
   files.push({ path: "404.html", text: document(first, null, chrome.notFound, chrome.notFound, `<section class="pagehead"><div class="wrap narrow"><h1>${chrome.notFound}</h1><p><a href="/">${chrome.backHome}</a></p></div></section>`) });

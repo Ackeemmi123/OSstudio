@@ -33,9 +33,11 @@ export interface ClientHours {
   exceptions: HoursException[];
 }
 
-/** Everything a client keeps in the app. Opening hours today; offers and product notes get their own keys. */
+/** Everything a client keeps in the app: opening hours, offers and news, and notes on shop products (offers.ts). */
 export interface ClientContent {
   hours?: ClientHours;
+  offers?: import("./offers").ClientOffer[];
+  products?: import("./offers").ProductNotes;
 }
 
 export const MAX_EXCEPTIONS = 20;
@@ -212,7 +214,8 @@ export function weekLines(week: ClientHours["week"], locale: HoursLocale): Hours
   }));
 }
 
-function datesText(from: string, to: string, locale: HoursLocale): string {
+/** A day or a range of days as the sites write dates: "24.–26.12.", "24–26.12", "24–26 Dec". */
+export function datesText(from: string, to: string, locale: HoursLocale): string {
   const [, fromMonth, fromDay] = from.split("-").map(Number);
   const [, toMonth, toDay] = to.split("-").map(Number);
   if (locale === "en") {

@@ -4,6 +4,7 @@
  * firm with no photo or one service still gets a page designed for that. The
  * only words of its own are in CHROME.
  */
+import { offersHeading } from "@/lib/client-app/offers";
 import type { CSSProperties, ReactNode } from "react";
 import type { Asset, SiteContent, SiteDesign } from "./content";
 
@@ -808,6 +809,39 @@ export function OpeningHours({ content, className = "hours" }: { content: SiteCo
         </div>
       ))}
     </dl>
+  );
+}
+
+/**
+ * Offers and news the firm's own people keep in the client app, on the home page while they hold: each a
+ * title, a short text, when it holds and perhaps their photo. Nothing when there are none. Its styles
+ * (offer-styles.ts) are in the stylesheet only then.
+ */
+export function Offers({ context }: { context: PageContext }) {
+  const { content } = context;
+  const offers = content.offers;
+  if (!offers?.length) return null;
+  return (
+    <section className="offers" aria-labelledby="offers">
+      <h2 id="offers" className="offers-head">{offersHeading(content.language)}</h2>
+      <ul className="offer-list" data-count={offers.length}>
+        {offers.map((offer) => {
+          const image = find(content, offer.imageId);
+          return (
+            <li key={offer.id} className="offer">
+              {image ? (
+                <span className="offer-frame">
+                  <Picture asset={image} ratio={4 / 3} sizes="(max-width: 820px) 100vw, 33vw" widths={[480, 800, 1200]} />
+                </span>
+              ) : null}
+              <h3>{offer.title}</h3>
+              {offer.text ? <p>{offer.text}</p> : null}
+              <p className="offer-dates">{offer.dates}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

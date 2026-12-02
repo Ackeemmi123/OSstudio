@@ -305,6 +305,15 @@ export const siteContent = z.strictObject({
       }),
     })
     .optional(),
+  /**
+   * Offers and news the firm's own people keep in the client app: a title, a short text, when it holds
+   * ("Voimassa 2.–8.12.") and perhaps a photo. Shown on the home page while they hold. At most three.
+   */
+  offers: z
+    .array(z.strictObject({ id: words(40), title: words(80), text: words(300).optional(), dates: words(60), imageId: words(40).optional() }))
+    .min(1)
+    .max(3)
+    .optional(),
   contact: z.strictObject({ slug: words(30), menuLabel: words(24), heading: statement(110), text: statement(280), detailsLabel: words(40), seo }),
   form: z.strictObject({
     nameLabel: words(40),
@@ -378,6 +387,8 @@ export interface Site {
   siteUrl?: string;
   /** Only for a site in several languages. Without it the site is built exactly as a site in one language always was. */
   languages?: SiteLanguages;
+  /** Some language of the site shows the client's offers, so the shared stylesheet carries their rules even when this language shows none. */
+  offers?: boolean;
 }
 
 /** Every string a visitor could read, with the keys that are not visible left out. */
