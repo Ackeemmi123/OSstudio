@@ -91,7 +91,7 @@ export class SupabaseIntakeStore implements IntakeStore {
         idempotency_key: run.idempotencyKey,
         attempt: run.attempt,
         status: run.status,
-        trigger: { kind: "manual", requestedBy: run.requestedBy },
+        trigger: { kind: "manual", requestedBy: run.requestedBy, ...(run.publicOnly ? { publicOnly: true } : {}) },
         inputs: run.inputs,
         runner: run.runner,
         model: run.model,

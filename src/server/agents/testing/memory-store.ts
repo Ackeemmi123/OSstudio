@@ -82,7 +82,7 @@ export class MemoryStore implements IntakeStore {
       idempotencyKey: run.idempotencyKey,
       attempt: run.attempt,
       status: run.status,
-      trigger: { kind: "manual", requestedBy: run.requestedBy },
+      trigger: { kind: "manual", requestedBy: run.requestedBy, ...(run.publicOnly ? { publicOnly: true as const } : {}) },
       inputs: run.inputs,
       outputs: [],
       result: null,

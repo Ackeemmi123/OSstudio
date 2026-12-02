@@ -39,6 +39,8 @@ export interface NewRun {
   model: string | null;
   promptVersion: string;
   blocker: string | null;
+  /** A prospect's draft from public web pages only: recorded on the run's trigger, which the retention rule reads. */
+  publicOnly?: boolean;
 }
 
 export interface RunPatch {
