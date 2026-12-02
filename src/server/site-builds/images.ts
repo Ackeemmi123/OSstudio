@@ -95,6 +95,24 @@ export function pictureWidths(width: number): number[] {
 }
 
 /**
+ * Whether the picture step can read a file as one still picture, to its last pixel: false for everything
+ * `webpPictures` would refuse (bytes that are not picture data inside a JPEG's or a PNG's outer structure, a file
+ * that is cut off, an animation). For checking an upload before it is stored. Throws only when sharp itself is missing.
+ */
+export async function readablePicture(body: Uint8Array): Promise<boolean> {
+  const { default: sharp } = await import("sharp");
+  try {
+    const meta = await sharp(body, { failOn: "error", limitInputPixels: MAX_PIXELS }).metadata();
+    if (!meta.width || !meta.height || (meta.pages ?? 1) > 1) return false;
+    // Decoded all the way, as a build does; only a thumbnail is written.
+    await sharp(body, { failOn: "error", limitInputPixels: MAX_PIXELS }).timeout({ seconds: 20 }).autoOrient().resize({ width: 64, withoutEnlargement: true }).webp({ effort: 0 }).toBuffer();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The picture as WebP at each width. Transparency is kept. A PNG is written
  * without loss when that is also the smaller file (logos, drawings), otherwise
  * as a photograph. Throws when the file cannot be read as one still picture.

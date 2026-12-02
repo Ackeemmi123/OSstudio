@@ -71,7 +71,7 @@ export interface NewPhoto {
   agreed: boolean;
 }
 
-export type PhotoRefusal = "signed_out" | "type" | "too_large" | "dimensions" | "description" | "characters" | "consent" | "limit" | "failed";
+export type PhotoRefusal = "signed_out" | "type" | "unreadable" | "too_large" | "dimensions" | "description" | "characters" | "consent" | "limit" | "failed";
 
 /** The database is not ready for the client app (its migrations are not applied): treated like the app being off. */
 export class ClientAppNotReady extends Error {}

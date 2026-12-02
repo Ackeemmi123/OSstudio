@@ -3,8 +3,12 @@
  * anything is stored: a well-formed JPEG, PNG or WebP (the file name and
  * the type the browser declares are never trusted), at most 3 MB, between
  * 200 and 2560 pixels a side. The same reader the studio's own uploads go
- * through (src/lib/site-assets/inspect.ts). The site's image formats are
- * made from it when the site is built (src/server/site-builds/images.ts).
+ * through (src/lib/site-assets/inspect.ts). That reader looks at a file's
+ * outer structure only, so the store then has the picture step read the
+ * whole picture (`readablePicture`), and refuses what it cannot read. The
+ * site's image formats are made from the photo when the site is built
+ * (src/server/site-builds/images.ts); a build leaves out a photo it cannot
+ * read, and never publishes one as uploaded.
  */
 import { createHash } from "node:crypto";
 import { inspectImage } from "@/lib/site-assets/inspect";

@@ -16,6 +16,7 @@ import { agentModel, aiMonthlyBudget, formMailConfig, publishConfig, serverSupab
 import { sendWithResend } from "@/server/publish/forms";
 import { Vercel } from "@/server/publish/vercel";
 import { buildSite, type BuildDeps } from "@/server/site-builds/build";
+import { readablePicture } from "@/server/site-builds/images";
 import { DOCUMENT_BUCKET } from "@/server/site-documents/upload";
 import { clientAppEnabled, clientAppTestFolder } from "./config";
 import { ClientAppNotReady, type ClientAppState, type ClientAppStore, type CodeRequest } from "./contract";
@@ -195,6 +196,14 @@ export function clientAppStore(): ClientAppStore | null {
     addPhoto: async (token, photo) => {
       const checked = checkPhoto(photo);
       if (!checked.ok) return checked;
+      // checkPhoto reads the file's outer structure. The picture step reads the picture itself: what it cannot read is
+      // not stored, so it can never be asked for by a build.
+      const readable = await readablePicture(photo.bytes).catch((error) => {
+        console.error("[client-app] The picture step is not available, so no photo can be taken", error);
+        return null;
+      });
+      if (readable === null) return { ok: false, reason: "failed" };
+      if (!readable) return { ok: false, reason: "unreadable" };
       const id = randomUUID();
       const { data, error } = await db.rpc("client_add_photo", { p_token: token, p_photo: { id, ...checked.measured, description: photo.description, consent: photo.consent, agreed: photo.agreed } });
       if (notReady(error)) throw new ClientAppNotReady();

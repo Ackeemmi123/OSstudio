@@ -318,10 +318,9 @@ export async function buildSite(input: BuildInput, deps: BuildDeps): Promise<Bui
         for (const variant of variants) if (variant !== (variants.findLast((entry) => entry.width <= PHONE_WIDTH) ?? variants[0])) beyondPhone.add(variant.path);
         clientPictures[id] = { path: variants[variants.length - 1].path, width: made.width, height: made.height, variants, ...(made.color ? { color: made.color } : {}) };
       } catch {
-        const path = `img/${name}.${EXTENSIONS[photo.mimeType] ?? "bin"}`;
-        files.push({ path, body, contentType: photo.mimeType });
-        clientPictures[id] = { path, width: photo.width, height: photo.height, variants: [] };
-        checks.push({ level: "warning", message: "A photo from the client app could not be made smaller for the web, so it is used as uploaded." });
+        // Never "as uploaded", unlike the studio's own images: what the picture step cannot read may be anything at all
+        // under a picture's name, and a real photo would keep its location and camera data. Its place is shown without it.
+        checks.push({ level: "warning", message: "A photo from the client app could not be read as a picture, so it was left out and its place is shown without it." });
       }
     }
   }

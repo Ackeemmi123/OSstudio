@@ -9,7 +9,7 @@ import type { ClientOffer } from "@/lib/client-app/offers";
 import { checkOffers, checkProducts, photoAssetId } from "@/lib/client-app/offers";
 import { readShopify, variantsFromProductsJson } from "@/lib/client-app/shopify";
 import { PRODUCTS_JSON, shopSpec, shopifyFetch, TEST_SHOP_DOMAIN } from "@/lib/client-app/shopify.fixtures";
-import { jpegImage } from "@/lib/site-assets/test-images";
+import { jpegImage, pngImage } from "@/lib/site-assets/test-images";
 import type { SiteSpec } from "@/lib/site-spec/schema";
 import { briefClient, companySpecInTwoLanguages, completeSpec } from "@/lib/site-spec/test-helpers";
 import { buildSite, type BuildDeps } from "./build";
@@ -20,8 +20,8 @@ const PHOTO = "22222222-2222-4222-8222-222222222222";
 const deps = (now: string): BuildDeps => ({
   images: async () => [],
   download: async () => new Uint8Array([1, 2, 3]),
-  clientPhotos: async (ids) => ids.filter((id) => id === PHOTO).map((id) => ({ id, storagePath: `s/c/${id}.jpg`, mimeType: "image/jpeg", width: 640, height: 480 })),
-  downloadClientPhoto: async () => jpegImage(640, 480),
+  clientPhotos: async (ids) => ids.filter((id) => id === PHOTO).map((id) => ({ id, storagePath: `s/c/${id}.png`, mimeType: "image/png", width: 640, height: 480 })),
+  downloadClientPhoto: async () => pngImage(640, 480),
   now: () => new Date(now),
   font: (name: string) => new TextEncoder().encode(name),
 });
@@ -77,9 +77,21 @@ describe("a company site with the client's offers", () => {
     // Only on the home page, and the stylesheet has the offers' rules.
     expect(text(site, "kontakt/index.html")).not.toContain("Lussekatter");
     expect(text(site, "site.css")).toContain(".offer-list");
-    // The test picture is too small a file for the WebP step, so it goes in as uploaded; a real photo becomes WebP at several widths.
-    expect(site.files.some((file) => file.path.startsWith(`img/${photoAssetId(PHOTO)}`))).toBe(true);
+    // The photo is on the site as WebP made by the picture step, at its widths, and never as the uploaded file.
+    const pictures = site.files.filter((file) => file.path.startsWith(`img/${photoAssetId(PHOTO)}`)).map((file) => file.path);
+    expect(pictures).toEqual([256, 480, 640].map((width) => `img/${photoAssetId(PHOTO)}-${width}.webp`));
+    expect(sv).toContain(`img/${photoAssetId(PHOTO)}-640.webp`);
     expect(site.checks.filter((check) => check.level === "error")).toEqual([]);
+  });
+
+  it("leaves out a photo the picture step cannot read, says so, and still shows the offer", async () => {
+    // A JPEG's outer structure with no picture in it: the upload check's reader takes it, the picture step does not.
+    const site = await buildSite({ studioId, specVersion: 2, spec: company(), production, clientContent: { offers } }, { ...deps("2026-12-02T10:00:00Z"), downloadClientPhoto: async () => jpegImage(640, 480) });
+    expect(site.files.filter((file) => file.path.includes(photoAssetId(PHOTO)))).toEqual([]);
+    expect(everything(site)).not.toContain(photoAssetId(PHOTO));
+    expect(text(site, "index.html")).toContain("Lussekatter hela veckan");
+    expect(text(site, "index.html")).not.toContain("Lussekatter på en plåt");
+    expect(site.checks).toContainEqual({ level: "warning", message: "A photo from the client app could not be read as a picture, so it was left out and its place is shown without it." });
   });
 
   it("drops an offer after its last day, and everything about offers after the last one", async () => {

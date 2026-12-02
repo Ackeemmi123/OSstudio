@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { SupabaseRepository } from "@/lib/data/supabase-repository";
-import { jpegImage } from "@/lib/site-assets/test-images";
+import { pngImage } from "@/lib/site-assets/test-images";
 import { companySpecInTwoLanguages } from "@/lib/site-spec/test-helpers";
 import { signIn } from "./helpers";
 import { appFetch, fixture, localSupabase, signedInClient } from "./supabase";
@@ -163,7 +163,7 @@ test("a client adds an offer with a photo, sees the translation, publishes, shar
   await expect(app.getByText("Write in Swedish.")).toBeVisible();
   await app.getByLabel("Title").fill("Lussekatter hela veckan");
   await app.getByLabel("Short text").fill("Nybakade varje morgon.");
-  await app.locator('input[type="file"]').setInputFiles({ name: "lussekatter.jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpegImage()) });
+  await app.locator('input[type="file"]').setInputFiles({ name: "lussekatter.png", mimeType: "image/png", buffer: Buffer.from(pngImage(640, 480)) });
   await app.getByLabel("What does the photo show?").fill("Lussekatter på en plåt");
   await app.getByLabel("I have the right to use this photo, and the people in it agreed.").check();
   await app.getByRole("button", { name: "Translate and preview" }).click();

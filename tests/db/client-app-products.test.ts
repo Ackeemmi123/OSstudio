@@ -13,7 +13,7 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { todayInFinland } from "@/lib/client-app/hours";
 import { META_JSON, PRODUCTS_JSON, shopSpec, TEST_SHOP_DOMAIN } from "@/lib/client-app/shopify.fixtures";
-import { jpegImage } from "@/lib/site-assets/test-images";
+import { pngImage } from "@/lib/site-assets/test-images";
 import { handleClientApp, SESSION_COOKIE } from "@/server/client-app/app";
 import { clientAppStore } from "@/server/client-app/store";
 import { admin, createStudio, createUser, repositoryFor, type TestUser } from "./helpers";
@@ -111,7 +111,7 @@ describe("the Products screen", () => {
   });
 
   it("puts the client's own text and photo on the product's page, after a look at it", async () => {
-    const preview = await app("POST", "products/preview", { cookie, form: { id: "p1", text: "Veckans ljusrost, rostad i tisdags.", file: new File([Buffer.from(jpegImage())], "kaffe.jpg", { type: "image/jpeg" }), description: "En påse kaffe", consent: "1" } });
+    const preview = await app("POST", "products/preview", { cookie, form: { id: "p1", text: "Veckans ljusrost, rostad i tisdags.", file: new File([Buffer.from(pngImage(640, 480))], "kaffe.png", { type: "image/png" }), description: "En påse kaffe", consent: "1" } });
     expect(preview.status).toBe(200);
     const page = await preview.text();
     expect(page).toContain("Kontrollera före publicering");

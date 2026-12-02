@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ClientOffer } from "@/lib/client-app/offers";
 import { todayInFinland } from "@/lib/client-app/hours";
-import { jpegImage, SPOOFED_SVG } from "@/lib/site-assets/test-images";
+import { jpegImage, pngImage, SPOOFED_SVG } from "@/lib/site-assets/test-images";
 import { handleClientApp, SESSION_COOKIE } from "@/server/client-app/app";
 import { clientAppStore } from "@/server/client-app/store";
 import { admin, anonClient, createStudio, createUser, type TestUser } from "./helpers";
@@ -234,12 +234,18 @@ describe("the checks on offers, product notes and photos cannot be skipped", () 
     const photo = { declaredType: "image/jpeg", description: "Pullia", consent: CONSENT, agreed: true };
     expect(await store.addPhoto(token, { ...photo, bytes: SPOOFED_SVG })).toEqual({ ok: false, reason: "type" });
     expect(await store.addPhoto(token, { ...photo, bytes: new TextEncoder().encode("<html><script>alert(1)</script></html>") })).toEqual({ ok: false, reason: "type" });
+    // A JPEG's outer structure with no picture inside passes the reader of structure; the picture step cannot read it, so it is not stored.
+    expect(await store.addPhoto(token, { ...photo, bytes: jpegImage() })).toEqual({ ok: false, reason: "unreadable" });
+    expect((await rows<{ n: number }>("select count(*)::int as n from public.client_photos where client_id = $1", [client.clientId]))[0].n).toBe(1);
     expect(await store.addPhoto(token, { ...photo, declaredType: "image/png", bytes: jpegImage() })).toEqual({ ok: false, reason: "type" });
     expect(await store.addPhoto(token, { ...photo, bytes: new Uint8Array(3 * 1024 * 1024 + 1) })).toEqual({ ok: false, reason: "too_large" });
     expect(await store.addPhoto(token, { ...photo, bytes: jpegImage(100, 100) })).toEqual({ ok: false, reason: "dimensions" });
     expect(await store.addPhoto(token, { ...photo, bytes: jpegImage(), agreed: false })).toEqual({ ok: false, reason: "consent" });
     expect(await store.addPhoto(token, { ...photo, bytes: jpegImage(), description: "" })).toEqual({ ok: false, reason: "description" });
     expect((await rows<{ n: number }>("select count(*)::int as n from public.client_photos where client_id = $1", [client.clientId]))[0].n).toBe(1);
+    // A real picture is stored.
+    expect(await store.addPhoto(token, { ...photo, declaredType: "image/png", bytes: pngImage(640, 480) })).toMatchObject({ ok: true });
+    expect((await rows<{ n: number }>("select count(*)::int as n from public.client_photos where client_id = $1", [client.clientId]))[0].n).toBe(2);
   });
 
   it("keeps the other kinds of content when one is changed, and Undo puts back exactly what was", async () => {
@@ -362,7 +368,7 @@ describe("an offer with a photo, through the app's own request handler", () => {
   let offerId = "";
   let photoId = "";
   it("shows the translation before publishing, then publishes in both languages with the photo", async () => {
-    const preview = await app("POST", "offers/preview", { cookie, form: offerForm({ file: new File([Buffer.from(jpegImage())], "kuva.jpg", { type: "image/jpeg" }), description: "Laskiaispullia tarjottimella", consent: "1" }) });
+    const preview = await app("POST", "offers/preview", { cookie, form: offerForm({ file: new File([Buffer.from(pngImage(640, 480))], "kuva.png", { type: "image/png" }), description: "Laskiaispullia tarjottimella", consent: "1" }) });
     expect(preview.status).toBe(200);
     const page = await preview.text();
     expect(page).toContain("Tarkista ennen julkaisua");
@@ -403,7 +409,7 @@ describe("an offer with a photo, through the app's own request handler", () => {
   it("serves a photo to its own client only", async () => {
     const mine = await app("GET", `photo/${photoId}`, { cookie });
     expect(mine.status).toBe(200);
-    expect(mine.headers.get("content-type")).toBe("image/jpeg");
+    expect(mine.headers.get("content-type")).toBe("image/png");
     expect((await app("GET", `photo/${photoId}`, { cookie: otherCookie })).status).toBe(404);
     expect(await (await app("GET", `photo/${photoId}`)).text()).not.toContain("JFIF");
     // Nor can the other client publish an offer with it by sending its id.

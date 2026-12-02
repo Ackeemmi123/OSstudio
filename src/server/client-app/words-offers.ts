@@ -46,7 +46,7 @@ export interface OfferWords {
   photoDescription: string;
   photoDescriptionHint: string;
   photoConsent: string;
-  photoProblems: Record<"type" | "too_large" | "dimensions" | "description" | "characters" | "consent" | "limit" | "failed", string>;
+  photoProblems: Record<"type" | "unreadable" | "too_large" | "dimensions" | "description" | "characters" | "consent" | "limit" | "failed", string>;
   photoAlt: (description: string) => string;
   // Share
   shareTitle: string;
@@ -100,6 +100,7 @@ export const OFFER_WORDS: Record<AppLocale, OfferWords> = {
     photoConsent: "Minulla on oikeus käyttää tätä kuvaa, ja kuvassa näkyvät ihmiset ovat antaneet luvan.",
     photoProblems: {
       type: "Tiedosto ei ole kuva. Valitse JPEG-, PNG- tai WebP-kuva.",
+      unreadable: "Kuvaa ei voitu lukea, joten sitä ei tallennettu. Valitse toinen kuva tai tallenna tämä uudelleen JPEG-kuvana.",
       too_large: "Kuva on liian suuri. Suurin koko on 3 Mt.",
       dimensions: "Kuvan pitää olla vähintään 200 ja enintään 2560 kuvapistettä leveä ja korkea.",
       description: "Kerro lyhyesti, mitä kuvassa on (enintään 160 merkkiä).",
@@ -174,6 +175,7 @@ export const OFFER_WORDS: Record<AppLocale, OfferWords> = {
     photoConsent: "Jag har rätt att använda den här bilden, och personerna på bilden har gett sitt tillstånd.",
     photoProblems: {
       type: "Filen är inte en bild. Välj en bild i JPEG, PNG eller WebP.",
+      unreadable: "Bilden gick inte att läsa, så den sparades inte. Välj en annan bild eller spara den här på nytt som JPEG.",
       too_large: "Bilden är för stor. Den får vara högst 3 MB.",
       dimensions: "Bilden ska vara minst 200 och högst 2560 bildpunkter bred och hög.",
       description: "Berätta kort vad bilden visar (högst 160 tecken).",
@@ -248,6 +250,7 @@ export const OFFER_WORDS: Record<AppLocale, OfferWords> = {
     photoConsent: "I have the right to use this photo, and the people in it agreed.",
     photoProblems: {
       type: "The file is not an image. Choose a JPEG, PNG or WebP image.",
+      unreadable: "The photo could not be read, so it was not saved. Choose another photo, or save this one again as a JPEG.",
       too_large: "The photo is too large. It can be at most 3 MB.",
       dimensions: "The photo must be at least 200 and at most 2560 pixels wide and high.",
       description: "Say briefly what the photo shows (at most 160 characters).",
