@@ -29,6 +29,8 @@ export function STYLES(spec: SiteSpec): string {
 body{margin:0;background:var(--bg);color:var(--ink);font:var(--bw) 17px/1.6 var(--body)}
 a{color:var(--primary);text-underline-offset:3px}a:hover{color:var(--accent)}
 :focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+/* On the dark band and footer the focus ring is white, like their words: the primary colour there is too close to the background (WCAG 1.4.11, 2.4.7). */
+.band :focus-visible,.foot :focus-visible{outline-color:#fff}
 img{max-width:100%;height:auto;display:block}
 h1,h2,h3,summary,label,.btn,.nav,.brand,.when,.date,.role,.dl,dt{font-family:var(--head)}
 h1,h2,h3{font-weight:var(--hw);letter-spacing:-.01em;line-height:1.2;overflow-wrap:break-word;hyphens:auto}
@@ -68,6 +70,13 @@ html{scroll-padding-top:88px}
 .bar{gap:10px}.brand{min-width:0}
 .btn.top-cta{display:flex;align-items:center;flex:0 0 auto;max-width:42vw;min-height:44px;padding:4px 14px;line-height:1.15;text-wrap:balance}
 .langs+.top-cta{margin-left:0}}
+/* WCAG 1.4.10 on a phone: the header's items never run over each other or past the screen. The site's name
+   breaks its long words; the links to the other languages move into the open menu below 481 px, and the main
+   action too below 361 px (the menu's own copy of it shows instead). */
+.brand span{overflow-wrap:break-word;hyphens:auto;min-width:0}
+.menu nav a.menu-lang{display:none}
+@media (max-width:480px){.bar>.langs{display:none}.menu nav a.menu-lang{display:block;border-top:1px solid var(--line)}.langs+.top-cta,.top-cta{margin-left:auto}}
+@media (max-width:360px){.btn.top-cta{display:none}.menu nav a.btn{display:block}.menu{margin-left:auto}}
 .hero{padding:var(--space) 0;border-bottom:1px solid var(--line)}
 .hero.has-media .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}
 .hero-media{width:100%;max-width:520px;margin-left:auto}

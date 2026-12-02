@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { handleContact, resendSender } from "./contact.mjs";
+import { accessibilityReplyBy, handleContact, resendSender } from "./contact.mjs";
 import { pack } from "./pack.mjs";
 
 const env = { CONTACT_TO: "client@example.fi", CONTACT_FROM: "site@example.fi", RESEND_API_KEY: "test" };
@@ -17,6 +17,21 @@ describe("the contact form", () => {
     expect(mail.reply_to).toBe("maija@example.fi");
     expect(mail.text).toContain("Vesivahinko keittiössä.");
     expect(mail.text).toContain("040 000 0000");
+  });
+
+  it("tells the client by which day accessibility feedback must be answered: 14 days, in Helsinki", async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    // 1.12.2026 at 23:30 in Helsinki is still 21:30 in UTC: the day counted from is the one in Helsinki.
+    expect(await handleContact({ ...good, form: "accessibility" }, env, send, Date.parse("2026-12-01T21:30:00Z"))).toBe("/sent/");
+    const mail = send.mock.calls[0][0];
+    expect(mail.subject).toBe("Saavutettavuuspalaute, vastaa viimeistään 15.12.2026 / Tillgänglighetsrespons, svara senast 15.12.2026");
+    expect(mail.text).toMatch(/^Saavutettavuuspalaute .* 14 päivän kuluessa: vastaa viimeistään 15\.12\.2026\.\nTillgänglighetsrespons .* 14 dagar: svara senast 15\.12\.2026\.\n\nNimi \/ Name: Maija/);
+    expect(mail.reply_to).toBe("maija@example.fi");
+    expect(accessibilityReplyBy(Date.parse("2026-12-01T22:30:00Z"))).toBe("2026-12-16");
+    expect(accessibilityReplyBy(Date.parse("2027-03-20T10:00:00Z"))).toBe("2027-04-03");
+    // Any other form is a plain message, as before.
+    await handleContact({ ...good, form: "message" }, env, send);
+    expect(send.mock.calls[1][0].subject).toBe("Verkkosivujen viesti: Maija Meikäläinen");
   });
 
   it("sends nothing for a filled spam trap, but looks as if it did", async () => {
