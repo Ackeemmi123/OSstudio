@@ -215,10 +215,13 @@ Part 2 adds: `src/server/site-builds/client-offers.test.ts` (both designs,
 the unchanged build, a fixed clock for the last day and for "sold out
 today", the checks, the Shopify read), `src/server/client-app/translate.test.ts`
 (what a translation may add, the agent's checks, the check again at
-publish), and `tests/db/client-app-offers.test.ts` (two clients kept
+publish), `src/server/client-app/screens.test.ts` (the script parses,
+labels, escaping), `tests/db/client-app-offers.test.ts` (two clients kept
 apart, the checks in the database, photos and their confirmation, the
 limits, anonymising, and an offer with a photo through the request handler:
-preview, publish, Share, a refused translation, Undo).
+preview, publish, Share, a refused translation, Undo),
+`tests/db/client-app-products.test.ts` (the Products screen and the shop
+read) and `tests/db/client-app-refresh.test.ts` (the nightly rebuild).
 
 - Unit (`npx vitest run`): `src/lib/client-app/hours.test.ts` (checks and
   wording), `src/server/site-builds/client-hours.test.ts` (both designs),
@@ -440,10 +443,17 @@ such a site the next time its dated content passes.
 1. **A real shop.** The Shopify read has only run against hand-written
    fixtures (above). Try it against a development store before a client
    relies on it.
-2. **The end-to-end test** (`tests/e2e/client-app.spec.ts`) does not cover
-   offers yet. The same walk is tested through the app's request handler in
-   `tests/db/client-app-offers.test.ts` and `client-app-products.test.ts`,
-   without a browser.
+2. **Run what could not be run where it was written** (a machine without
+   Docker, so no local Supabase):
+   - the end-to-end test of an offer in `tests/e2e/client-app.spec.ts` has
+     never run; CI is its first run;
+   - the database tests ran on a plain Postgres through a stand-in for
+     supabase-js, which has no Storage rules, so "the photos' files are
+     closed to everyone but the server" in
+     `tests/db/client-app-offers.test.ts` has never passed anywhere yet;
+   - the screens were not opened in a browser. A test parses the page's
+     script and checks labels, but nobody has looked at the Offers and
+     Products screens or run axe on them.
 3. **People is still its own screen,** so a shop client's owner has six
    (sign-in, Home, Opening hours, Offers, Products, People). Fold it into
    Home to keep to five.

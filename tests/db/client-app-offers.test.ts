@@ -142,6 +142,22 @@ describe("one client never sees or changes another's", () => {
   });
 });
 
+describe("the photos' files", () => {
+  // Storage's own rules are Supabase's: this one runs against the real stack (CI), not against a plain Postgres.
+  it("are closed to everyone but the server: no person uploads, reads or lists them", async () => {
+    const photo = await addPhoto(rantalaToken);
+    const file = `${studio}/${rantala.clientId}/${photo.id}.jpg`;
+    expect((await admin.storage.from("client-photos").upload(file, Buffer.from(jpegImage()), { contentType: "image/jpeg" })).error).toBeNull();
+    for (const client of [anonClient(), owner.client, stranger.client]) {
+      expect((await client.storage.from("client-photos").upload(`${studio}/${rantala.clientId}/${randomUUID()}.jpg`, Buffer.from(jpegImage()), { contentType: "image/jpeg" })).error).not.toBeNull();
+      expect((await client.storage.from("client-photos").download(file)).error).not.toBeNull();
+      expect((await client.storage.from("client-photos").list(`${studio}/${rantala.clientId}`)).data ?? []).toEqual([]);
+      expect((await client.storage.from("client-photos").remove([file])).data ?? []).toEqual([]);
+    }
+    expect((await admin.storage.from("client-photos").download(file)).error).toBeNull();
+  });
+});
+
 describe("the checks on offers, product notes and photos cannot be skipped", () => {
   let client: TestClient;
   let token: string;

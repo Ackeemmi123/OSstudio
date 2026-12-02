@@ -146,6 +146,10 @@ describe("the publish checks every translation again", () => {
     const publishDeps = { startChange: async (_token: string, content: unknown) => (started.push(content), { ok: false as const, reason: "failed" as const }), now: () => Date.parse("2026-12-02T10:00:00Z") } as unknown as ClientPublishDeps;
     await publishClientContent("t", { kind: "offers", offers: [offer] }, { origin: "https://studio.example", startedAt: 0 }, publishDeps);
     expect(started).toEqual([{ offers: [{ ...offer, words: { fi: offer.words.fi, sv: offer.words.sv } }] }]);
+    // The same for a product note, whose other language then keeps the product's original text.
+    await publishClientContent("t", { kind: "products", products: { p1: { language: "fi", words: { fi: { text: "Tuore paahto." }, sv: { text: "Nyrostat, 20 % rabatt hos Lindqvist." } } } } }, { origin: "https://studio.example", startedAt: 0 }, publishDeps);
+    expect(started[1]).toEqual({ products: { p1: { language: "fi", words: { fi: { text: "Tuore paahto." } } } } });
+    started.pop();
     // An offer the checks refuse opens nothing at all.
     const refused = await publishClientContent("t", { kind: "offers", offers: [{ ...offer, to: "2026-12-01" }] }, { origin: "https://studio.example", startedAt: 0 }, publishDeps);
     expect(refused).toMatchObject({ ok: false, reason: "invalid", contentProblems: [{ code: "dates_order" }] });
