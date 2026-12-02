@@ -261,8 +261,15 @@ const DATE_TIME: Record<AppLocale, Intl.DateTimeFormat> = {
   en: new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Helsinki", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
 };
 
-function refusal(w: Words, reason: string | undefined): string {
-  return reason && reason in w.refusals ? w.refusals[reason as keyof Words["refusals"]] : "";
+/**
+ * The sentence for why something was not published, or "" for a reason that is not one of ours. The reason may come
+ * straight from a link (?refused=…), so it is looked up among the refusals' own names only: `in` would also find what
+ * every object inherits ("constructor", "toString"), and hand back a function where a sentence belongs.
+ */
+export function refusal(w: Words, reason: string | undefined): string {
+  if (!reason || !Object.hasOwn(w.refusals, reason)) return "";
+  const sentence = w.refusals[reason as keyof Words["refusals"]];
+  return typeof sentence === "string" ? sentence : "";
 }
 
 export function homePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; today: string; done?: "published" | "undone"; refused?: string; iPhone: boolean }): string {

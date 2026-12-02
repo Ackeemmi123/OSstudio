@@ -11,7 +11,7 @@
 import { datesText } from "@/lib/client-app/hours";
 import { MAX_OFFERS, MAX_OFFER_TEXT, MAX_OFFER_TITLE, MAX_PHOTO_DESCRIPTION, checkOffers, withoutEndedOffers, type ClientOffer, type ContentLocale, type ContentProblem, type OfferWords as OfferTexts } from "@/lib/client-app/offers";
 import type { ClientAppState } from "./contract";
-import { escapeHtml as e, shell } from "./pages";
+import { escapeHtml as e, refusal, shell } from "./pages";
 import type { Translated } from "./translate";
 import { OFFER_WORDS } from "./words-offers";
 import { WORDS, type AppLocale } from "./words";
@@ -142,7 +142,7 @@ export function offersPage(input: OffersPageInput): string {
   const canPublish = Boolean(site) && state.publishingEnabled;
   const problems = input.problems ?? [];
   const problem = problems.length ? (o.problems[problems[0].code] ?? o.problems.shape) : "";
-  const refused = input.refused === "translation_limit" ? o.translationLimit : input.refused && input.refused in w.refusals ? w.refusals[input.refused as keyof typeof w.refusals] : "";
+  const refused = input.refused === "translation_limit" ? o.translationLimit : refusal(w, input.refused);
   const dates = (offer: { from: string; to: string }) => datesText(offer.from, offer.to, locale);
 
   const shared = input.share ? current.find((offer) => offer.id === input.share) : undefined;

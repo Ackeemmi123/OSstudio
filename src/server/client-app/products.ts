@@ -12,7 +12,7 @@ import { shopReadFrom, type ShopRead } from "@/lib/client-app/shopify";
 import { eurosText } from "@/lib/site-spec/shop";
 import type { ClientAppState } from "./contract";
 import { writingLanguage } from "./offers";
-import { escapeHtml as e, shell } from "./pages";
+import { escapeHtml as e, refusal, shell } from "./pages";
 import type { Translated } from "./translate";
 import { OFFER_WORDS } from "./words-offers";
 import { PRODUCT_WORDS } from "./words-products";
@@ -158,7 +158,7 @@ export function productsPage(input: ProductsPageInput): string {
   const usable = read && read.domain === site?.shop?.domain ? read : null;
   const problems = input.problems ?? [];
   const problem = problems.length ? (o.problems[problems[0].code] ?? o.problems.shape) : "";
-  const refused = input.refused === "translation_limit" ? o.translationLimit : input.refused && input.refused in w.refusals ? w.refusals[input.refused as keyof typeof w.refusals] : "";
+  const refused = input.refused === "translation_limit" ? o.translationLimit : refusal(w, input.refused);
   const done = input.done === "sold_out" ? p.markedSoldOut : input.done === "back" ? p.markedBack : input.done === "published" ? p.published : "";
 
   const shared = input.share ? products.find((product) => product.id === input.share) : undefined;
