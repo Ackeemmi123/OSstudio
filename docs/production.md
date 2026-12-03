@@ -177,7 +177,19 @@ monthly cap `STUDIO_AI_MONTHLY_BUDGET_USD` ([ai.md](ai.md)). Before turning it o
 
 ## Content-Security-Policy proposal
 
-Not applied. Try it first as `Content-Security-Policy-Report-Only` on
+**Review links (/s/<token>) run sandboxed** (applied 3 Dec 2026). They get
+`frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups
+allow-popups-to-escape-sandbox allow-downloads`. Without `allow-same-origin`
+a draft has an opaque origin. Nothing in a design, or in a client's words,
+can reach Studio OS's pages, its storage or a signed-in member's session on
+the same address.
+- The review bar's calls to `/api/site-reviews/<token>`, and the draft's own
+  fonts, carry `Origin: null`. Those routes, and only they, answer that
+  origin, with no credentials. The send route is not one of them.
+- In the sandbox the review bar cannot remember a reviewer's name between
+  pages, because `localStorage` is closed to it. It already caught that error.
+
+For the rest of Studio OS the proposal below is not applied. Try it first as `Content-Security-Policy-Report-Only` on
 staging, click through every page, then switch:
 
 ```

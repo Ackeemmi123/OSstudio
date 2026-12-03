@@ -1,5 +1,18 @@
 import type { NextConfig } from "next";
 
+/** What a review page (/s/<token>) may still do in its sandbox: run its scripts, send its forms, open links in a new tab, download. */
+const REVIEW_PAGE_SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads";
+/** A sandboxed page's origin, as its requests name it (src/server/site-reviews/cors.ts). */
+const REVIEW_PAGE_ORIGIN = "null";
+/** The review API's routes for one link's token (32 to 64 characters, as the token is), and what they let a review page do. */
+const REVIEW_API_PATHS = ["/api/site-reviews/:token([A-Za-z0-9_-]{32,64})", "/api/site-reviews/:token([A-Za-z0-9_-]{32,64})/:part(comments|approval|answers)"];
+const REVIEW_API_CORS = [
+  { key: "Access-Control-Allow-Origin", value: REVIEW_PAGE_ORIGIN },
+  { key: "Access-Control-Allow-Methods", value: "GET, POST" },
+  { key: "Access-Control-Allow-Headers", value: "content-type" },
+  { key: "Access-Control-Max-Age", value: "600" },
+];
+
 const nextConfig: NextConfig = {
   // End-to-end tests build the app twice (Supabase and local demo) side by side.
   distDir: process.env.STUDIO_DIST_DIR || ".next",
@@ -30,14 +43,21 @@ const nextConfig: NextConfig = {
         ],
       },
       // A client's draft (/s/<token>) may be shown inside Studio OS itself, in the client's portal,
-      // never in another site.
+      // never in another site. It runs in a sandbox: without allow-same-origin it has an opaque origin,
+      // so nothing in a design, or in a client's words, can reach Studio OS's pages, storage or a
+      // signed-in member's session on this same address. Its own fonts are fetched from that opaque
+      // origin ("Origin: null"), so they say it may.
       {
         source: "/s/:path*",
         headers: [
-          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "Content-Security-Policy", value: `frame-ancestors 'self'; ${REVIEW_PAGE_SANDBOX}` },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Access-Control-Allow-Origin", value: REVIEW_PAGE_ORIGIN },
         ],
       },
+      // The review bar on those pages calls the review API from the opaque origin. Only the token's own
+      // routes, never /api/site-reviews/send, which a signed-in member calls with their session.
+      ...REVIEW_API_PATHS.map((source) => ({ source, headers: [...REVIEW_API_CORS] })),
     ];
   },
   // Sections folded into Today and the client workspace in the simplified layout.
