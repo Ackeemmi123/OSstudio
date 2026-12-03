@@ -99,7 +99,7 @@ describe("inviting an address that signs in to another client", () => {
     const boss = await clientOwner(owner, mine);
     const own = await post("people/invite", boss.token, { email: boss.email });
     expect(own.status).toBe(400);
-    expect(await own.text()).toContain("That address already has access.");
+    expect(await own.text()).toContain("That address already has access to the app. Enter someone else&#39;s address.");
     const staff = await clientStaff(boss.token);
     expect((await invite(boss.token, address("second"))).error).toMatchObject({ code: "23505", details: "staff_exists" });
     expect((await post("people/invite", boss.token, { email: address("second") })).status).toBe(400);

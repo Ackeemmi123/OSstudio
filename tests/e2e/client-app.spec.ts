@@ -174,7 +174,9 @@ test("a client adds an offer with a photo, sees the translation, publishes, shar
   await expect(app.getByText("Translation: Finnish")).toBeVisible();
   await expect(app.getByText("Finnish: Lussekatter hela veckan")).toBeVisible();
   expect(publishedPageOrEmpty(bakery.hostingProject, "index.html")).not.toContain("Lussekatter");
-  await app.getByRole("button", { name: "Publish", exact: true }).click();
+  // The preview is its own step: the way back to the form is at the top, and the one action is at the bottom.
+  await expect(app.getByRole("button", { name: "Change the text" })).toBeVisible();
+  await app.getByRole("button", { name: "Looks good, publish", exact: true }).click();
   await expect(app).toHaveURL(/\/app\/offers\?done=published&share=[0-9a-f-]{36}$/, { timeout: 90_000 });
   await expect(app.getByText("Published. It now shows on your site's home page.")).toBeVisible();
 
@@ -260,7 +262,9 @@ test("a café writes today's lunch, sees the translation, publishes it in both l
   await expect(app.getByRole("heading", { name: "Check before publishing" })).toBeVisible();
   await expect(app.getByText(/Finnish: Laxsoppa/).first()).toBeVisible();
   expect(publishedPages(cafe.hostingProject, "")).not.toContain("Laxsoppa");
-  await app.getByRole("button", { name: "Publish", exact: true }).click();
+  // The diet marks are chips that say what each means, in the app's language.
+  await expect(app.locator(".chip").first()).toHaveText("L lactose-free");
+  await app.getByRole("button", { name: "Looks good, publish", exact: true }).click();
   await expect(app).toHaveURL(/\/app\/lunch\?done=published$/, { timeout: 90_000 });
   await expect(app.getByText("Published. The lunch menu is now on your site.")).toBeVisible();
 

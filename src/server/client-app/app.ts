@@ -474,7 +474,10 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     let formValues = lunchFormFrom(form, written, today, state.lunch);
     if (path === "lunch/edit") return lunchScreen({ form: formValues });
     // "Kopioi maanantain ruoat" without the page's script: the form comes back with the dishes added, and that day's field focused.
-    if (path === "lunch/copy") return lunchScreen({ form: withDayCopied(formValues, field("copy")), focus: field("copy") });
+    if (path === "lunch/copy") {
+      const copied = withDayCopied(formValues, field("copy"));
+      return lunchScreen({ form: copied, ...(copied !== formValues ? { focus: field("copy") } : {}) });
+    }
     if (path === "lunch/preview") {
       // The preview's one-tap fix: marks written in small letters, written again in capitals.
       if (field("fix") === "marks") formValues = withMarksFixed(formValues);
