@@ -82,7 +82,11 @@ export const JOURNEY_SCRIPT = `
     if(disable)form.querySelectorAll('button').forEach(function(button){button.disabled=true;});
   });});}
   wire(document,false);
-  document.querySelectorAll('form[action="/app/sign-out"]').forEach(function(form){form.addEventListener('submit',forget);});
+  // Only for the person signed in: forgotten on signing out, and on any page without a session (another person on
+  // this phone signs in through such a page, so never finds it).
+  var out=document.querySelectorAll('form[action="/app/sign-out"]');
+  if(!out.length)forget();
+  out.forEach(function(form){form.addEventListener('submit',forget);});
   function settle(root){
     if(root.querySelector('[data-journey="live"]')){forget();return;}
     var retry=root.querySelector('form[data-retry="typed"]');if(!retry)return;

@@ -112,8 +112,9 @@ export function journeyOf(state: ClientAppState, follow: Pick<Follow, "after" | 
     const newer = state.changes.filter((change) => Date.parse(change.at) > follow.after!);
     if (newer.length >= 5 && newer.length === state.changes.length) return { step: "none" };
     followed = newer.filter((change) => change.kind !== "refresh").at(-1);
-    // Not open, and not finished: it was cut off before it could say how it went.
-    if (!followed) return { step: "stopped" };
+    // Only a nightly rebuild finished after the marker (Home was following that): nothing of the client's to tell.
+    // Nothing at all: not open, and not finished, so it was cut off before it could say how it went.
+    if (!followed) return newer.length ? { step: "none" } : { step: "stopped" };
   }
   return followed.status === "published" ? { step: "live", change: followed, latest: followed === own[0] } : { step: "failed", change: followed };
 }

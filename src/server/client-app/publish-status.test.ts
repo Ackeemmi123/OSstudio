@@ -451,6 +451,8 @@ describe("which publish the screen follows", () => {
     const five = [5, 4, 3, 2, 1].map((minute) => change(`2026-12-07T10:0${minute}:00Z`));
     expect(journeyOf({ ...base, changes: five }, follow(Date.parse("2026-12-07T09:00:00Z")), NOW)).toEqual({ step: "none" });
     expect(journeyOf({ ...base, changes: [] }, follow(null), NOW)).toEqual({ step: "none" });
+    // Home followed a nightly rebuild: it ended, and it was not the client's, so nothing is said (never "did not finish").
+    expect(journeyOf({ ...base, changes: [change("2026-12-07T01:00:00Z", { kind: "refresh" })] }, follow(Date.parse("2026-12-06T12:00:00Z")), NOW)).toEqual({ step: "none" });
     expect(journeyOf({ ...base, publishing: true }, follow(null, NOW), NOW + STOPPED_AFTER_MS + 1)).toEqual({ step: "stopped" });
   });
 
