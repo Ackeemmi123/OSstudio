@@ -845,6 +845,43 @@ export function Offers({ context }: { context: PageContext }) {
   );
 }
 
+/**
+ * The lunch menu the place's own people keep in the client app: each day from today on with its dishes,
+ * their diet marks and perhaps a price, and under the list what the marks mean. It is on the menu page
+ * when the site has one (`place` "menu"), otherwise on the home page. Nothing when there is none. Its
+ * styles (lunch-styles.ts) are in the stylesheet only then.
+ */
+export function Lunch({ context, place }: { context: PageContext; place: "home" | "menu" }) {
+  const { content } = context;
+  const lunch = content.lunch;
+  if (!lunch || (place === "home") === Boolean(content.menuPage)) return null;
+  return (
+    <section className="lunch" aria-labelledby="lunch">
+      <h2 id="lunch" className="lunch-head">{lunch.heading}</h2>
+      <div className="lunch-days">
+        {lunch.days.map((day, d) => (
+          <section className="lunch-day" key={day.label} aria-labelledby={`lunch-${d + 1}`}>
+            <h3 id={`lunch-${d + 1}`}>{day.label}</h3>
+            <ul className="menu-lines">
+              {day.dishes.map((dish, i) => (
+                <li key={`${dish.name}-${i}`}>
+                  <p className="menu-line">
+                    <span className="menu-name">{dish.name}</span>
+                    {dish.diets ? <span className="menu-diets">{dish.diets}</span> : null}
+                    {dish.price ? <span className="menu-dots" aria-hidden="true" /> : null}
+                    {dish.price ? <span className="menu-price">{dish.price}</span> : null}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      {lunch.legend ? <p className="lunch-legend">{lunch.legend}</p> : null}
+    </section>
+  );
+}
+
 /** Exceptions to the opening hours, now or coming, each a short line of its own. Nothing when there are none. */
 export function HoursNotices({ content }: { content: SiteContent }) {
   const notices = content.business.hoursNotices;
@@ -872,6 +909,7 @@ export function MenuPage({ context }: { context: PageContext }) {
         <p className="label">{menu.label}</p>
         <h1>{menu.heading.text}</h1>
       </section>
+      <Lunch context={context} place="menu" />
       {menu.groups.length > 2 ? (
         <nav className="menu-jump" aria-label={menu.label}>
           <ul>

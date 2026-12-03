@@ -22,6 +22,7 @@
  * again when the offer is published.
  */
 import { inflectedForms, inventedFacts, sayings, type Fact } from "@/lib/site-spec/invented-facts";
+import type { ClientLunch } from "./lunch";
 import type { ClientOffer, ContentLocale, ProductNote } from "./offers";
 import { addedMeanings, numberInWords } from "./translation-meanings";
 
@@ -159,4 +160,27 @@ export function safeProductNote(note: ProductNote): { note: ProductNote; left: {
   if (!note.words || !note.language) return { note, left: [] };
   const { words, left } = safeWords(note.words, note.language);
   return { note: { ...note, words }, left };
+}
+
+/**
+ * A lunch menu with only the dish names in other languages that pass the check. A dish whose translation does not
+ * pass keeps the client's own words, which a site then shows in that language too. The publish runs this on every
+ * lunch, whatever a form sent.
+ */
+export function safeLunch(lunch: ClientLunch): { lunch: ClientLunch; left: { language: ContentLocale; reason: string }[] } {
+  const left = new Map<ContentLocale, string>();
+  const days = lunch.days.map((day) => ({
+    ...day,
+    dishes: day.dishes.map((dish) => {
+      const original = dish.words[lunch.language];
+      const words: typeof dish.words = {};
+      for (const [locale, name] of Object.entries(dish.words) as [ContentLocale, string][]) {
+        const reason = locale === lunch.language || original === undefined ? null : unsafeTranslation({ name: original }, { name });
+        if (reason) left.set(locale, left.get(locale) ?? reason);
+        else words[locale] = name;
+      }
+      return { ...dish, words };
+    }),
+  }));
+  return { lunch: { ...lunch, days }, left: [...left].map(([language, reason]) => ({ language, reason })) };
 }

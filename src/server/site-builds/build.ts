@@ -13,6 +13,7 @@ import { SPECULATION_TAG } from "../../../design-systems/navigation";
 import { build as buildServices, FONT_FILES } from "../../../design-systems/services";
 import { ASSOCIATION_PRESET, enhanceSite, presetForDirection, type PresetName } from "../../../signature/layer/enhance.mjs";
 import { todayInFinland, type ClientContent } from "@/lib/client-app/hours";
+import { withoutPastLunch } from "@/lib/client-app/lunch";
 import { photoAssetId, photosIn, withoutEndedOffers } from "@/lib/client-app/offers";
 import type { ShopRead } from "@/lib/client-app/shopify";
 import { firstImpression } from "@/lib/site-spec/first-impression";
@@ -198,7 +199,7 @@ function token(): string {
  *
  * `clientContent`: what the client keeps in the client app: their opening hours, drawn in place of the
  * spec's own; their offers, on the home page until their last day; their own photo, short text and
- * "sold out today" for a shop product. `shopRead`: what was last read from the shop platform, whose price
+ * "sold out today" for a shop product; their lunch menu, each day until it is over. `shopRead`: what was last read from the shop platform, whose price
  * and stock win over the spec's. The spec itself is never changed by any of it, and a build without any
  * of it is exactly the build it always was.
  */
@@ -330,7 +331,7 @@ export async function buildSite(input: BuildInput, deps: BuildDeps): Promise<Bui
     if (system === "services@0.1") {
       built = servicesFiles(spec, input, stored, imageFiles, pictures, deps, files, clientPictures);
     } else {
-      built = buildAssociation(spec, { files: imageFiles, pictures, icon, documents: documentFiles, status: input.production ? "approved" : "prototype", today: deps.now(), ...(content?.hours ? { clientHours: { hours: content.hours, today } } : {}), ...(liveOffers.length ? { clientOffers: { offers: liveOffers, today, photos: clientPictures } } : {}), madeBy: input.madeBy, formAction: input.production?.formAction, siteUrl: input.production?.siteUrl });
+      built = buildAssociation(spec, { files: imageFiles, pictures, icon, documents: documentFiles, status: input.production ? "approved" : "prototype", today: deps.now(), ...(content?.hours ? { clientHours: { hours: content.hours, today } } : {}), ...(liveOffers.length ? { clientOffers: { offers: liveOffers, today, photos: clientPictures } } : {}), ...(withoutPastLunch(content?.lunch, today) ? { clientLunch: { lunch: withoutPastLunch(content?.lunch, today)!, today } } : {}), madeBy: input.madeBy, formAction: input.production?.formAction, siteUrl: input.production?.siteUrl });
       // Axivo Signature on an association site: always the calm preset (trust before effect).
       if (spec.brand.concept?.signatureMotion) built = withSignature(built, "association", ASSOCIATION_PRESET, files);
     }
@@ -421,12 +422,13 @@ function servicesFiles(
   for (const [id, picture] of Object.entries(clientPictures)) {
     photos[id] = { src: `/${picture.path}`, width: picture.width, height: picture.height, source: "The client", licence: "The client's own photo, added in the client app with their written confirmation", showsPerson: false, ...(picture.variants.length ? { variants: picture.variants.map((variant) => ({ src: `/${variant.path}`, width: variant.width })) } : {}), ...(picture.color ? { color: picture.color } : {}) };
   }
-  const client = content?.hours || offers.length || products || input.shopRead ? { ...(content?.hours ? { hours: content.hours } : {}), ...(offers.length ? { offers } : {}), ...(products ? { products } : {}), ...(input.shopRead ? { shop: input.shopRead } : {}), photos, today } : undefined;
+  const lunch = withoutPastLunch(content?.lunch, today);
+  const client = content?.hours || offers.length || products || lunch || input.shopRead ? { ...(content?.hours ? { hours: content.hours } : {}), ...(offers.length ? { offers } : {}), ...(products ? { products } : {}), ...(lunch ? { lunch } : {}), ...(input.shopRead ? { shop: input.shopRead } : {}), photos, today } : undefined;
   const result = servicesSites(spec, images, mode, undefined, client);
   if (!result.ok) throw new BuildRefused("The company design needs more before it can build this spec.", result.missing.map((message) => ({ level: "error" as const, message })));
   // The stylesheet is the main language's: it carries the offers' rules when any language shows offers.
   const showsOffers = result.sites.some((site) => site.content.offers);
-  const pages = result.sites.flatMap((site) => buildServices({ content: site.content, design: site.design, formAction: input.production?.formAction, siteUrl: input.production?.siteUrl, ...(site.languages ? { languages: site.languages } : {}), ...(showsOffers ? { offers: true } : {}) }));
+  const pages = result.sites.flatMap((site) => buildServices({ content: site.content, design: site.design, formAction: input.production?.formAction, siteUrl: input.production?.siteUrl, ...(site.languages ? { languages: site.languages } : {}), ...(showsOffers ? { offers: true } : {}), ...(lunch ? { lunch: true } : {}) }));
   if (deps.font) {
     for (const name of FONT_FILES) files.push({ path: `fonts/${name}`, body: deps.font(name), contentType: name.endsWith(".woff2") ? "font/woff2" : "text/plain; charset=utf-8" });
   }

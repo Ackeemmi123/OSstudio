@@ -24,9 +24,14 @@ export interface TranslationRequest {
   to: ContentLocale[];
   /** What to translate, by a short name ("title", "text", "alt"), with the most characters each may have. */
   texts: Record<string, { text: string; max: number }>;
+  /**
+   * Each text stands or falls by itself (a list of dish names), instead of a language's texts together (an offer's
+   * title, text and photo description). A language then comes back with the texts that passed, and `refused` for the rest.
+   */
+  each?: boolean;
 }
 
-export type TranslatedLanguage = { ok: true; texts: Record<string, string> } | { ok: false; reason: string };
+export type TranslatedLanguage = { ok: true; texts: Record<string, string>; refused?: Record<string, string> } | { ok: false; reason: string };
 export type Translated = Partial<Record<ContentLocale, TranslatedLanguage>>;
 
 export interface TranslateDeps {
@@ -42,6 +47,8 @@ export interface TranslateDeps {
 export type TranslateOutcome = { ok: true; languages: Translated } | { ok: false; reason: "signed_out" | "limit" | "limit_hour" };
 
 const NOT_MADE = "The translation could not be made.";
+/** Markup and anything invisible: a translation is one paragraph of plain text, like the client's own. */
+const NOT_PLAIN = /[<>\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 export async function translateForClient(request: TranslationRequest, deps: TranslateDeps): Promise<TranslateOutcome> {
   const to = request.to.filter((locale) => locale !== request.from);
@@ -79,6 +86,18 @@ export async function translateForClient(request: TranslationRequest, deps: Tran
   }
   const original = Object.fromEntries(keys.map((key) => [key, request.texts[key].text]));
   for (const locale of to) {
+    if (request.each) {
+      const texts: Record<string, string> = {};
+      const refused: Record<string, string> = {};
+      for (const key of keys) {
+        const text = kept.get(`${locale}.${key}`);
+        const reason = text === undefined ? (dropped.get(`${locale}.${key}`) ?? NOT_MADE) : NOT_PLAIN.test(text) ? "The translation has characters a text cannot have." : unsafeTranslation({ [key]: original[key] }, { [key]: text });
+        if (reason) refused[key] = reason;
+        else texts[key] = text!;
+      }
+      languages[locale] = { ok: true, texts, ...(Object.keys(refused).length ? { refused } : {}) };
+      continue;
+    }
     const texts: Record<string, string> = {};
     let reason: string | null = null;
     for (const key of keys) {
@@ -87,12 +106,13 @@ export async function translateForClient(request: TranslationRequest, deps: Tran
       else texts[key] = text;
     }
     // A translation is one paragraph without markup, like the client's own text.
-    if (!reason && Object.values(texts).some((text) => /[<>\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text))) reason = "The translation has characters a text cannot have.";
+    if (!reason && Object.values(texts).some((text) => NOT_PLAIN.test(text))) reason = "The translation has characters a text cannot have.";
     reason ??= unsafeTranslation(original, texts);
     languages[locale] = reason ? { ok: false, reason } : { ok: true, texts };
   }
   const left = to.flatMap((locale) => {
     const language = languages[locale];
+    if (language?.ok && language.refused) return [{ language: locale, reason: Object.values(language.refused)[0].slice(0, 300) }];
     return language && !language.ok ? [{ language: locale, reason: language.reason.slice(0, 300) }] : [];
   });
   if (left.length) await deps.note(left).catch(() => undefined);

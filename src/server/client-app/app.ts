@@ -12,6 +12,7 @@
 import { closedWeek, checkHours, hoursOn, todayInFinland, weekFromText, withoutPastExceptions, type ClientHours } from "@/lib/client-app/hours";
 import { withoutEndedOffers, withoutOldSoldOut, type ContentLocale } from "@/lib/client-app/offers";
 import { APP_ICONS } from "./icons";
+import { hasLunch, lunchFormFrom, lunchFormFromState, lunchFormProblems, lunchFromForm, lunchPage, lunchTextsToTranslate, withTranslations } from "./lunch";
 import { emptyOfferForm, offerFormFrom, offerFormProblems, offerFromForm, offersPage, textsToTranslate, translationsFrom, writingLanguage, type OfferForm } from "./offers";
 import { codePage, formFromHours, formFromRequest, homePage, hoursFromForm, hoursPage, messagePage, peoplePage, signInPage, type HoursForm } from "./pages";
 import { noteFromForm, productFormFrom, productFormProblems, productTextsToTranslate, productTranslationsFrom, productsPage, shopProducts, withNote } from "./products";
@@ -112,6 +113,9 @@ function startingHours(state: ClientAppState, today: string): { hours: ClientHou
   return { hours: { week: week ?? closedWeek(), exceptions: [] }, unread: !week };
 }
 
+/** The app's screens by their address under /app: where the language buttons may come back to, and what shows the sign-in page to someone signed out. */
+const SCREENS = ["", "hours", "people", "offers", "products", "lunch"];
+
 export async function handleClientApp(request: Request, segments: string[], deps: ClientAppDeps): Promise<Response> {
   if (!deps.enabled || !deps.store) return notFound();
   try {
@@ -150,7 +154,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
 
   if (request.method === "POST" && path === "language") {
     const chosen = field("lang");
-    const back = ["/app", "/app/hours", "/app/people", "/app/offers", "/app/products"].includes(field("back")) ? field("back") : "/app";
+    const back = SCREENS.some((screen) => field("back") === (screen ? `/app/${screen}` : "/app")) ? field("back") : "/app";
     return goTo(back, (APP_LOCALES as readonly string[]).includes(chosen) ? `${LANGUAGE_COOKIE}=${chosen}; Path=/app; SameSite=Lax; Max-Age=31536000` : undefined);
   }
 
@@ -186,7 +190,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const state = SESSION_TOKEN.test(token) ? await store.state(token) : null;
   if (!state) {
     if (request.method === "POST") return goTo("/app", token ? sessionCookie(request, null) : undefined);
-    if (!["", "hours", "people", "offers", "products"].includes(path)) return notFound();
+    if (!SCREENS.includes(path)) return notFound();
     return html(signInPage({ locale, nonce }), nonce, 200, token ? { "Set-Cookie": sessionCookie(request, null) } : {});
   }
 
@@ -223,6 +227,10 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const shopDomain = state.site?.shop?.domain ?? null;
   const notes = withoutOldSoldOut(state.products ?? {}, today);
 
+  // The lunch menu: only for a café or restaurant.
+  const lunchOn = hasLunch(state);
+  const lunchScreen = (more: Omit<Parameters<typeof lunchPage>[0], "locale" | "nonce" | "state" | "today">, status = 200) => html(lunchPage({ locale, nonce, state, today, ...more }), nonce, status);
+
   if (request.method === "GET") {
     if (path === "") {
       const done = url.searchParams.get("done");
@@ -238,6 +246,10 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
       const fresh = shopDomain && (await store.readShop(token, shopDomain)) ? ((await store.state(token)) ?? state) : state;
       const done = url.searchParams.get("done");
       return html(productsPage({ locale, nonce, state: fresh, today, done: done === "published" || done === "sold_out" || done === "back" ? done : undefined, share: url.searchParams.get("share") ?? undefined, refused: url.searchParams.get("refused") ?? undefined }), nonce);
+    }
+    if (path === "lunch" && lunchOn) {
+      const done = url.searchParams.get("done");
+      return lunchScreen({ form: lunchFormFromState(state.lunch, written, today), done: done === "published" || done === "removed" ? done : undefined, refused: url.searchParams.get("refused") ?? undefined });
     }
     if (path.startsWith("photo/")) {
       // Only the signed-in user's own client's photos; anything else is "not found".
@@ -358,6 +370,31 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     if (outcome.reason === "invalid") return screen({ problems: outcome.contentProblems ?? [{ code: "shape" }] }, 422);
     return goTo(`/app/products?refused=${outcome.reason}`);
+  }
+  if (lunchOn && (path === "lunch/edit" || path === "lunch/preview" || path === "lunch/publish")) {
+    let formValues = lunchFormFrom(form, written, today, state.lunch);
+    if (path === "lunch/edit") return lunchScreen({ form: formValues });
+    if (path === "lunch/preview") {
+      const problems = lunchFormProblems(formValues, siteLocales, today, state.lunch);
+      if (problems.length) return lunchScreen({ form: formValues, problems }, 422);
+      // Only the dishes that are new: one that was on the list before keeps its translation.
+      const wanted = lunchTextsToTranslate(formValues, siteLocales);
+      if (Object.keys(wanted.texts).length) {
+        const translated = await store.translate(token, { from: formValues.language, to: siteLocales, texts: wanted.texts, each: true });
+        if (!translated.ok) {
+          if (translated.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+          return lunchScreen({ form: formValues, refused: translated.reason === "limit_hour" ? "translation_limit_hour" : "translation_limit" }, 429);
+        }
+        formValues = withTranslations(formValues, translated.languages, wanted.names);
+      }
+      return lunchScreen({ form: formValues, preview: true });
+    }
+    const lunch = lunchFromForm(formValues, siteLocales);
+    const outcome = await publish({ kind: "lunch", lunch }, startedAt);
+    if (outcome.ok) return goTo(`/app/lunch?done=${lunch.days.length ? "published" : "removed"}`);
+    if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+    if (outcome.reason === "invalid") return lunchScreen({ form: formValues, problems: outcome.lunchProblems ?? [{ code: "shape" }] }, 422);
+    return lunchScreen({ form: formValues, refused: outcome.reason, preview: true }, 409);
   }
   if (path === "undo") {
     const outcome = await publish({ kind: "undo" }, startedAt);

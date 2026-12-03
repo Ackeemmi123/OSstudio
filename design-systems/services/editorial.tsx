@@ -5,7 +5,7 @@
  */
 import { ShopTeaser } from "./shop-pages";
 import type { SiteContent } from "./content";
-import { Action, Closing, FirstSteps, Frame, Headline, Offers, Picture, Proof, Questions, Reasons, Services, displayTier, find, heroPlace, type PageContext } from "./pages";
+import { Action, Closing, FirstSteps, Frame, Headline, Lunch, Offers, Picture, Proof, Questions, Reasons, Services, displayTier, find, heroPlace, type PageContext } from "./pages";
 import { Signature } from "./signature";
 
 function Hero({ context }: { context: PageContext }) {
@@ -75,6 +75,7 @@ export function EditorialHome({ context }: { context: PageContext }) {
       <Reasons content={content} heading={content.about.heading.text} />
       <Signature context={context} />
       <Offers context={context} />
+      <Lunch context={context} place="home" />
       <ShopTeaser context={context} />
       <Proof content={content} />
       <Services content={content} />

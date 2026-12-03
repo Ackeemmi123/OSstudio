@@ -13,9 +13,10 @@
  * tested without them.
  */
 import { checkHours, todayInFinland, type ClientContent, type HoursProblem } from "@/lib/client-app/hours";
+import { checkLunch, type LunchProblem } from "@/lib/client-app/lunch";
 import { checkOffers, checkProducts, type ContentProblem } from "@/lib/client-app/offers";
 import type { ShopRead } from "@/lib/client-app/shopify";
-import { safeOffer, safeProductNote } from "@/lib/client-app/translation-check";
+import { safeLunch, safeOffer, safeProductNote } from "@/lib/client-app/translation-check";
 import { putOnHosting } from "@/server/publish/publish";
 import { HostingError, hostingProjectName, type Vercel } from "@/server/publish/vercel";
 import type { BuiltSite, StoredClientPhoto, StoredDocument, StoredImage } from "@/server/site-builds/build";
@@ -70,10 +71,10 @@ export interface ClientPublishDeps {
 export type ClientPublishOutcome =
   | { ok: true; ms: number }
   /** `problems`: what is wrong with the hours. `build`: the site's own build checks said no, in their words. */
-  | { ok: false; reason: StartRefusal | "build" | "hosting"; problems?: HoursProblem[]; contentProblems?: ContentProblem[]; checks?: string[] };
+  | { ok: false; reason: StartRefusal | "build" | "hosting"; problems?: HoursProblem[]; contentProblems?: ContentProblem[]; lunchProblems?: LunchProblem[]; checks?: string[] };
 
 /** A change names the one kind of content it changes; the database keeps the others as they are. */
-export type ClientPublishRequest = { kind: "hours"; hours: unknown } | { kind: "offers"; offers: unknown } | { kind: "products"; products: unknown } | { kind: "undo" } | { kind: "refresh"; clientId: string };
+export type ClientPublishRequest = { kind: "hours"; hours: unknown } | { kind: "offers"; offers: unknown } | { kind: "products"; products: unknown } | { kind: "lunch"; lunch: unknown } | { kind: "undo" } | { kind: "refresh"; clientId: string };
 
 /**
  * Publishes a change to the client's opening hours, or undoes the latest
@@ -96,6 +97,12 @@ export async function publishClientContent(token: string, request: ClientPublish
     const checked = checkProducts(request.products, todayInFinland(new Date(deps.now())));
     if (!checked.ok) return { ok: false, reason: "invalid", contentProblems: checked.problems };
     started = await deps.startChange(token, { products: Object.fromEntries(Object.entries(checked.products).map(([id, note]) => [id, safeProductNote(note).note])) });
+  } else if (request.kind === "lunch") {
+    const checked = checkLunch(request.lunch, todayInFinland(new Date(deps.now())));
+    if (!checked.ok) return { ok: false, reason: "invalid", lunchProblems: checked.problems };
+    // Whatever the form carried: a dish's translation that adds a name or a number never reaches the site. The dish
+    // then keeps the client's own words.
+    started = await deps.startChange(token, { lunch: safeLunch(checked.lunch).lunch });
   } else {
     const checked = checkHours(request.hours, todayInFinland(new Date(deps.now())));
     if (!checked.ok) return { ok: false, reason: "invalid", problems: checked.problems };

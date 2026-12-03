@@ -19,6 +19,7 @@
  */
 import { siteSpecSchema, type SiteSpec, type SiteSpecPage, type SiteSpecSection } from "@/lib/site-spec/schema";
 import { HOURS_LABEL, drawnHours, type ClientHours } from "@/lib/client-app/hours";
+import { drawnLunch, type ClientLunch } from "@/lib/client-app/lunch";
 import { drawnOffers, offersHeading, withoutEndedOffers, type ClientOffer } from "@/lib/client-app/offers";
 import { missingTranslations, missingTranslationsMessage } from "@/lib/site-spec/translations";
 import { SPECULATION_TAG, withoutSpeculationRules } from "../navigation";
@@ -77,7 +78,8 @@ export interface AssociationOptions {
    * on the home page, each in the languages it has words in. `photos`: the client's own photos as files of
    * the site (as `files` and `pictures` are for the spec's), by client_photos.id.
    */
-  clientOffers?: { offers: ClientOffer[]; today: string; photos?: Record<string, { path: string; width: number; height: number; variants?: { path: string; width: number }[]; color?: string }> };
+  clientOffers?: { offers: ClientOffer[]; today: string; photos?: Record<string, { path: string; width: number; height: number; variants?: { path: string; width: number }[]; color?: string }> };  /** The lunch menu the client keeps in the client app. Each day from `today` on is shown on the home page. */
+  clientLunch?: { lunch: ClientLunch; today: string };
 }
 
 export interface BuiltFile {
@@ -209,6 +211,30 @@ const OFFER_STYLES = `
 .offer h3{margin:0 0 8px}.offer p{margin:0 0 8px}.offer .offer-dates{margin:0;color:var(--muted);font-size:.9rem}
 @media (max-width:820px){.offer-list,.offer-list[data-count="2"]{grid-template-columns:1fr}}
 `;
+
+/** The styles of the client's lunch menu, added only when the site shows one. */
+const LUNCH_STYLES = `
+.lunch-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:20px}
+.lunch-day{background:var(--card);border:1px solid var(--line);padding:22px;border-radius:var(--r);min-width:0;overflow-wrap:anywhere}
+.lunch-day h3{margin:0 0 10px}
+.lunch-day ul{list-style:none;margin:0;padding:0}
+.lunch-day li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 0;border-top:1px solid var(--line)}
+.lunch-day li:first-child{border-top:0;padding-top:0}
+.lunch-day .lunch-diets{color:var(--muted);font-size:.85rem;font-weight:700;letter-spacing:.04em}
+.lunch-day .lunch-price{margin-left:auto;font-weight:700;white-space:nowrap}
+.lunch-legend{margin:16px 0 0;color:var(--muted);font-size:.9rem}
+`;
+
+/** The client's lunch menu from today on, on the home page: each day with its dishes, their diet marks and perhaps a price. */
+function clientLunchHtml(site: Site): string {
+  const client = site.options.clientLunch;
+  const lunch = client ? drawnLunch(client.lunch, site.locale, client.today) : null;
+  if (!lunch) return "";
+  const days = lunch.days
+    .map((day) => `<div class="lunch-day"><h3>${escapeHtml(day.label)}</h3><ul>${day.dishes.map((dish) => `<li><span>${escapeHtml(dish.name)}</span>${dish.diets ? `<span class="lunch-diets">${escapeHtml(dish.diets)}</span>` : ""}${dish.price ? `<span class="lunch-price">${escapeHtml(dish.price)}</span>` : ""}</li>`).join("")}</ul></div>`)
+    .join("");
+  return `<section class="sec lunch"><div class="wrap"><div class="head"><h2>${escapeHtml(lunch.heading)}</h2></div><div class="lunch-days">${days}</div>${lunch.legend ? `<p class="lunch-legend">${escapeHtml(lunch.legend)}</p>` : ""}</div></section>`;
+}
 
 /** The client's offers that hold today, on the home page: a title, a short text, when it holds and perhaps their photo. */
 function clientOffersHtml(site: Site): string {
@@ -563,7 +589,7 @@ function buildLanguage(site: Site, files: BuiltFile[]): void {
     let body = page.sections.map((entry, i) => section(site, page, entry, i === 0)).join("");
     if (isHome) {
       const [hero, ...rest] = page.sections;
-      body = (hero ? section(site, page, hero, true) : "") + clientOffersHtml(site) + upcomingOnHome(site) + rest.map((entry) => section(site, page, entry, false)).join("");
+      body = (hero ? section(site, page, hero, true) : "") + clientOffersHtml(site) + clientLunchHtml(site) + upcomingOnHome(site) + rest.map((entry) => section(site, page, entry, false)).join("");
     }
     const h1s = (body.match(/<h1[ >]/g) ?? []).length;
     if (h1s !== 1) throw new Error(`The page ${text(page.title, locale)} has ${h1s} main headings; it needs exactly one. Start it with a section that has a heading.`);
@@ -610,7 +636,8 @@ export function build(input: unknown, options: AssociationOptions): BuiltFile[] 
     }
   }
   const showsOffers = options.clientOffers ? withoutEndedOffers(options.clientOffers.offers, options.clientOffers.today).length > 0 : false;
-  const files: BuiltFile[] = [{ path: "site.css", text: STYLES(spec) + (showsOffers ? OFFER_STYLES : "") }];
+  const showsLunch = options.clientLunch ? drawnLunch(options.clientLunch.lunch, first.locale, options.clientLunch.today) !== null : false;
+  const files: BuiltFile[] = [{ path: "site.css", text: STYLES(spec) + (showsOffers ? OFFER_STYLES : "") + (showsLunch ? LUNCH_STYLES : "") }];
   for (const locale of languages) buildLanguage(siteFor(locale), files);
   const { chrome } = first;
   files.push({ path: "404.html", text: document(first, null, chrome.notFound, chrome.notFound, `<section class="pagehead"><div class="wrap narrow"><h1>${chrome.notFound}</h1><p><a href="/">${chrome.backHome}</a></p></div></section>`) });

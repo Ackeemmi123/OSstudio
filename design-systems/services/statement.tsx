@@ -7,7 +7,7 @@
 import { ShopTeaser } from "./shop-pages";
 import type { CSSProperties } from "react";
 import type { SiteContent } from "./content";
-import { Action, Closing, FirstSteps, Frame, Headline, Offers, Proof, Questions, Reasons, Services, displayTier, type PageContext } from "./pages";
+import { Action, Closing, FirstSteps, Frame, Headline, Lunch, Offers, Proof, Questions, Reasons, Services, displayTier, type PageContext } from "./pages";
 import { Signature } from "./signature";
 
 /** A line set to fill the page's width. The CSS works out the size from how many letters it has. */
@@ -136,6 +136,7 @@ export function StatementHome({ context }: { context: PageContext }) {
       <Steps content={content} />
       <Crew content={content} />
       <Offers context={context} />
+      <Lunch context={context} place="home" />
       <ShopTeaser context={context} />
       <Proof content={content} />
       <Questions content={content} />

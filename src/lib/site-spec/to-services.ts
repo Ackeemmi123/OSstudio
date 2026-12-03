@@ -8,6 +8,7 @@
  * of guessing. Only people and quotes marked with consent are shown.
  */
 import { drawnHours, type ClientHours } from "@/lib/client-app/hours";
+import { drawnLunch, type ClientLunch } from "@/lib/client-app/lunch";
 import { drawnOffers, photoAssetId, type ClientOffer, type ProductNotes } from "@/lib/client-app/offers";
 import type { ShopRead } from "@/lib/client-app/shopify";
 import { PRIVACY_ADDRESS } from "./standard-texts";
@@ -49,6 +50,8 @@ export interface ServicesClientContent {
   hours?: ClientHours;
   offers?: ClientOffer[];
   products?: ProductNotes;
+  /** The lunch menu, day by day; each day is shown until it is over. */
+  lunch?: ClientLunch;
   shop?: ShopRead | null;
   photos?: Record<string, ServicesImage>;
   today: string;
@@ -272,6 +275,16 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
     const picture = clientPicture(offer.photo);
     return { id: offer.id, title: offer.title.slice(0, 80), ...(offer.text ? { text: offer.text.slice(0, 300) } : {}), dates: offer.dates.slice(0, 60), ...(picture ? { imageId: picture } : {}) };
   });
+
+  // The client's lunch menu from today on, in this language.
+  const drawn = drawnLunch(client?.lunch, locale, client?.today ?? "");
+  const lunch: SiteContent["lunch"] = drawn
+    ? {
+        heading: drawn.heading,
+        days: drawn.days.slice(0, 14).map((day) => ({ label: day.label.slice(0, 40), dishes: day.dishes.slice(0, 8).map((dish) => ({ name: dish.name.slice(0, 80), ...(dish.diets ? { diets: dish.diets.slice(0, 40) } : {}), ...(dish.price ? { price: dish.price.slice(0, 20) } : {}) })) })),
+        ...(drawn.legend ? { legend: drawn.legend.slice(0, 200) } : {}),
+      }
+    : undefined;
 
   // Booking: the place's own booking service, when it has one; the main button then books.
   const contactForBooking = contactPage?.sections.find((s): s is Extract<SiteSpecSection, { kind: "contact" }> => s.kind === "contact");
@@ -741,6 +754,7 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
     ...(projects ? { projects } : {}),
     ...(shop ? { shop } : {}),
     ...(offers.length ? { offers } : {}),
+    ...(lunch ? { lunch } : {}),
     contact,
     form: formContent,
     privacy,

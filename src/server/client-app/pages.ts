@@ -11,6 +11,7 @@
  */
 import { DAYS, drawnHours, hoursOn, rangeText, type ClientHours, type Day, type HoursProblem } from "@/lib/client-app/hours";
 import type { ClientAppState } from "./contract";
+import { LUNCH_WORDS } from "./words-lunch";
 import { OFFER_WORDS } from "./words-offers";
 import { PRODUCT_WORDS } from "./words-products";
 import { APP_LOCALES, WORDS, type AppLocale, type Words } from "./words";
@@ -286,7 +287,7 @@ export function homePage(input: { locale: AppLocale; nonce: string; state: Clien
     if (change.kind === "undo") return w.undid;
     if (change.kind === "refresh") return o.refreshed;
     const what = change.what ?? ["hours"];
-    return what.length !== 1 ? o.changedSite : what[0] === "offers" ? o.changedOffers : what[0] === "products" ? o.changedProducts : w.changed;
+    return what.length !== 1 ? o.changedSite : what[0] === "offers" ? o.changedOffers : what[0] === "products" ? o.changedProducts : what[0] === "lunch" ? LUNCH_WORDS[locale].changedLunch : w.changed;
   };
   const done = input.done === "undone" ? w.undone : w.published;
   const body = `<h1 class="sr">${e(state.client)}</h1>
@@ -305,7 +306,7 @@ ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.
 ${todays !== undefined ? `<p class="big">${e(todays ? w.openToday(rangeText(todays, locale)) : w.closedToday)}</p>` : ""}
 ${week ? `<dl class="week">${week.lines.map((line) => `<dt>${e(line.days)}</dt><dd>${e(line.time)}</dd>`).join("")}</dl>${week.notices.map((notice) => `<p>${e(notice)}</p>`).join("")}` : `${specHours ? `<p>${e(specHours).replace(/\n/g, "<br>")}</p>` : ""}<p class="hint">${e(w.hoursFromSite)}</p>`}
 </section>
-<nav class="buttons" aria-label="${e(state.client)}"><a class="button main" href="/app/hours">${e(w.hoursButton)}</a><a class="button main" href="/app/offers">${e(o.button)}</a>${state.site?.products?.length ? `<a class="button main" href="/app/products">${e(PRODUCT_WORDS[locale].button)}</a>` : ""}</nav>
+<nav class="buttons" aria-label="${e(state.client)}"><a class="button main" href="/app/hours">${e(w.hoursButton)}</a><a class="button main" href="/app/offers">${e(o.button)}</a>${state.site?.industry === "cafe_restaurant" || state.lunch ? `<a class="button main" href="/app/lunch">${e(LUNCH_WORDS[locale].button)}</a>` : ""}${state.site?.products?.length ? `<a class="button main" href="/app/products">${e(PRODUCT_WORDS[locale].button)}</a>` : ""}</nav>
 <h2 id="recent">${e(w.recent)}</h2>
 ${state.changes.length ? `<ul class="plain" aria-labelledby="recent">${state.changes
     .map((change, i, all) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}${change.by ? ` · ${e(change.by)}` : ""}</span></span>${i === all.findIndex((entry) => entry.kind !== "refresh") && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)

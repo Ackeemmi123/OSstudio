@@ -5,7 +5,7 @@
  */
 import { ShopTeaser } from "./shop-pages";
 import type { SiteContent } from "./content";
-import { Action, Closing, FirstSteps, Frame, Headline, Offers, Picture, Proof, Questions, Reasons, Services, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
+import { Action, Closing, FirstSteps, Frame, Headline, Lunch, Offers, Picture, Proof, Questions, Reasons, Services, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
 import { Signature } from "./signature";
 
 /** The year a firm's own words say it began, if they do. */
@@ -82,6 +82,7 @@ export function FormalHome({ context }: { context: PageContext }) {
       {context.design.signature === "year" ? null : <Memory content={content} />}
       <FirstSteps content={content} />
       <Offers context={context} />
+      <Lunch context={context} place="home" />
       <ShopTeaser context={context} />
       <Proof content={content} />
       <Questions content={content} />

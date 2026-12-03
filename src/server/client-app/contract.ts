@@ -4,6 +4,7 @@
  * tests provide their own.
  */
 import type { ClientHours } from "@/lib/client-app/hours";
+import type { ClientLunch } from "@/lib/client-app/lunch";
 import type { ClientOffer, ProductNotes } from "@/lib/client-app/offers";
 import type { TranslateOutcome, TranslationRequest } from "./translate";
 import type { ClientPublishDeps } from "./publish";
@@ -19,6 +20,8 @@ export interface ClientAppState {
     locale: "fi" | "sv" | "en";
     locales: ("fi" | "sv" | "en")[];
     specHours: Partial<Record<"fi" | "sv" | "en", string>> | null;
+    /** What kind of business the site is for, as its spec says ("cafe_restaurant"). The lunch menu is for cafés and restaurants. */
+    industry?: string | null;
     /** A shop on a platform the app can read (Shopify), by its address. */
     shop?: { domain: string } | null;
     /** The products the site sells, as the live spec lists them. Null or absent: the site has no shop. */
@@ -31,10 +34,12 @@ export interface ClientAppState {
   /** The offers and product notes in the version the site shows. Absent from a database without part 2. */
   offers?: ClientOffer[];
   products?: ProductNotes;
+  /** The lunch menu in the version the site shows. Null or absent: none (or a database without part 3). */
+  lunch?: ClientLunch | null;
   /** What was last read from the client's shop, as stored (shopify.ts shopReadFrom reads it). */
   shopRead?: unknown;
   canUndo: boolean;
-  /** `what`: which kinds of content the change changed ("hours", "offers", "products"). */
+  /** `what`: which kinds of content the change changed ("hours", "offers", "products", "lunch"). */
   changes: { kind: "change" | "undo" | "refresh"; status: "published" | "failed"; at: string; by: string | null; what?: string[] }[];
   /** For the owner: the staff member, if there is one. */
   staff: { email: string } | null;

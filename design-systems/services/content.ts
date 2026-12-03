@@ -314,6 +314,27 @@ export const siteContent = z.strictObject({
     .min(1)
     .max(3)
     .optional(),
+  /**
+   * The lunch menu the place's own people keep in the client app: day by day, each day's dishes with their
+   * diet marks and perhaps a price. Shown on the menu page when the site has one, otherwise on the home page,
+   * each day until it is over.
+   */
+  lunch: z
+    .strictObject({
+      heading: words(60),
+      days: z
+        .array(
+          z.strictObject({
+            label: words(40),
+            dishes: z.array(z.strictObject({ name: words(80), diets: words(40).optional(), price: words(20).optional() })).min(1).max(8),
+          }),
+        )
+        .min(1)
+        .max(14),
+      /** What the diet marks on the list mean. */
+      legend: words(200).optional(),
+    })
+    .optional(),
   contact: z.strictObject({ slug: words(30), menuLabel: words(24), heading: statement(110), text: statement(280), detailsLabel: words(40), seo }),
   form: z.strictObject({
     nameLabel: words(40),
@@ -389,6 +410,8 @@ export interface Site {
   languages?: SiteLanguages;
   /** Some language of the site shows the client's offers, so the shared stylesheet carries their rules even when this language shows none. */
   offers?: boolean;
+  /** The same for the client's lunch menu. */
+  lunch?: boolean;
 }
 
 /** Every string a visitor could read, with the keys that are not visible left out. */

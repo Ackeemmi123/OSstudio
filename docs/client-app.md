@@ -264,7 +264,7 @@ e-mails and published sites to a folder, and works only with
 
 New files, applied nowhere. Apply them together and in order. `100` to `300`
 are part 1; `400` to `700` are part 2; `800` to `1200` are the fixes after
-the red team.
+the red team; `1300` on are part 3.
 
 **The fixes are new files, not edits to `100`–`700`.** Either was allowed,
 since none is applied anywhere. New files were chosen because they are right
@@ -286,6 +286,7 @@ again in full; each says which lines were added.
 | `20261203000900_client_app_code_limit.sql` | Columns `client_login_codes.code` (the code as written, while it is good), `mails`, `mailed_at`; `client_users.signed_in_at` and `placeholder`. Replaces `request_client_login_code` (one code at a time, five e-mails an hour, the fifth code lasts) and `client_sign_in` (clears a used or ended code, notes the first sign-in). |
 | `20261203001000_client_app_people.sql` | The index `client_users_one_address` no longer counts placeholders. Replaces `private.add_client_user` (an unanswered staff invitation gives way), `client_invite_staff` (five a day; replaces an unanswered invitation), `invite_client_owner` and `remove_client_user` (staff leave with their owner). Adds `client_hold_staff_invitation`, for the server only, and two private helpers. |
 | `20261203001100_client_app_translation_limit.sql` | Replaces `client_begin_translation`: 10 requests an hour per client, beside the 40 a day. |
+| `20261203001300_client_app_lunch.sql` | No table changes. Adds `private.client_lunch_problem`. Replaces `private.client_content_problem` (knows `lunch`; a version may be 120 kB; content with nothing left in it is allowed), `private.client_content_tidy` (drops the days of lunch that are over), `private.client_content_changed`, `start_client_change` (a change may name `lunch`), `private.client_refresh_reason` (a passed day of lunch) and `client_app_state` (adds `lunch`). |
 | `20261203001200_client_app_codes_hashed_only.sql` | Drops `client_login_codes.code`, `mails` and `mailed_at` (added in `900`): no code is stored as written. Adds `spare_hash`. Replaces `request_client_login_code` and `client_sign_in` again. |
 
 Existing rows of `site_publications` get `started_by = 'studio'` and no
@@ -598,6 +599,103 @@ such a site the next time its dated content passes.
 4. Not tried on a real phone: the photo made smaller in the browser, and
    Share.
 
+## Part 3: the lunch menu and Google
+
+Part 3 adds the lunch menu for cafés and restaurants, and the connection to
+Google Business Profile. **The lunch menu is built.** The Google part is
+described under [Google Business Profile](#google-business-profile) as it is
+built; until that section says otherwise, nothing of it exists.
+
+### The lunch menu
+
+For a client whose site's spec says it is a café or restaurant
+(`strategy.industry` is `cafe_restaurant`), Home has **Lunch menu**
+(`/app/lunch`). Any other client has no such screen (404), unless a lunch is
+already on its site.
+
+1. **One field per day, one dish per line**, the way lunch lists are written:
+   `Lohikeitto L, G 12,90`. The marks and the price are read off the end of
+   the line (`parseDish` in `src/lib/client-app/lunch.ts`), in either order.
+   Marks are `L`, `VL`, `G`, `M`, `VE`, `VEG`, in capital letters only. A
+   price needs cents or a euro sign (`12,90`, `12 €`); a number alone stays in
+   the name ("Pizza 4"), and so does a letter after a number ("Pihvi 200 G" is
+   a weight, not "gluten-free").
+2. **The days offered** are today to this week's Sunday, and from Friday on
+   the whole of next week too. At most 8 dishes a day and 14 days.
+3. **Translate and preview** shows how every line was read (name, marks,
+   price) in the client's language and in each other language of the site.
+   Nothing is on the site yet.
+4. **Publish** sends it through the one way to the site. After it, the screen
+   offers **Share** with today's lunch as text and the site's link.
+
+Emptying every field and publishing takes the lunch off the site.
+
+**Translation** goes through the same agent, checks and limits as offers.
+Two things differ, because a lunch is a list and not one text:
+
+- **Each dish stands or falls by itself** (`each` in `translate.ts`). A dish
+  whose translation adds a name or a number is **shown in the client's own
+  words in that language**; the rest of the list is translated. The client is
+  told on the preview, and the studio gets the same note as for an offer.
+  (An offer without a safe translation is left out of that language; a lunch
+  list with a dish missing would be wrong, and the client's own words say
+  nothing they did not write.)
+- **Only new dishes are sent.** A dish that is on the list already keeps its
+  translation, so changing Wednesday does not translate the week again, and
+  a list that only loses dishes uses no translation request at all.
+
+The publish runs the check again on every dish (`safeLunch`), whatever the
+form's hidden field says.
+
+**On the site** the lunch is drawn from today on, each day under its name
+("Maanantai 7.12.", "Måndag 7.12", "Monday 7 Dec"), each dish with its marks
+and price ("12,90 €"; in English "€12.90"), and under the list what the marks
+that are used mean ("L = laktoositon, G = gluteeniton").
+
+- **Company design:** at the top of the menu page when the site has one,
+  otherwise on the home page after the offers.
+- **Association design:** on the home page after the offers.
+
+The lunch's styles are added to the stylesheet only when a lunch is shown.
+**A site without a lunch builds byte for byte as before**
+(`src/server/site-builds/client-lunch.test.ts` compares them, for a site
+with and without a menu page).
+
+**Each day drops off after its day.** Every build leaves out the days before
+today (in Finland). The nightly rebuild counts a passed day of lunch as a
+reason to rebuild (`client_refresh_reason` returns `lunch`), so Monday's
+lunch is off the site on Tuesday morning, and the passed days are dropped
+from the content. As with offers, between midnight and the morning run
+yesterday's lunch is still on the site.
+
+**The database repeats the checks** (`private.client_lunch_problem`): only
+the known fields, real dates in order from today to 13 days ahead, one entry
+per day, one to eight dishes, names of at most 80 characters without `<`, `>`
+or invisible characters, known marks each once, a price that is a whole
+number of cents up to 999,99 €.
+
+Code: `src/lib/client-app/lunch.ts` (the lunch, its checks and wording),
+`src/server/client-app/lunch.ts` (the screen), `words-lunch.ts`,
+`design-systems/services/lunch-styles.ts`, `Lunch` in
+`design-systems/services/pages.tsx`, `clientLunchHtml` in
+`design-systems/association/index.ts`. Migration `20261203001300`.
+
+Tests: `src/lib/client-app/lunch.test.ts` (reading a line, the checks, the
+days, the wording), `src/server/site-builds/client-lunch.test.ts` (both
+designs, the unchanged build, a fixed clock), `src/server/client-app/lunch.test.ts`
+(the screen through the request handler), `tests/db/client-app-lunch.test.ts`
+(two clients kept apart, the database's checks, the nightly rebuild, and a
+week's lunch through the request handler: preview, publish, the site in both
+languages, taking it away, Undo).
+
+### What is left of part 3
+
+1. **Nobody has looked at the lunch on a real phone**, in the app or on a
+   site.
+2. **The activity line in Studio OS says "their content"** for a lunch
+   change, not "the lunch menu": `finish_client_publish` was left as it is.
+3. **The end-to-end test does not cover the lunch.**
+
 ## Fixes after the red team
 
 The red team's report is its two test files; sixteen attacks got through.
@@ -663,8 +761,8 @@ And four things the red team read but did not prove, each with a test now:
 ## Not built
 
 - Everything listed under "What is left of part 2" and "Still open" above.
-- Google Business Profile sync, Instagram posting, lunch menus, reviews, push
-  notifications, billing, native apps.
+- Everything listed under "What is left of part 3".
+- Instagram posting, push notifications, billing, native apps.
 - **A site is rebuilt once a day, not at midnight.** Between midnight and the
   morning run, a line whose last day was yesterday is still on the site,
   and a product marked "sold out today" cannot be bought until the run.
@@ -771,3 +869,29 @@ built.
   the screen says it was not found.
 - **Share for a product gives the site's home page as the link,** not the
   product's own page.
+
+### Part 3
+
+- **Who has the Lunch screen is read from the site's spec:** its industry is
+  "café or restaurant". There is no switch per client. A hotel or a shop with
+  a lunch needs its spec to say café or restaurant, or a switch built later.
+- **A lunch is written as lines of text,** one dish per line with the marks
+  and the price at the end, not as a form with a row of fields per dish. It
+  is how the lists are written already, and it pastes from anywhere.
+- **Six diet marks, in capital letters only:** L, VL, G, M, VE, VEG. They are
+  shown as written in every language, with their meaning under the list.
+  Anything else stays part of the dish's name.
+- **A price is per dish and optional.** There is no separate "lunch price":
+  a buffet is a line of its own ("Lounasbuffet 13 €").
+- **A dish without a safe translation is shown in the client's own words,**
+  not left out.
+- **The client sees the translations but does not edit them,** as for offers.
+- **A lunch is edited in the language it was written in,** whatever the
+  app's language is now.
+- **The lunch is on the menu page when the site has one, and only there;**
+  the home page then has no lunch block.
+- **The form offers this week, and from Friday on next week too.** A lunch
+  can be at most 13 days ahead.
+- **A dish has a name only:** no description under it.
+- **Share gives the first day's lunch that is not over,** and the site's
+  home page as the link.

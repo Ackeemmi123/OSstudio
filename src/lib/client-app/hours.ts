@@ -33,11 +33,12 @@ export interface ClientHours {
   exceptions: HoursException[];
 }
 
-/** Everything a client keeps in the app: opening hours, offers and news, and notes on shop products (offers.ts). */
+/** Everything a client keeps in the app: opening hours, offers and news, notes on shop products (offers.ts), and the lunch menu (lunch.ts). */
 export interface ClientContent {
   hours?: ClientHours;
   offers?: import("./offers").ClientOffer[];
   products?: import("./offers").ProductNotes;
+  lunch?: import("./lunch").ClientLunch;
 }
 
 export const MAX_EXCEPTIONS = 20;
