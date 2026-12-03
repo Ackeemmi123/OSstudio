@@ -311,6 +311,91 @@ export function weekFromText(text: string): ClientHours["week"] | null {
   return week;
 }
 
+/**
+ * A time as a person may type it, read on the 24-hour clock Finland uses: "7", "07", "7.30", "7:30", "7,30", "730",
+ * "klo 7", "7 pm"; or a whole day in one field, "7-15". The checks above stay strict ("HH:MM" only): this is read
+ * before them, and only what is clear is read. "7.3" could be 7.30 or 7.03, so it is not read; the one that is
+ * most likely is offered instead (`suggestion`), for the person to choose.
+ */
+export type TypedTime =
+  | { kind: "empty" }
+  | { kind: "time"; time: string; exact: boolean }
+  | { kind: "range"; open: string; close: string }
+  | { kind: "unclear"; suggestion?: string };
+
+const clockTime = (hour: number, minute: number): string | null => (hour <= 23 && minute <= 59 ? `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}` : null);
+
+function readOneTime(typed: string): Extract<TypedTime, { kind: "time" | "unclear" }> {
+  const text = typed.replace(/^(?:klo|kl)\.?\s*/i, "").trim().toLowerCase();
+  let match = /^(\d{1,2})(?:[.:,](\d{2}))?$/.exec(text) ?? /^(\d{1,2})(\d{2})$/.exec(text);
+  if (match) {
+    const time = clockTime(Number(match[1]), Number(match[2] ?? 0));
+    return time ? { kind: "time", time, exact: false } : { kind: "unclear" };
+  }
+  match = /^(\d{1,2})[.:,](\d)$/.exec(text);
+  if (match) {
+    const suggestion = Number(match[2]) <= 5 ? clockTime(Number(match[1]), Number(match[2]) * 10) : null;
+    return suggestion ? { kind: "unclear", suggestion } : { kind: "unclear" };
+  }
+  match = /^(\d{1,2})(?:[.:](\d{2}))?\s*([ap])\.?\s*m\.?$/.exec(text);
+  if (match && Number(match[1]) >= 1 && Number(match[1]) <= 12) {
+    const time = clockTime((Number(match[1]) % 12) + (match[3] === "p" ? 12 : 0), Number(match[2] ?? 0));
+    if (time) return { kind: "time", time, exact: false };
+  }
+  return { kind: "unclear" };
+}
+
+export function readTime(typed: string): TypedTime {
+  const text = typed.trim();
+  if (!text) return { kind: "empty" };
+  if (TIME.test(text)) return { kind: "time", time: text, exact: true };
+  const parts = text.split(/\s*[-–—]\s*/);
+  if (parts.length === 2 && parts[0] && parts[1]) {
+    const [open, close] = parts.map(readOneTime);
+    return open.kind === "time" && close.kind === "time" ? { kind: "range", open: open.time, close: close.time } : { kind: "unclear" };
+  }
+  return parts.length === 1 ? readOneTime(text) : { kind: "unclear" };
+}
+
+/** A day's two fields as typed, read. `read`: something was typed otherwise than "HH:MM" and was read. `unclear`: fields left as typed. */
+export interface ReadTimes {
+  open: string;
+  close: string;
+  read: boolean;
+  unclear: { field: "open" | "close"; suggestion?: string }[];
+}
+
+/**
+ * Reads a day's opening and closing time. A range typed in one field fills both when the other is empty or says the
+ * same; when the other field says something else, neither is guessed and the field with the range is unclear.
+ */
+export function readTimes(open: string, close: string): ReadTimes {
+  const first = readTime(open);
+  const second = readTime(close);
+  const agrees = (other: TypedTime, time: string) => other.kind === "empty" || (other.kind === "time" && other.time === time);
+  if (first.kind === "range") return agrees(second, first.close) ? { open: first.open, close: first.close, read: true, unclear: [] } : { open, close, read: false, unclear: [{ field: "open" }] };
+  if (second.kind === "range") return agrees(first, second.open) ? { open: second.open, close: second.close, read: true, unclear: [] } : { open, close, read: false, unclear: [{ field: "close" }] };
+  const unclear: ReadTimes["unclear"] = [];
+  for (const [field, reading] of [["open", first], ["close", second]] as const) if (reading.kind === "unclear") unclear.push({ field, ...(reading.suggestion ? { suggestion: reading.suggestion } : {}) });
+  return {
+    open: first.kind === "time" ? first.time : open,
+    close: second.kind === "time" ? second.time : close,
+    read: (first.kind === "time" && !first.exact) || (second.kind === "time" && !second.exact),
+    unclear,
+  };
+}
+
+/**
+ * When a day closes at or before it opens, the closing time on the afternoon clock, if that comes after the opening:
+ * 7–3 is most likely 7–15. Null when there is no such time (16–15). Offered to the person, never applied by itself.
+ */
+export function laterCloseTime(open: string, close: string): string | null {
+  if (!TIME.test(open) || !TIME.test(close) || close > open) return null;
+  const [hour, minute] = close.split(":").map(Number);
+  const later = hour < 12 ? clockTime(hour + 12, minute) : null;
+  return later && later > open ? later : null;
+}
+
 /** A week with every day closed: where a client starts when their site's hours could not be read. */
 export function closedWeek(): ClientHours["week"] {
   return Object.fromEntries(DAYS.map((day) => [day, null])) as ClientHours["week"];

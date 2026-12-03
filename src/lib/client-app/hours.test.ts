@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAYS, checkHours, closedWeek, drawnHours, exceptionLines, exceptionText, hoursOn, todayInFinland, weekFromText, weekLines, withoutPastExceptions, type ClientHours } from "./hours";
+import { DAYS, checkHours, closedWeek, drawnHours, exceptionLines, exceptionText, hoursOn, laterCloseTime, readTime, readTimes, todayInFinland, weekFromText, weekLines, withoutPastExceptions, type ClientHours } from "./hours";
 
 const TODAY = "2026-12-02";
 const open = (from: string, to: string) => ({ open: from, close: to });
@@ -154,6 +154,83 @@ describe("reading hours a site already has", () => {
     expect(weekFromText("Ma–Pe 6–18 (Anna Testinen paikalla)")).toBeNull();
     expect(weekFromText("Ma–Pe 16–8")).toBeNull();
     expect(weekFromText("")).toBeNull();
+  });
+});
+
+describe("times as people type them", () => {
+  // Postel's law (ui-research.md Q3): "7", "7.30", "07:30" and "7-15" are all a time. What is not clear is not guessed.
+  const cases: [string, ReturnType<typeof readTime>][] = [
+    ["07:30", { kind: "time", time: "07:30", exact: true }],
+    [" 07:30 ", { kind: "time", time: "07:30", exact: true }],
+    ["7", { kind: "time", time: "07:00", exact: false }],
+    ["07", { kind: "time", time: "07:00", exact: false }],
+    ["0", { kind: "time", time: "00:00", exact: false }],
+    ["23", { kind: "time", time: "23:00", exact: false }],
+    ["7.30", { kind: "time", time: "07:30", exact: false }],
+    ["7:30", { kind: "time", time: "07:30", exact: false }],
+    ["7,30", { kind: "time", time: "07:30", exact: false }],
+    ["07.30", { kind: "time", time: "07:30", exact: false }],
+    ["730", { kind: "time", time: "07:30", exact: false }],
+    ["0730", { kind: "time", time: "07:30", exact: false }],
+    ["1530", { kind: "time", time: "15:30", exact: false }],
+    ["klo 7", { kind: "time", time: "07:00", exact: false }],
+    ["kl. 15.30", { kind: "time", time: "15:30", exact: false }],
+    ["7 pm", { kind: "time", time: "19:00", exact: false }],
+    ["12am", { kind: "time", time: "00:00", exact: false }],
+    ["12 p.m.", { kind: "time", time: "12:00", exact: false }],
+    ["7-15", { kind: "range", open: "07:00", close: "15:00" }],
+    ["7–15", { kind: "range", open: "07:00", close: "15:00" }],
+    ["7.30 - 15", { kind: "range", open: "07:30", close: "15:00" }],
+    ["07:00—16:30", { kind: "range", open: "07:00", close: "16:30" }],
+    ["", { kind: "empty" }],
+    ["   ", { kind: "empty" }],
+    // 7.30 or 7.03? Not read; the likely one is offered.
+    ["7.3", { kind: "unclear", suggestion: "07:30" }],
+    ["15,5", { kind: "unclear", suggestion: "15:50" }],
+    ["7.7", { kind: "unclear" }],
+    ["24", { kind: "unclear" }],
+    ["24:00", { kind: "unclear" }],
+    ["7.60", { kind: "unclear" }],
+    ["1260", { kind: "unclear" }],
+    ["13 pm", { kind: "unclear" }],
+    ["7 15", { kind: "unclear" }],
+    ["7-", { kind: "unclear" }],
+    ["-7", { kind: "unclear" }],
+    ["7-15-18", { kind: "unclear" }],
+    ["7-x", { kind: "unclear" }],
+    ["aamulla", { kind: "unclear" }],
+    ["<b>7</b>", { kind: "unclear" }],
+  ];
+  it.each(cases)("reads %j", (typed, expected) => {
+    expect(readTime(typed)).toEqual(expected);
+  });
+
+  it("fills a day from a range in either field, and guesses nothing when the other field says something else", () => {
+    expect(readTimes("7-15", "")).toEqual({ open: "07:00", close: "15:00", read: true, unclear: [] });
+    expect(readTimes("7-15", "15")).toEqual({ open: "07:00", close: "15:00", read: true, unclear: [] });
+    expect(readTimes("", "8.30–16")).toEqual({ open: "08:30", close: "16:00", read: true, unclear: [] });
+    expect(readTimes("7-15", "16:00")).toEqual({ open: "7-15", close: "16:00", read: false, unclear: [{ field: "open" }] });
+    expect(readTimes("9", "7-15")).toEqual({ open: "9", close: "7-15", read: false, unclear: [{ field: "close" }] });
+  });
+
+  it("reads each field by itself, keeps what is not clear as typed, and says whether anything was read", () => {
+    expect(readTimes("07:00", "15:00")).toEqual({ open: "07:00", close: "15:00", read: false, unclear: [] });
+    expect(readTimes("7", "15:00")).toEqual({ open: "07:00", close: "15:00", read: true, unclear: [] });
+    expect(readTimes("7.3", "15")).toEqual({ open: "7.3", close: "15:00", read: true, unclear: [{ field: "open", suggestion: "07:30" }] });
+    expect(readTimes("", "")).toEqual({ open: "", close: "", read: false, unclear: [] });
+    // The checks stay strict: what was not read is refused there, in words.
+    expect(checkHours({ ...bakery(), week: { ...bakery().week, tue: open("7.3", "15:00") } }, TODAY)).toMatchObject({ ok: false, problems: [{ code: "time", day: "tue" }] });
+  });
+
+  it("offers the afternoon for a closing time before the opening, and nothing when that does not help", () => {
+    expect(laterCloseTime("07:00", "03:00")).toBe("15:00");
+    expect(laterCloseTime("16:00", "08:00")).toBe("20:00");
+    expect(laterCloseTime("10:00", "10:00")).toBe("22:00");
+    expect(laterCloseTime("12:30", "01:15")).toBe("13:15");
+    expect(laterCloseTime("16:00", "15:00")).toBeNull();
+    expect(laterCloseTime("20:00", "07:00")).toBeNull();
+    expect(laterCloseTime("07:00", "15:00")).toBeNull();
+    expect(laterCloseTime("7", "3")).toBeNull();
   });
 });
 
