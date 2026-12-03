@@ -20,7 +20,7 @@ import { firstImpression } from "@/lib/site-spec/first-impression";
 import { servicesSites, type ServicesImage } from "@/lib/site-spec/to-services";
 import type { SiteSpec } from "@/lib/site-spec/schema";
 import { parseSiteSpec } from "@/lib/site-spec/validate";
-import { webpPictures } from "./images";
+import { cachedWebpPictures } from "./picture-cache";
 
 export const BUILD_LINK_DAYS = 30;
 /** The private Storage bucket that holds built sites (migration 20261117000100). */
@@ -238,7 +238,8 @@ export async function buildSite(input: BuildInput, deps: BuildDeps): Promise<Bui
   }
   if (checks.some((check) => check.level === "error")) throw new BuildRefused("The site was not built.", checks);
   const uploads = await Promise.all(usable.map(({ image }) => deps.download(image.storagePath)));
-  // Each picture becomes WebP at a few widths (images.ts), a few pictures at a time so memory stays small.
+  // Each picture becomes WebP at a few widths (images.ts), a few pictures at a time so memory stays small;
+  // one this server made before comes from memory (picture-cache.ts).
   // One that cannot be read, or that there is no time left for, goes in as it was uploaded: never a reason to stop a build.
   const started = Date.now();
   let next = 0;
@@ -248,7 +249,7 @@ export async function buildSite(input: BuildInput, deps: BuildDeps): Promise<Bui
       const body = uploads[i];
       try {
         if (Date.now() - started > PICTURE_BUDGET_MS) throw new Error("No time left.");
-        const made = await webpPictures(body, { icon: asset.id === spec.brand.logoAssetId });
+        const made = await cachedWebpPictures(body, { icon: asset.id === spec.brand.logoAssetId });
         const variants = made.variants.map((variant) => ({ path: `img/${asset.id}-${variant.width}.webp`, width: variant.width }));
         made.variants.forEach((variant, n) => files.push({ path: variants[n].path, body: variant.body, contentType: "image/webp" }));
         pictures[asset.id] = { width: made.width, height: made.height, variants, ...(made.color ? { color: made.color } : {}) };
@@ -313,7 +314,7 @@ export async function buildSite(input: BuildInput, deps: BuildDeps): Promise<Bui
       const body = await deps.downloadClientPhoto(photo.storagePath);
       const name = photoAssetId(id);
       try {
-        const made = await webpPictures(body);
+        const made = await cachedWebpPictures(body);
         const variants = made.variants.map((variant) => ({ path: `img/${name}-${variant.width}.webp`, width: variant.width }));
         made.variants.forEach((variant, n) => files.push({ path: variants[n].path, body: variant.body, contentType: "image/webp" }));
         for (const variant of variants) if (variant !== (variants.findLast((entry) => entry.width <= PHONE_WIDTH) ?? variants[0])) beyondPhone.add(variant.path);
