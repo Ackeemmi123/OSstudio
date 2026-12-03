@@ -122,7 +122,6 @@ jobs:
     if: needs.signature-changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    continue-on-error: true
     defaults:
       run:
         working-directory: signature
@@ -138,7 +137,9 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build (type-checked)
         run: npm run build
+      # As before the split: a score under the local gate is reported, not a failure.
       - name: Lighthouse, median of three
+        continue-on-error: true
         run: npm run lighthouse
       - uses: actions/upload-artifact@v4
         if: always()
