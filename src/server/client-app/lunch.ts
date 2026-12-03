@@ -13,7 +13,7 @@ import { DIET_MARKS, DIET_MEANINGS, MAX_DISH_NAME, checkLunch, dishLine, dishNam
 import { isDate } from "@/lib/client-app/hours";
 import type { ContentLocale } from "@/lib/client-app/offers";
 import type { ClientAppState } from "./contract";
-import { backLink, escapeHtml as e, refusal, shell } from "./pages";
+import { actionBar, backLink, escapeHtml as e, refusal, shell } from "./pages";
 import type { Translated } from "./translate";
 import { LUNCH_WORDS } from "./words-lunch";
 import { OFFER_WORDS } from "./words-offers";
@@ -236,9 +236,8 @@ ${others
   .join("")}`
       : `<h2>${e(l.previewTitle)}</h2><div class="note" role="status">${e(l.emptyNow)}</div>`;
     step += `<form method="post" action="/app/lunch/publish" data-slow>${carried(form)}
-<p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
-<button${canPublish ? "" : " disabled"}>${e(w.publish)}</button>
 <p class="hint">${e(w.publishHint)}</p>
+${actionBar({ label: w.publish, disabled: !canPublish, working: w.publishing })}
 </form>
 <form method="post" action="/app/lunch/edit">${carried(form)}<button class="quiet">${e(l.edit)}</button></form>`;
   } else {
@@ -252,7 +251,9 @@ ${others
 ${problem ? `<p class="problem" id="day_${date}_problem" role="alert">${e(l.problems[problem.code])}</p>` : ""}`;
       })
       .join("");
-    step = `<form method="post" action="/app/lunch/preview" novalidate>
+    // The bar waits for a change, unless the form already differs from the lunch on the site (it came back from a check or from the preview).
+    const changed = JSON.stringify(form.days) !== JSON.stringify(lunchFormFromState(state.lunch, form.language, today).days);
+    step = `<form method="post" action="/app/lunch/preview" novalidate data-bar${changed ? " data-changed" : ""}>
 <input type="hidden" name="language" value="${form.language}"><input type="hidden" name="lunch" value="${e(JSON.stringify({ translations: form.translations }))}">
 <p class="hint">${e(l.how)}</p>
 <p class="hint">${e(l.marks(marks))}</p>
@@ -260,7 +261,7 @@ ${others.length ? `<p class="lead">${e(l.writeIn(o.languages[form.language]))}</
 ${days}
 ${general ? `<p class="problem" role="alert">${e(l.problems[general.code])}</p>` : ""}
 ${others.length ? `<p class="hint">${e(l.aiNote)}</p>` : ""}
-<button${canPublish ? "" : " disabled"}>${e(others.length ? l.preview : l.previewTitle)}</button>
+${actionBar({ label: others.length ? l.preview : l.previewTitle, disabled: !canPublish })}
 </form>`;
   }
 
