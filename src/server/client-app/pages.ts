@@ -11,6 +11,9 @@
  */
 import { DAYS, drawnHours, hoursOn, rangeText, type ClientHours, type Day, type HoursProblem } from "@/lib/client-app/hours";
 import type { ClientAppState } from "./contract";
+import type { GoogleStatus } from "./google";
+import { googleHomeCard, googleRefusal } from "./google-pages";
+import { GOOGLE_WORDS } from "./words-google";
 import { LUNCH_WORDS } from "./words-lunch";
 import { OFFER_WORDS } from "./words-offers";
 import { PRODUCT_WORDS } from "./words-products";
@@ -273,7 +276,7 @@ export function refusal(w: Words, reason: string | undefined): string {
   return typeof sentence === "string" ? sentence : "";
 }
 
-export function homePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; today: string; done?: "published" | "undone"; refused?: string; iPhone: boolean }): string {
+export function homePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; today: string; done?: "published" | "undone"; refused?: string; iPhone: boolean; /** The Google connection; null or left out while its switch is off. */ google?: GoogleStatus | "soon" | null; /** How a sending to Google just went ("sent", or why not). May come from a link. */ googleDone?: string }): string {
   const { locale, state, today } = input;
   const w = WORDS[locale];
   const todays = state.hours ? hoursOn(state.hours, today) : undefined;
@@ -290,9 +293,15 @@ export function homePage(input: { locale: AppLocale; nonce: string; state: Clien
     return what.length !== 1 ? o.changedSite : what[0] === "offers" ? o.changedOffers : what[0] === "products" ? o.changedProducts : what[0] === "lunch" ? LUNCH_WORDS[locale].changedLunch : w.changed;
   };
   const done = input.done === "undone" ? w.undone : w.published;
+  // With Google connected the app sends the hours itself, so the reminder to do it by hand is not shown.
+  const google = input.google ?? null;
+  const sendsToGoogle = google !== null && google !== "soon" && google.connected && google.location !== null;
+  const g = GOOGLE_WORDS[locale];
+  const googleNote = !google ? "" : input.googleDone === "sent" ? `<div class="note good" role="status"><strong>${e(g.sent)}</strong></div>` : googleRefusal(g, input.googleDone) ? `<div class="note bad" role="alert"><strong>${e(g.hoursFailed)}</strong>${e(googleRefusal(g, input.googleDone))}</div>` : "";
   const body = `<h1 class="sr">${e(state.client)}</h1>
 ${input.done ? `<div class="note good" role="status"><strong>${e(done)}</strong></div>` : ""}
-${input.done === "published" ? `<div class="note"><strong>${e(w.googleTitle)}</strong>${e(w.googleText)} <a class="tap" href="https://business.google.com/" rel="noopener noreferrer" target="_blank">${e(w.googleLink)}</a></div>` : ""}
+${googleNote}
+${input.done === "published" && !sendsToGoogle ? `<div class="note"><strong>${e(w.googleTitle)}</strong>${e(w.googleText)} <a class="tap" href="https://business.google.com/" rel="noopener noreferrer" target="_blank">${e(w.googleLink)}</a></div>` : ""}
 ${refused ? `<div class="note bad" role="alert"><strong>${e(refused)}</strong></div>` : ""}
 ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.publishingOff)}</strong></div>` : ""}
 <section class="card" aria-label="${e(state.client)}">
@@ -307,6 +316,7 @@ ${todays !== undefined ? `<p class="big">${e(todays ? w.openToday(rangeText(toda
 ${week ? `<dl class="week">${week.lines.map((line) => `<dt>${e(line.days)}</dt><dd>${e(line.time)}</dd>`).join("")}</dl>${week.notices.map((notice) => `<p>${e(notice)}</p>`).join("")}` : `${specHours ? `<p>${e(specHours).replace(/\n/g, "<br>")}</p>` : ""}<p class="hint">${e(w.hoursFromSite)}</p>`}
 </section>
 <nav class="buttons" aria-label="${e(state.client)}"><a class="button main" href="/app/hours">${e(w.hoursButton)}</a><a class="button main" href="/app/offers">${e(o.button)}</a>${state.site?.industry === "cafe_restaurant" || state.lunch ? `<a class="button main" href="/app/lunch">${e(LUNCH_WORDS[locale].button)}</a>` : ""}${state.site?.products?.length ? `<a class="button main" href="/app/products">${e(PRODUCT_WORDS[locale].button)}</a>` : ""}</nav>
+${google ? googleHomeCard({ locale, status: google, role: state.user.role, hasHours: Boolean(state.hours) }) : ""}
 <h2 id="recent">${e(w.recent)}</h2>
 ${state.changes.length ? `<ul class="plain" aria-labelledby="recent">${state.changes
     .map((change, i, all) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}${change.by ? ` · ${e(change.by)}` : ""}</span></span>${i === all.findIndex((entry) => entry.kind !== "refresh") && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)

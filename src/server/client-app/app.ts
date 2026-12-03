@@ -11,6 +11,9 @@
  */
 import { closedWeek, checkHours, hoursOn, todayInFinland, weekFromText, withoutPastExceptions, type ClientHours } from "@/lib/client-app/hours";
 import { withoutEndedOffers, withoutOldSoldOut, type ContentLocale } from "@/lib/client-app/offers";
+import { checkOffers } from "@/lib/client-app/offers";
+import type { ClientGoogle, GoogleStatus } from "./google";
+import { googlePage, reviewsPage } from "./google-pages";
 import { APP_ICONS } from "./icons";
 import { hasLunch, lunchFormFrom, lunchFormFromState, lunchFormProblems, lunchFromForm, lunchPage, lunchTextsToTranslate, withTranslations } from "./lunch";
 import { emptyOfferForm, offerFormFrom, offerFormProblems, offerFromForm, offersPage, textsToTranslate, translationsFrom, writingLanguage, type OfferForm } from "./offers";
@@ -41,6 +44,11 @@ export interface ClientAppDeps {
    * nothing is published. Left out (tests that call this directly): the request's own address.
    */
   origin?: string | null;
+  /**
+   * The Google connection (google.ts), behind its own switch CLIENT_APP_GOOGLE_ENABLED. Null or left out: off, and
+   * then no screen, link or request of Google exists and everything is as it was without it.
+   */
+  google?: ClientGoogle | null;
 }
 
 const notFound = () => new Response("Not found.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
@@ -114,7 +122,7 @@ function startingHours(state: ClientAppState, today: string): { hours: ClientHou
 }
 
 /** The app's screens by their address under /app: where the language buttons may come back to, and what shows the sign-in page to someone signed out. */
-const SCREENS = ["", "hours", "people", "offers", "products", "lunch"];
+const SCREENS = ["", "hours", "people", "offers", "products", "lunch", "google", "reviews"];
 
 export async function handleClientApp(request: Request, segments: string[], deps: ClientAppDeps): Promise<Response> {
   if (!deps.enabled || !deps.store) return notFound();
@@ -189,7 +197,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   // Everything below is for a signed-in user. Without a good session it is the sign-in page, whatever was asked for.
   const state = SESSION_TOKEN.test(token) ? await store.state(token) : null;
   if (!state) {
-    if (request.method === "POST") return goTo("/app", token ? sessionCookie(request, null) : undefined);
+    if (request.method === "POST" || path === "google/callback") return goTo("/app", token ? sessionCookie(request, null) : undefined);
     if (!SCREENS.includes(path)) return notFound();
     return html(signInPage({ locale, nonce }), nonce, 200, token ? { "Set-Cookie": sessionCookie(request, null) } : {});
   }
@@ -215,11 +223,34 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const hoursScreen = (formValues: HoursForm, outcome?: Extract<ClientPublishOutcome, { ok: false }>, status = 200) =>
     html(hoursPage({ locale, nonce, state, form: formValues, problems: outcome?.problems, refused: outcome && outcome.reason !== "invalid" ? outcome.reason : undefined, checks: outcome?.checks, unread: start.unread, canCloseToday }), nonce, status);
 
+  // Google: nothing of it unless its switch is on. "soon": on, but the server has no Google client yet.
+  const google = deps.google ?? null;
+  const isOwner = state.user.role === "owner";
+  const googleStatus = async (): Promise<GoogleStatus | "soon" | null> => (!google ? null : !google.configured ? "soon" : await google.status(token));
+  /**
+   * After a publish that may have changed the hours: the hours that are live now go to the Google profile too. It
+   * comes after the publish and is no part of it: whatever Google answers, the site is published and the client is
+   * told so. How it went is kept for Home to show ("Sent to Google ✓", or why not) and written to the log.
+   */
+  const hoursToGoogle = async (): Promise<void> => {
+    if (!google?.configured) return;
+    try {
+      const status = await google.status(token);
+      if (!status?.connected || !status.location) return;
+      const live = (await store.state(token))?.hours;
+      if (live) await google.sendHours(token, live, today);
+    } catch (error) {
+      console.error("[client-app] The opening hours were not sent to Google", error instanceof Error ? error.message.slice(0, 200) : "");
+    }
+  };
+
   // Offers: the language the client writes in, the site's languages, and the offers that have not ended.
   const written = writingLanguage(state, locale);
   const siteLocales: ContentLocale[] = state.site?.locales ?? [];
   const currentOffers = withoutEndedOffers(state.offers ?? [], today);
-  const offersScreen = (formValues: OfferForm, more: Partial<Parameters<typeof offersPage>[0]> = {}, status = 200) => html(offersPage({ locale, nonce, state, today, form: formValues, ...more }), nonce, status);
+  // With Google connected, the Offers screen has the tick "also on Google".
+  const offersGoogle = google?.configured && path.startsWith("offers") ? { google: await googleStatus() } : {};
+  const offersScreen = (formValues: OfferForm, more: Partial<Parameters<typeof offersPage>[0]> = {}, status = 200) => html(offersPage({ locale, nonce, state, today, form: formValues, ...offersGoogle, ...more }), nonce, status);
 
   // Products: only for a client whose site has a shop.
   const products = shopProducts(state, locale);
@@ -234,18 +265,41 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   if (request.method === "GET") {
     if (path === "") {
       const done = url.searchParams.get("done");
-      return html(homePage({ locale, nonce, state, today, done: done === "published" || done === "undone" ? done : undefined, refused: url.searchParams.get("refused") ?? undefined, iPhone: /iPhone|iPad|iPod/.test(request.headers.get("user-agent") ?? "") }), nonce);
+      return html(homePage({ locale, nonce, state, today, google: await googleStatus(), googleDone: google ? (url.searchParams.get("google") ?? undefined) : undefined, done: done === "published" || done === "undone" ? done : undefined, refused: url.searchParams.get("refused") ?? undefined, iPhone: /iPhone|iPad|iPod/.test(request.headers.get("user-agent") ?? "") }), nonce);
     }
     if (path === "hours") return hoursScreen(formFromHours(start.hours));
     if (path === "offers") {
       const done = url.searchParams.get("done");
-      return offersScreen(emptyOfferForm(written, today, crypto.randomUUID()), { done: done === "published" || done === "removed" ? done : undefined, share: url.searchParams.get("share") ?? undefined, refused: url.searchParams.get("refused") ?? undefined });
+      return offersScreen(emptyOfferForm(written, today, crypto.randomUUID()), { done: done === "published" || done === "removed" ? done : undefined, share: url.searchParams.get("share") ?? undefined, refused: url.searchParams.get("refused") ?? undefined, ...(google?.configured ? { googleDone: url.searchParams.get("google") ?? undefined } : {}) });
     }
     if (path === "products" && hasProducts) {
       // The shop is read when the screen opens, so the price and stock shown are the shop's own of this minute.
       const fresh = shopDomain && (await store.readShop(token, shopDomain)) ? ((await store.state(token)) ?? state) : state;
       const done = url.searchParams.get("done");
       return html(productsPage({ locale, nonce, state: fresh, today, done: done === "published" || done === "sold_out" || done === "back" ? done : undefined, share: url.searchParams.get("share") ?? undefined, refused: url.searchParams.get("refused") ?? undefined }), nonce);
+    }
+    if (google && isOwner && path === "google") {
+      const status = await googleStatus();
+      if (!status) return goTo("/app", sessionCookie(request, null));
+      const done = url.searchParams.get("done");
+      // With an account connected and no location yet, the owner chooses from what Google lists.
+      const locations = status !== "soon" && status.connected && !status.broken && !status.location ? await google.locations(token) : undefined;
+      return html(googlePage({ locale, nonce, state, status, locations, done: done === "connected" || done === "chosen" || done === "disconnected" || done === "sent" ? done : undefined, problem: url.searchParams.get("problem") ?? undefined }), nonce);
+    }
+    if (google?.configured && isOwner && path === "google/connect") {
+      // A link, not a form: the way out to Google is a plain navigation. It changes nothing here; it only makes a state for this session.
+      const to = origin ? google.authUrl(token, origin) : null;
+      return goTo(to ?? "/app/google?problem=failed");
+    }
+    if (google?.configured && isOwner && path === "google/callback") {
+      const result = origin ? await google.connect(token, origin, { code: url.searchParams.get("code") ?? "", state: url.searchParams.get("state") ?? "", error: url.searchParams.get("error") ?? "" }) : "failed";
+      return goTo(result === "ok" ? "/app/google?done=connected" : `/app/google?problem=${result}`);
+    }
+    if (google?.configured && path === "reviews") {
+      const result = await google.reviews(token);
+      // Nothing connected: there is no such screen.
+      if (!result) return notFound();
+      return html(reviewsPage({ locale, nonce, state, result }), nonce);
     }
     if (path === "lunch" && lunchOn) {
       const done = url.searchParams.get("done");
@@ -269,6 +323,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   if (path === "hours") {
     const formValues = formFromRequest(form);
     const outcome = await publish({ kind: "hours", hours: hoursFromForm(formValues) }, startedAt);
+    if (outcome.ok) await hoursToGoogle();
     if (outcome.ok) return goTo("/app?done=published");
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return hoursScreen(formValues, outcome, outcome.reason === "invalid" ? 422 : 409);
@@ -281,6 +336,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     const checked = checkHours(hours, today);
     if (!checked.ok) return hoursScreen(formFromHours(hours), { ok: false, reason: "invalid", problems: checked.problems }, 422);
     const outcome = await publish({ kind: "hours", hours }, startedAt);
+    if (outcome.ok) await hoursToGoogle();
     if (outcome.ok) return goTo("/app?done=published");
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return hoursScreen(formFromHours(hours), outcome, 409);
@@ -311,13 +367,24 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   if (path === "offers/publish") {
     const formValues = offerFormFrom(form, written, crypto.randomUUID());
     const outcome = await publish({ kind: "offers", offers: [...currentOffers.filter((offer) => offer.id !== formValues.id), offerFromForm(formValues, siteLocales)] }, startedAt);
-    if (outcome.ok) return goTo(`/app/offers?done=published&share=${formValues.id}`);
+    if (outcome.ok) {
+      // With the tick: the same offer as a post on the Google profile, in the client's own words. After the publish, and no part of it.
+      let posted = "";
+      if (google?.configured && field("google") === "1" && state.site) {
+        const checked = checkOffers([offerFromForm({ ...formValues, translations: {} }, siteLocales)], today);
+        const sent = checked.ok ? await google.postOffer(token, checked.offers[0], state.site.url) : null;
+        posted = sent ? `&google=${sent.ok ? "sent" : sent.reason}` : "";
+      }
+      return goTo(`/app/offers?done=published&share=${formValues.id}${posted}`);
+    }
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     if (outcome.reason === "invalid") return offersScreen({ ...formValues, translations: {} }, { problems: outcome.contentProblems ?? [{ code: "shape" }] }, 422);
     return offersScreen(formValues, { refused: outcome.reason, preview: { languages: {} } }, 409);
   }
   if (path === "offers/remove") {
     const outcome = await publish({ kind: "offers", offers: currentOffers.filter((offer) => offer.id !== field("id")) }, startedAt);
+    // An offer taken off the site is taken off Google too, when the app posted it there.
+    if (outcome.ok && google?.configured && /^[0-9a-f-]{36}$/.test(field("id"))) await google.removePost(token, field("id"));
     if (outcome.ok) return goTo("/app/offers?done=removed");
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return goTo(`/app/offers?refused=${outcome.reason}`);
@@ -398,9 +465,26 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   }
   if (path === "undo") {
     const outcome = await publish({ kind: "undo" }, startedAt);
+    // An Undo may have put earlier hours back: what is live now goes to Google.
+    if (outcome.ok) await hoursToGoogle();
     if (outcome.ok) return goTo("/app?done=undone");
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return goTo(`/app?refused=${outcome.reason}`);
+  }
+  if (google?.configured && isOwner && path === "google/location") {
+    // "accounts/1/locations/2", as the choice was written. The choice is checked against what Google lists (google.ts).
+    const chosen = /^(accounts\/[0-9A-Za-z_-]{1,64})\/(locations\/[0-9A-Za-z_-]{1,64})$/.exec(field("location"));
+    const outcome = chosen ? await google.choose(token, chosen[1], chosen[2]) : null;
+    return goTo(outcome?.ok ? "/app/google?done=chosen" : `/app/google?problem=${outcome?.reason ?? "not_found"}`);
+  }
+  if (google?.configured && isOwner && path === "google/disconnect") {
+    await google.disconnect(token);
+    return goTo("/app/google?done=disconnected");
+  }
+  if (google?.configured && path === "google/send-hours") {
+    // The hours that are live, sent again (or for the first time, after connecting). Staff may too: it publishes nothing new.
+    const outcome = state.hours ? await google.sendHours(token, state.hours, today) : null;
+    return goTo(outcome ? `/app?google=${outcome.ok ? "sent" : outcome.reason}` : "/app");
   }
   if (path === "people/invite" && state.user.role === "owner") {
     const email = field("email").toLowerCase();

@@ -41,6 +41,29 @@ export function clientAppOrigin(env: Env = process.env): string | null {
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
 /**
+ * The Google part's own switch: CLIENT_APP_GOOGLE_ENABLED=1, beside CLIENT_APP_ENABLED. Unset, the client app has
+ * no Google screen, sends nothing to Google and asks its database nothing about Google.
+ */
+export function clientAppGoogleEnabled(env: Env = process.env): boolean {
+  return clientAppEnabled(env) && ["1", "true"].includes((env.CLIENT_APP_GOOGLE_ENABLED ?? "").trim().toLowerCase());
+}
+
+/**
+ * What the Google connection needs from the server's configuration: the OAuth client's id and secret from the
+ * studio's Google Cloud project (CLIENT_APP_GOOGLE_CLIENT_ID, CLIENT_APP_GOOGLE_CLIENT_SECRET), and the key the
+ * clients' refresh tokens are encrypted with (CLIENT_APP_GOOGLE_TOKEN_KEY: 32 random bytes, as 64 hex characters or
+ * as base64). Null while any of them is missing or the key is not 32 bytes: the Google screen then says "coming soon".
+ */
+export function clientAppGoogleConfig(env: Env = process.env): { clientId: string; clientSecret: string; key: Buffer } | null {
+  const clientId = env.CLIENT_APP_GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = env.CLIENT_APP_GOOGLE_CLIENT_SECRET?.trim();
+  const written = env.CLIENT_APP_GOOGLE_TOKEN_KEY?.trim() ?? "";
+  const key = /^[0-9a-fA-F]{64}$/.test(written) ? Buffer.from(written, "hex") : /^[A-Za-z0-9+/_-]{43}=?$/.test(written) ? Buffer.from(written, "base64") : null;
+  if (!clientId || !clientSecret || !key || key.length !== 32) return null;
+  return { clientId, clientSecret, key };
+}
+
+/**
  * As `clientAppOrigin`, for a request. A server on this machine with nothing
  * configured (development, the tests) uses its own address; any other
  * request gets null, and never its own Host.

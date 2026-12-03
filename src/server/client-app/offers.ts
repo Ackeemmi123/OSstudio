@@ -12,7 +12,10 @@ import { datesText } from "@/lib/client-app/hours";
 import { MAX_OFFERS, MAX_OFFER_TEXT, MAX_OFFER_TITLE, MAX_PHOTO_DESCRIPTION, checkOffers, withoutEndedOffers, type ClientOffer, type ContentLocale, type ContentProblem, type OfferWords as OfferTexts } from "@/lib/client-app/offers";
 import type { ClientAppState } from "./contract";
 import { escapeHtml as e, refusal, shell } from "./pages";
+import type { GoogleStatus } from "./google";
+import { googleRefusal } from "./google-pages";
 import type { Translated } from "./translate";
+import { GOOGLE_WORDS } from "./words-google";
 import { OFFER_WORDS } from "./words-offers";
 import { WORDS, type AppLocale } from "./words";
 
@@ -130,6 +133,10 @@ export interface OffersPageInput {
   share?: string;
   /** The second step: the translations, and the languages left out. */
   preview?: { languages: Translated };
+  /** The Google connection, while its switch is on: with a location chosen, an offer can be posted there too. */
+  google?: GoogleStatus | "soon" | null;
+  /** How the posting to Google just went ("sent", or why not). May come from a link. */
+  googleDone?: string;
 }
 
 export function offersPage(input: OffersPageInput): string {
@@ -144,6 +151,9 @@ export function offersPage(input: OffersPageInput): string {
   const problem = problems.length ? (o.problems[problems[0].code] ?? o.problems.shape) : "";
   const refused = input.refused === "translation_limit" ? o.translationLimit : input.refused === "translation_limit_hour" ? o.translationLimitHour : refusal(w, input.refused);
   const dates = (offer: { from: string; to: string }) => datesText(offer.from, offer.to, locale);
+  const g = GOOGLE_WORDS[locale];
+  const google = input.google && input.google !== "soon" && input.google.connected && input.google.location && !input.google.broken ? input.google : null;
+  const googleNote = !input.google ? "" : input.googleDone === "sent" ? `<div class="note good" role="status"><strong>${e(g.postSent)}</strong></div>` : googleRefusal(g, input.googleDone) ? `<div class="note bad" role="alert"><strong>${e(g.postFailed)}</strong>${e(googleRefusal(g, input.googleDone))}</div>` : "";
 
   const shared = input.share ? current.find((offer) => offer.id === input.share) : undefined;
   const sharedWords = shared ? (shared.words[writingLanguage(state, locale)] ?? shared.words[shared.language]) : undefined;
@@ -166,7 +176,7 @@ export function offersPage(input: OffersPageInput): string {
         .map((offer) => {
           const words = offer.words[writingLanguage(state, locale)] ?? offer.words[offer.language]!;
           const languages = LOCALES.filter((entry) => offer.words[entry]).map((entry) => o.languages[entry]).join(", ");
-          return `<li><span>${e(words.title)}<span class="when">${e(dates(offer))}${siteLocales.length > 1 ? ` · ${e(o.shownIn(languages))}` : ""}</span></span>${canPublish ? `<form method="post" action="/app/offers/remove" data-slow><input type="hidden" name="id" value="${e(offer.id)}"><button class="quiet small">${e(o.remove)}<span class="sr">: ${e(words.title)}</span></button></form>` : ""}</li>`;
+          return `<li><span>${e(words.title)}<span class="when">${e(dates(offer))}${siteLocales.length > 1 ? ` · ${e(o.shownIn(languages))}` : ""}${google?.posted.includes(offer.id) ? ` · ${e(g.onGoogle)}` : ""}</span></span>${canPublish ? `<form method="post" action="/app/offers/remove" data-slow><input type="hidden" name="id" value="${e(offer.id)}"><button class="quiet small">${e(o.remove)}<span class="sr">: ${e(words.title)}</span></button></form>` : ""}</li>`;
         })
         .join("")}</ul>`
     : `<p class="lead">${e(o.none)}</p>`;
@@ -187,6 +197,7 @@ ${others
   })
   .join("")}
 <form method="post" action="/app/offers/publish" data-slow>${hidden(form)}
+${google ? `<label class="check"><input type="checkbox" name="google" value="1"> ${e(g.postTick)}</label><p class="hint">${e(g.postHint)}</p>` : ""}
 <p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
 <button${canPublish ? "" : " disabled"}>${e(w.publish)}</button>
 <p class="hint">${e(w.publishHint)}</p>
@@ -229,6 +240,7 @@ ${multi ? `<p class="hint">${e(o.aiNote)}</p>` : ""}
 <h1>${e(o.title)}</h1>
 <p class="lead">${e(o.lead)}</p>
 ${input.done ? `<div class="note good" role="status"><strong>${e(input.done === "removed" ? o.removed : o.published)}</strong></div>` : ""}
+${googleNote}
 ${share}
 ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.publishingOff)}</strong></div>` : ""}
 ${refused ? `<div class="note bad" role="alert"><strong>${e(refused)}</strong></div>` : ""}

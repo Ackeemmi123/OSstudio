@@ -18,7 +18,8 @@ import { Vercel } from "@/server/publish/vercel";
 import { buildSite, type BuildDeps } from "@/server/site-builds/build";
 import { readablePicture } from "@/server/site-builds/images";
 import { DOCUMENT_BUCKET } from "@/server/site-documents/upload";
-import { clientAppEnabled, clientAppTestFolder } from "./config";
+import { clientAppEnabled, clientAppGoogleConfig, clientAppGoogleEnabled, clientAppTestFolder } from "./config";
+import { clientGoogle, type ClientGoogle, type GoogleDb, type StoredConnection } from "./google";
 import { ClientAppNotReady, type ClientAppState, type ClientAppStore, type CodeRequest } from "./contract";
 import { CLIENT_PHOTO_BUCKET, checkPhoto } from "./photos";
 import type { ClientPublishContext, ClientPublishDeps, StartRefusal, StartResult } from "./publish";
@@ -295,6 +296,48 @@ export function clientAppStore(): ClientAppStore | null {
       };
     },
   };
+}
+
+/** The database's side of the Google connection, through the service role. Each function finds the client by the user's session token. */
+function googleDb(db: SupabaseClient): GoogleDb {
+  const refused = (error: DbError) => {
+    if (notReady(error)) throw new ClientAppNotReady();
+    return Boolean(error);
+  };
+  return {
+    connection: async (token) => {
+      const { data, error } = await db.rpc("client_google_connection", { p_token: token });
+      unless(error);
+      return (data as StoredConnection | null) ?? null;
+    },
+    connect: async (token, sealed) => !refused((await db.rpc("client_google_connect", { p_token: token, p_refresh_token: sealed })).error),
+    choose: async (token, account, location, title) => !refused((await db.rpc("client_google_choose", { p_token: token, p_account: account, p_location: location, p_title: title })).error),
+    disconnect: async (token) => {
+      const { data, error } = await db.rpc("client_google_disconnect", { p_token: token });
+      return !refused(error) && data === true;
+    },
+    use: async (token, kind) => {
+      const { error } = await db.rpc("client_google_use", { p_token: token, p_kind: kind });
+      if (notReady(error)) throw new ClientAppNotReady();
+      return !error ? "ok" : error.code === "54000" ? "limit" : "refused";
+    },
+    note: async (token, note) => {
+      const { error } = await db.rpc("client_google_note", { p_token: token, p_note: note });
+      if (error) console.error("[client-app] A note about Google was not kept", error.code);
+    },
+  };
+}
+
+/**
+ * The client app's Google connection, or null while CLIENT_APP_GOOGLE_ENABLED is not set (or the server has no
+ * database): then nothing of Google exists in the app. `fetch`: the network, for tests.
+ */
+export function clientAppGoogle(fetcher: Parameters<typeof clientGoogle>[0]["fetch"] = (url, init) => fetch(url, init)): ClientGoogle | null {
+  if (!clientAppGoogleEnabled()) return null;
+  const supabase = serverSupabase();
+  if (!supabase.ok) return null;
+  const db = createClient(supabase.url, supabase.serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  return clientGoogle({ config: clientAppGoogleConfig(), fetch: fetcher, now: () => new Date(), db: googleDb(db) });
 }
 
 /**
