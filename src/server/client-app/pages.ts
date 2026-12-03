@@ -232,7 +232,7 @@ const SCRIPT = `
     var first=row.querySelector('input');if(first)first.focus();
   });}
   document.querySelectorAll('form[data-slow]').forEach(function(form){form.addEventListener('submit',function(){
-    var note=form.querySelector('[data-working]')||document.getElementById('working');if(note)note.hidden=false;
+    var note=form.querySelector('[data-working]')||document.getElementById('working')||document.querySelector('[data-working]');if(note)note.hidden=false;
     form.classList.add('sending');
     form.querySelectorAll('button').forEach(function(button){button.disabled=true;});
   });});
