@@ -26,6 +26,9 @@ export interface Words {
   newCode: string;
   wrongCode: string;
   tooManyCodes: string;
+  /** Nothing was typed in an e-mail field. */
+  emailMissing: string;
+  /** What was typed is not an e-mail address. It stays in the field, to be corrected. */
   notAnEmail: string;
   signOut: string;
   signedInAs: (email: string) => string;
@@ -123,7 +126,8 @@ export const WORDS: Record<AppLocale, Words> = {
     newCode: "Lähetä uusi koodi",
     wrongCode: "Koodi ei ollut oikea tai se on vanhentunut. Tarkista koodi tai pyydä uusi.",
     tooManyCodes: "Koodeja on pyydetty liian monta. Yritä uudelleen tunnin kuluttua.",
-    notAnEmail: "Kirjoita sähköpostiosoite, esimerkiksi nimi@yritys.fi.",
+    emailMissing: "Kirjoita sähköpostiosoite, esimerkiksi nimi@yritys.fi.",
+    notAnEmail: "Tämä ei näytä sähköpostiosoitteelta. Tarkista se: osoite on muotoa nimi@yritys.fi.",
     signOut: "Kirjaudu ulos",
     signedInAs: (email) => `Kirjautunut: ${email}`,
     siteUp: "Sivustosi on verkossa",
@@ -213,7 +217,7 @@ export const WORDS: Record<AppLocale, Words> = {
     invited: (email) => `Kutsu lähetettiin osoitteeseen ${email}.`,
     removed: "Työntekijä poistettiin.",
     removeStaff: "Poista työntekijä",
-    emailTaken: "Tällä osoitteella on jo käyttöoikeus.",
+    emailTaken: "Tällä osoitteella on jo pääsy sovellukseen. Kirjoita toisen ihmisen osoite.",
     tooManyInvites: "Kutsuja on lähetetty tänään jo viisi. Yritä huomenna uudelleen.",
     mailSubject: (code) => `Kirjautumiskoodisi: ${code}`,
     mailText: (code, client, studio, link) => `Hei!\n\nKirjautumiskoodisi sivuston ${client} hallintaan on:\n\n${code}\n\nKoodi on voimassa 10 minuuttia.${link ? ` Kirjoita se osoitteessa ${link}` : ""}\n\nJos et pyytänyt koodia, voit jättää tämän viestin huomiotta.\n\n${studio}`,
@@ -235,7 +239,8 @@ export const WORDS: Record<AppLocale, Words> = {
     newCode: "Skicka en ny kod",
     wrongCode: "Koden var inte rätt, eller så är den för gammal. Kontrollera koden eller be om en ny.",
     tooManyCodes: "För många koder har begärts. Försök igen om en timme.",
-    notAnEmail: "Skriv en e-postadress, till exempel namn@foretag.fi.",
+    emailMissing: "Skriv en e-postadress, till exempel namn@foretag.fi.",
+    notAnEmail: "Det här ser inte ut som en e-postadress. Kontrollera den: en adress ser ut som namn@foretag.fi.",
     signOut: "Logga ut",
     signedInAs: (email) => `Inloggad: ${email}`,
     siteUp: "Din webbplats är uppe",
@@ -325,7 +330,7 @@ export const WORDS: Record<AppLocale, Words> = {
     invited: (email) => `Inbjudan skickades till ${email}.`,
     removed: "Den anställda togs bort.",
     removeStaff: "Ta bort den anställda",
-    emailTaken: "Den adressen har redan tillgång.",
+    emailTaken: "Den adressen har redan tillgång till appen. Skriv en annan persons adress.",
     tooManyInvites: "Fem inbjudningar har redan skickats i dag. Försök igen i morgon.",
     mailSubject: (code) => `Din inloggningskod: ${code}`,
     mailText: (code, client, studio, link) => `Hej!\n\nDin kod för att sköta webbplatsen för ${client} är:\n\n${code}\n\nKoden gäller i 10 minuter.${link ? ` Skriv den på ${link}` : ""}\n\nOm du inte bad om en kod kan du bortse från det här meddelandet.\n\n${studio}`,
@@ -347,7 +352,8 @@ export const WORDS: Record<AppLocale, Words> = {
     newCode: "Send a new code",
     wrongCode: "The code was not right, or it is too old. Check the code or ask for a new one.",
     tooManyCodes: "Too many codes have been asked for. Try again in an hour.",
-    notAnEmail: "Enter an e-mail address, for example name@company.fi.",
+    emailMissing: "Enter an e-mail address, for example name@company.fi.",
+    notAnEmail: "This does not look like an e-mail address. Check it: an address looks like name@company.fi.",
     signOut: "Sign out",
     signedInAs: (email) => `Signed in: ${email}`,
     siteUp: "Your site is up",
@@ -437,7 +443,7 @@ export const WORDS: Record<AppLocale, Words> = {
     invited: (email) => `The invitation was sent to ${email}.`,
     removed: "The member of staff was removed.",
     removeStaff: "Remove the member of staff",
-    emailTaken: "That address already has access.",
+    emailTaken: "That address already has access to the app. Enter someone else's address.",
     tooManyInvites: "Five invitations have been sent today already. Try again tomorrow.",
     mailSubject: (code) => `Your sign-in code: ${code}`,
     mailText: (code, client, studio, link) => `Hello!\n\nYour code for looking after the website of ${client} is:\n\n${code}\n\nThe code works for 10 minutes.${link ? ` Enter it at ${link}` : ""}\n\nIf you did not ask for a code, you can ignore this message.\n\n${studio}`,
