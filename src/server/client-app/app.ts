@@ -83,10 +83,15 @@ function sessionCookie(request: Request, token: string | null): string {
   return `${SESSION_COOKIE}=${token ?? ""}; Path=/app; HttpOnly; SameSite=Lax; Max-Age=${token ? SESSION_SECONDS : 0}${secure(request) ? "; Secure" : ""}`;
 }
 
-/** A form may only be posted from the app's own pages. */
+/**
+ * A form may only be posted from the app's own pages. Safari sends "Origin: null" for a form posted from a page whose
+ * referrer policy is no-referrer (as the Fetch standard says); such a post is the app's own only when the browser
+ * also says Sec-Fetch-Site: same-origin. Every other "null" is refused, as before.
+ */
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return request.headers.get("sec-fetch-site") !== "cross-site";
+  if (origin === "null") return request.headers.get("sec-fetch-site") === "same-origin";
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
   try {
     return new URL(origin).host === host;
@@ -100,7 +105,8 @@ function html(body: string, nonce: string, status = 200, extra: Record<string, s
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
     "X-Robots-Tag": "noindex, nofollow",
-    "Referrer-Policy": "no-referrer",
+    // Nothing about the app reaches another site, and the app's own forms keep their Origin (Safari sends "null" under no-referrer).
+    "Referrer-Policy": "same-origin",
     "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
   });
   for (const [key, value] of Object.entries(extra)) headers.append(key, value);

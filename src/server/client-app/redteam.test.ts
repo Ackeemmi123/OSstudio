@@ -166,6 +166,23 @@ describe("ATTACK a form posted from somewhere else (CSRF)", () => {
     }
   });
 
+  it("lets Safari's own form posts through: Origin null with Sec-Fetch-Site same-origin, and nothing else that says null (no hole)", async () => {
+    // Safari sends "Origin: null" for a form posted from a page with Referrer-Policy no-referrer; the browser's own Sec-Fetch-Site still says where it came from.
+    for (const path of ["language", "code", "sign-in"]) {
+      const own = await app("POST", path, { origin: "null", headers: { "sec-fetch-site": "same-origin" }, form: { email: "owner@client-app.test", code: "123456", lang: "sv" } });
+      expect(own.status, path).not.toBe(403);
+      for (const site of ["cross-site", "same-site", "none", ""]) {
+        const other = await app("POST", path, { origin: "null", headers: site ? { "sec-fetch-site": site } : {}, store: untouchable, form: { email: "owner@client-app.test", code: "123456", lang: "sv" } });
+        expect(other.status, `${path} with ${site || "no Sec-Fetch-Site"}`).toBe(403);
+      }
+    }
+  });
+
+  it("asks the browser to send nothing about the app to other sites, and to keep the Origin on its own forms", async () => {
+    const page = await app("GET", "");
+    expect(page.headers.get("referrer-policy")).toBe("same-origin");
+  });
+
   it("cannot sign a visitor in to the attacker's own account: signing in is refused from another page too (no hole)", async () => {
     const made = store();
     const response = await app("POST", "sign-in", { origin: "https://evil.example", store: made.store, form: { email: "attacker@client-app.test", code: "123456" } });
