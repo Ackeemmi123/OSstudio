@@ -193,6 +193,34 @@ describe("the connection in the database", () => {
     await rows("select private.anonymise_client($1, true)", [client.clientId]);
     expect((await rows<{ n: number }>("select count(*)::int as n from public.client_google_connections where client_id = $1", [client.clientId]))[0].n).toBe(0);
   });
+
+  it("goes with the owner who made it: a new owner, or no owner, and the former owner's Google account is not used again", async () => {
+    const count = async (client: TestClient) => (await rows<{ n: number }>("select count(*)::int as n from public.client_google_connections where client_id = $1", [client.clientId]))[0].n;
+    const client = await publishedClient(owner, studio, "Kahvila Rantala (TEST)");
+    const first = (await clientOwner(owner, client)).token;
+    expect((await connect(first, sealedFor(client))).error).toBeNull();
+    const othersBefore = await count(axivo);
+
+    // The studio names a new owner: the connection is deleted, the new owner sees "not connected", and the log says why.
+    const second = (await clientOwner(owner, client)).token;
+    expect(await count(client)).toBe(0);
+    expect(await connection(second)).toMatchObject({ role: "owner", connected: false, refreshToken: null });
+    expect((await log(client)).at(-1)).toMatchObject({ action: "google.disconnected", actor: { kind: "system" }, detail: { reason: "owner_removed" } });
+
+    // The studio removes the owner: the same. Another client's connection is never touched.
+    expect((await connect(second, sealedFor(client))).error).toBeNull();
+    const [{ id }] = await rows<{ id: string }>("select id from public.client_users where client_id = $1 and role = 'owner' and removed_at is null", [client.clientId]);
+    expect((await owner.client.rpc("remove_client_user", { p_user: id })).error).toBeNull();
+    expect(await count(client)).toBe(0);
+    expect(await count(axivo)).toBe(othersBefore);
+
+    // A staff member leaving takes nothing with them.
+    const third = (await clientOwner(owner, client)).token;
+    expect((await connect(third, sealedFor(client))).error).toBeNull();
+    await clientStaff(third);
+    expect((await admin.rpc("client_remove_staff", { p_token: third })).error).toBeNull();
+    expect(await count(client)).toBe(1);
+  });
 });
 
 describe("Google through the app's own request handler", () => {

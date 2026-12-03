@@ -113,11 +113,16 @@ function goTo(path: string, setCookie?: string): Response {
   return new Response(null, { status: 303, headers });
 }
 
+/** The week the site's own text says (the approved spec's hours), or null when there is none or it cannot be read. */
+function siteWeek(state: ClientAppState): ClientHours["week"] | null {
+  const text = state.site?.specHours ? (state.site.specHours[state.site.locale] ?? Object.values(state.site.specHours)[0] ?? "") : "";
+  return text ? weekFromText(text) : null;
+}
+
 /** The week the hours form starts from: the client's own, or what their site's text says, or every day closed. */
 function startingHours(state: ClientAppState, today: string): { hours: ClientHours; unread: boolean } {
   if (state.hours) return { hours: withoutPastExceptions(state.hours, today), unread: false };
-  const text = state.site?.specHours ? (state.site.specHours[state.site.locale] ?? Object.values(state.site.specHours)[0] ?? "") : "";
-  const week = text ? weekFromText(text) : null;
+  const week = siteWeek(state);
   return { hours: { week: week ?? closedWeek(), exceptions: [] }, unread: !week };
 }
 
@@ -237,7 +242,13 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     try {
       const status = await google.status(token);
       if (!status?.connected || !status.location) return;
-      const live = (await store.state(token))?.hours;
+      const after = await store.state(token);
+      if (!after) return;
+      // The client's own hours. Or, when an Undo took them back to the site's own (the client had hours before
+      // and has none now), the week the site's text says, so that Google does not keep the hours that were undone.
+      // When that text cannot be read, nothing is sent, and Google keeps what it was last sent.
+      const backToSite = !after.hours && state.hours ? siteWeek(after) : null;
+      const live = after.hours ?? (backToSite ? { week: backToSite, exceptions: [] } : null);
       if (live) await google.sendHours(token, live, today);
     } catch (error) {
       console.error("[client-app] The opening hours were not sent to Google", error instanceof Error ? error.message.slice(0, 200) : "");

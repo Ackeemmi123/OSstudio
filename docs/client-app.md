@@ -868,13 +868,9 @@ whole way through the request handler).
 4. **Studio OS does not show whether a client has connected Google**, other
    than as lines in the client app's change log (`google.connected` and so
    on).
-5. **When the hours go back to the spec's own** (an Undo of the first hours
-   change), nothing is sent: Google keeps the hours it was last sent.
-6. **An offer published twice with the tick makes two posts**, and only the
-   later one is removed with the offer.
-7. **A connection outlives the owner who made it.** When the studio names a
-   new owner, the profile stays connected; the new owner sees it and can
-   disconnect.
+5. **An Undo back to the spec's own hours** sends the week the site's text says (read as the hours form reads it). When that text cannot be read, nothing is sent, and Google keeps the hours it was last sent.
+6. **An offer published again with the tick replaces its earlier post.** The earlier post is deleted first, then one new post is made. When Google will not delete the earlier one, no new post is made, so there is never more than one post per offer.
+7. **A connection goes with the owner who made it.** When the studio names a new owner or removes the owner, a trigger on `client_users` deletes the connection, token included, and logs `google.disconnected` with the reason `owner_removed`. The new owner sees "not connected" and connects their own. The token is not revoked at Google from the database, which cannot open it; the former owner can take the access back in their Google account.
 8. **Nobody has looked at these screens on a real phone.** They were looked
    at once in a desktop Chrome at phone width (the lunch on a café site, and
    the Lunch, Google, Reviews and Home screens), with no sideways scroll.

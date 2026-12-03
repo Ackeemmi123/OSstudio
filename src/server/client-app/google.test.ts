@@ -370,6 +370,25 @@ describe("an offer as a Google post", () => {
     expect(await made.google.removePost(OWNER, offer.id)).toEqual({ ok: true });
   });
 
+  it("published again replaces its earlier post, and makes none when the earlier one cannot be removed", async () => {
+    const made = setup();
+    await made.connect();
+    expect(await made.google.postOffer(OWNER, offer, "https://kahvila.example.test")).toEqual({ ok: true });
+    made.net.requests.length = 0;
+    // Again: the earlier post is deleted first, then one new post. Never two posts for one offer.
+    expect(await made.google.postOffer(OWNER, offer, "https://kahvila.example.test")).toEqual({ ok: true });
+    expect(made.net.requests.filter((request) => request.step !== "refresh").map((request) => `${request.method} ${request.step}`)).toEqual(["DELETE delete", "POST post"]);
+    expect(Object.keys(made.rows.get("client-rantala")!.posts)).toEqual([offer.id]);
+    // Google will not delete the earlier post: nothing new is posted, and the earlier post is still remembered.
+    const earlier = made.rows.get("client-rantala")!.posts[offer.id];
+    made.net.options.fail = { delete: apiError(500, "INTERNAL", "Internal error encountered.") };
+    made.net.requests.length = 0;
+    const outcome = await made.google.postOffer(OWNER, offer, "https://kahvila.example.test");
+    expect(outcome).toMatchObject({ ok: false });
+    expect(made.net.requests.some((request) => request.step === "post")).toBe(false);
+    expect(made.rows.get("client-rantala")!.posts).toEqual({ [offer.id]: earlier });
+  });
+
   it("is noted as failed when Google's answer does not name the post", async () => {
     const made = setup({ fail: { post: { status: 200, body: { name: "https://evil.example.test/x" } } } });
     await made.connect();

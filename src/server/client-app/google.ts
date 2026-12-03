@@ -295,6 +295,20 @@ export function clientGoogle(deps: GoogleDeps): ClientGoogle {
       return otherwise;
     });
 
+  const removePost = (token: string, offerId: string): Promise<GoogleOutcome> =>
+    guarded(async (): Promise<GoogleOutcome> => {
+      const found = await ready(token);
+      if ("outcome" in found) return found.outcome;
+      const name = Object.hasOwn(found.connection.posts ?? {}, offerId) ? found.connection.posts[offerId] : null;
+      // Only a post the app made for this client's own location.
+      if (!name || !POST_NAME.test(name) || !name.startsWith(`${found.connection.account}/${found.connection.location}/localPosts/`)) return null;
+      return send(token, (ok, more) => ({ what: "post_removed", ok, offer: offerId, ...(more.reason ? { reason: more.reason } : {}), ...(more.broken ? { broken: true } : {}) }), async (access) => {
+        const answer = await api(access, "DELETE", `${V4_URL}/${name}`);
+        // Already gone is gone.
+        return !answer.ok && answer.status === 404 ? { ok: true, body: {} } : answer;
+      });
+    }, { ok: false, reason: "failed" });
+
   return {
     configured: Boolean(config),
     // Null too when the database cannot be asked (its Google migration is not applied yet): the app then goes on without Google.
@@ -359,8 +373,12 @@ export function clientGoogle(deps: GoogleDeps): ClientGoogle {
       }, { ok: false, reason: "failed" }),
     postOffer: (token, offer, siteUrl) =>
       guarded(
-        () =>
-          send(
+        async () => {
+          // An offer published again with the tick replaces its earlier post, never adds a second one. When the
+          // earlier post cannot be removed, no new one is made: one post per offer, and the app keeps its name.
+          const earlier = await removePost(token, offer.id);
+          if (earlier && !earlier.ok) return earlier;
+          return send(
             token,
             (ok, more) => ({ what: "post", ok, offer: offer.id, ...more }),
             (access, connection) => api(access, "POST", `${V4_URL}/${connection.account}/${connection.location}/localPosts`, googlePost(offer, siteUrl)),
@@ -368,22 +386,11 @@ export function clientGoogle(deps: GoogleDeps): ClientGoogle {
               const name = (body as { name?: unknown } | null)?.name;
               return typeof name === "string" && POST_NAME.test(name) ? { post: name } : null;
             },
-          ),
+          );
+        },
         { ok: false, reason: "failed" },
       ),
-    removePost: (token, offerId) =>
-      guarded(async (): Promise<GoogleOutcome> => {
-        const found = await ready(token);
-        if ("outcome" in found) return found.outcome;
-        const name = Object.hasOwn(found.connection.posts ?? {}, offerId) ? found.connection.posts[offerId] : null;
-        // Only a post the app made for this client's own location.
-        if (!name || !POST_NAME.test(name) || !name.startsWith(`${found.connection.account}/${found.connection.location}/localPosts/`)) return null;
-        return send(token, (ok, more) => ({ what: "post_removed", ok, offer: offerId, ...(more.reason ? { reason: more.reason } : {}), ...(more.broken ? { broken: true } : {}) }), async (access) => {
-          const answer = await api(access, "DELETE", `${V4_URL}/${name}`);
-          // Already gone is gone.
-          return !answer.ok && answer.status === 404 ? { ok: true, body: {} } : answer;
-        });
-      }, { ok: false, reason: "failed" }),
+    removePost,
     reviews: (token) =>
       guarded(async () => {
         const found = await ready(token);

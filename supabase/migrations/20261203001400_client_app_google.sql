@@ -17,7 +17,10 @@
 /* everywhere in the client app. Only the owner connects, chooses and       */
 /* disconnects. Each of those, and every sending, is in the log.            */
 /*                                                                          */
-/* One new table. No existing table, function or row changes.               */
+/* One new table, and one trigger on client_users: when the owner is      */
+/* removed or replaced, the connection they made is deleted with them, so  */
+/* a former owner's Google account is never used for the business again.  */
+/* No existing function or row changes.                                    */
 /* ------------------------------------------------------------------------ */
 
 create table public.client_google_connections (
@@ -240,6 +243,30 @@ begin
     jsonb_strip_nulls(jsonb_build_object('reason', nullif(v_reason, ''), 'offer', v_offer, 'post', v_post)));
 end;
 $$;
+
+/*
+ * The owner who connected Google leaves: the studio removed them or named a
+ * new owner. Their Google account must not go on speaking for the business,
+ * so the connection, and the token in it, is deleted at once. The new owner
+ * sees "not connected" and connects their own. The token is not revoked at
+ * Google from here (the database cannot open it); the former owner can take
+ * the access back in their Google account, and it is no longer kept here.
+ */
+create function private.disconnect_google_with_owner() returns trigger
+  language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.client_google_connections where client_id = new.client_id;
+  if found then
+    insert into public.client_changes (studio_id, client_id, actor, action, detail)
+    values (new.studio_id, new.client_id, '{"kind":"system"}'::jsonb, 'google.disconnected', jsonb_build_object('reason', 'owner_removed'));
+  end if;
+  return null;
+end;
+$$;
+create trigger client_users_owner_leaves_google after update of removed_at on public.client_users
+  for each row when (old.removed_at is null and new.removed_at is not null and new.role = 'owner')
+  execute function private.disconnect_google_with_owner();
+revoke all on function private.disconnect_google_with_owner() from public, anon, authenticated, service_role;
 
 revoke all on function private.client_google_owner(text) from public, anon, authenticated, service_role;
 revoke all on function public.client_google_connection(text), public.client_google_connect(text, text), public.client_google_choose(text, text, text, text),

@@ -52,6 +52,9 @@ function world(options: FakeGoogleOptions = {}, google: "off" | "soon" | "on" = 
   const notes: unknown[] = [];
   let live: ClientContent = { hours };
   let row: (Omit<StoredConnection, "clientId" | "role" | "connected"> & { refreshToken: string }) | null = null;
+  // What the site's own text says of the hours, and what an Undo goes back to (by default, nothing changes).
+  let specHours: Record<string, string> | null = null;
+  let undoTo: ClientContent | null = null;
   const roleOf = (token: string) => (token === OWNER ? ("owner" as const) : token === STAFF ? ("staff" as const) : null);
   const context = { publishId: "publish-1", studioId: "studio", clientId: "client-rantala", clientName: "Kahvila Rantala (TEST)", projectId: "11111111-2222-4333-8444-555555555555", specVersion: 3, spec: {}, content: null, hostingProject: "prj_site", domain: "kahvila.example.test", address: "https://kahvila.example.test", formKey: "form-key", approval: null, publishedOn: "2026-11-21", images: [], documents: [] } satisfies ClientPublishContext;
   const publishing: ClientPublishDeps = {
@@ -60,7 +63,10 @@ function world(options: FakeGoogleOptions = {}, google: "off" | "soon" | "on" = 
       live = { ...live, ...content };
       return { ok: true, context };
     },
-    startUndo: async () => ({ ok: true, context }),
+    startUndo: async () => {
+      if (undoTo) live = undoTo;
+      return { ok: true, context };
+    },
     startRefresh: async () => ({ ok: true, context }),
     build: async () => ({ files: [{ path: "index.html", body: new TextEncoder().encode("<h1>Kahvila</h1>"), contentType: "text/html" }] }) as BuiltSite,
     hosting: { upload: async (body) => ({ sha: `sha-${body.byteLength}`, size: body.byteLength }), deploy: async (_name, _files, projectId) => ({ id: "dpl_new", url: "https://new.example.test", projectId: projectId ?? "", readyState: "READY" }), waitReady: async () => undefined, promote: async () => undefined },
@@ -69,7 +75,7 @@ function world(options: FakeGoogleOptions = {}, google: "off" | "soon" | "on" = 
     now: () => Date.parse(NOW),
   };
   const store = {
-    state: async (token: string) => (roleOf(token) ? stateOf(roleOf(token)!, { hours: live.hours ?? null, offers: live.offers ?? [] }) : null),
+    state: async (token: string) => (roleOf(token) ? stateOf(roleOf(token)!, { hours: live.hours ?? null, offers: live.offers ?? [], site: { url: "https://kahvila.example.test", locale: "fi", locales: ["fi"], specHours } }) : null),
     publishing: () => publishing,
     translate: async () => ({ ok: true, languages: {} }),
   } as unknown as ClientAppStore;
@@ -119,7 +125,11 @@ function world(options: FakeGoogleOptions = {}, google: "off" | "soon" | "on" = 
     const state = new URL(out.headers.get("location")!).searchParams.get("state")!;
     return ask("GET", `google/callback?code=${encodeURIComponent(TEST_CODE)}&state=${encodeURIComponent(state)}`, as);
   }
-  return { ask, connect, net, published, notes, seen, row: () => row };
+  return {
+    ask, connect, net, published, notes, seen, row: () => row,
+    siteSays: (text: Record<string, string>) => { specHours = text; },
+    undoGoesTo: (content: ClientContent) => { undoTo = content; },
+  };
 }
 
 describe("with the Google switch off", () => {
@@ -267,6 +277,27 @@ describe("publishing the hours with Google connected", () => {
     down.net.options.down = true;
     expect((await down.ask("POST", "hours/closed-today")).headers.get("location")).toBe("/app?done=published");
     expect((await down.ask("POST", "undo")).headers.get("location")).toBe("/app?done=undone");
+  });
+
+  it("after an Undo back to the site's own hours, sends the week the site's text says, and nothing when it cannot be read", async () => {
+    const back = world();
+    await back.connect();
+    back.siteSays({ fi: "Ti–La 7–15" });
+    back.undoGoesTo({});
+    back.net.requests.length = 0;
+    expect((await back.ask("POST", "undo")).headers.get("location")).toBe("/app?done=undone");
+    const patch = back.net.requests.find((request) => request.step === "patch");
+    expect(patch).toBeDefined();
+    const sent = JSON.parse(patch!.body) as { regularHours: { periods: { openDay: string }[] } };
+    expect(sent.regularHours.periods.map((period) => period.openDay)).toEqual(["TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]);
+
+    const unread = world();
+    await unread.connect();
+    unread.siteSays({ fi: "Soita ja kysy" });
+    unread.undoGoesTo({});
+    unread.net.requests.length = 0;
+    expect((await unread.ask("POST", "undo")).headers.get("location")).toBe("/app?done=undone");
+    expect(unread.net.requests.some((request) => request.step === "patch")).toBe(false);
   });
 
   it("sends nothing to Google when the publish itself is refused", async () => {
