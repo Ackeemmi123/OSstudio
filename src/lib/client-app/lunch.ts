@@ -84,7 +84,8 @@ function onlyKeys(value: Record<string, unknown>, allowed: readonly string[]): b
   return Object.keys(value).every((key) => allowed.includes(key));
 }
 
-function nameProblem(value: unknown): LunchProblem["code"] | null {
+/** What is wrong with a dish's name, or null: a text, trimmed, not empty, at most 80 characters, no markup and nothing invisible. */
+export function dishNameProblem(value: unknown): LunchProblem["code"] | null {
   if (typeof value !== "string" || !value || value !== value.trim()) return "shape";
   if ([...value].length > MAX_DISH_NAME) return "dish_long";
   return FORBIDDEN.test(value) ? "characters" : null;
@@ -145,7 +146,7 @@ export function checkLunch(input: unknown, today: string): LunchCheck {
       const words: LunchDish["words"] = {};
       for (const locale of LOCALES) {
         if (dish.words[locale] === undefined) continue;
-        const problem = nameProblem(dish.words[locale]);
+        const problem = dishNameProblem(dish.words[locale]);
         if (problem) add(problem, index);
         else words[locale] = dish.words[locale] as string;
       }

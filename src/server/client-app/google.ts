@@ -297,12 +297,14 @@ export function clientGoogle(deps: GoogleDeps): ClientGoogle {
 
   return {
     configured: Boolean(config),
-    status: async (token) => {
-      const connection = await db.connection(token);
-      if (!connection) return null;
-      if (!connection.connected) return { connected: false };
-      return { connected: true, broken: connection.broken, location: connection.location ? { title: connection.locationTitle ?? "" } : null, hours: { sentAt: connection.hoursSentAt, error: connection.hoursError }, posted: Object.keys(connection.posts ?? {}) };
-    },
+    // Null too when the database cannot be asked (its Google migration is not applied yet): the app then goes on without Google.
+    status: (token) =>
+      guarded(async (): Promise<GoogleStatus | null> => {
+        const connection = await db.connection(token);
+        if (!connection) return null;
+        if (!connection.connected) return { connected: false };
+        return { connected: true, broken: connection.broken, location: connection.location ? { title: connection.locationTitle ?? "" } : null, hours: { sentAt: connection.hoursSentAt, error: connection.hoursError }, posted: Object.keys(connection.posts ?? {}) };
+      }, null),
     authUrl: (token, origin) => {
       if (!config) return null;
       // Offline access and the consent screen every time, so that Google gives a refresh token every time.

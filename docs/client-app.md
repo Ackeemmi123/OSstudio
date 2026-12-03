@@ -287,6 +287,7 @@ again in full; each says which lines were added.
 | `20261203001000_client_app_people.sql` | The index `client_users_one_address` no longer counts placeholders. Replaces `private.add_client_user` (an unanswered staff invitation gives way), `client_invite_staff` (five a day; replaces an unanswered invitation), `invite_client_owner` and `remove_client_user` (staff leave with their owner). Adds `client_hold_staff_invitation`, for the server only, and two private helpers. |
 | `20261203001100_client_app_translation_limit.sql` | Replaces `client_begin_translation`: 10 requests an hour per client, beside the 40 a day. |
 | `20261203001300_client_app_lunch.sql` | No table changes. Adds `private.client_lunch_problem`. Replaces `private.client_content_problem` (knows `lunch`; a version may be 120 kB; content with nothing left in it is allowed), `private.client_content_tidy` (drops the days of lunch that are over), `private.client_content_changed`, `start_client_change` (a change may name `lunch`), `private.client_refresh_reason` (a passed day of lunch) and `client_app_state` (adds `lunch`). |
+| `20261203001400_client_app_google.sql` | Table `client_google_connections` (one row per client: the encrypted refresh token, the location, how the last sending went, the posts made, the day's counts), closed to everyone. Functions for the server only: `client_google_connection`, `client_google_connect`, `client_google_choose`, `client_google_disconnect`, `client_google_use`, `client_google_note`. No existing table, function or row changes. |
 | `20261203001200_client_app_codes_hashed_only.sql` | Drops `client_login_codes.code`, `mails` and `mailed_at` (added in `900`): no code is stored as written. Adds `spare_hash`. Replaces `request_client_login_code` and `client_sign_in` again. |
 
 Existing rows of `site_publications` get `started_by = 'studio'` and no
@@ -602,9 +603,11 @@ such a site the next time its dated content passes.
 ## Part 3: the lunch menu and Google
 
 Part 3 adds the lunch menu for cafés and restaurants, and the connection to
-Google Business Profile. **The lunch menu is built.** The Google part is
-described under [Google Business Profile](#google-business-profile) as it is
-built; until that section says otherwise, nothing of it exists.
+Google Business Profile: the opening hours to Google, an offer as a Google
+post, and the reviews to read. **All of it is built.** The Google part sits
+behind its own switch and **has never talked to Google**: no real Google
+account exists yet, so it is tested against answers written by hand from
+Google's documentation. See [Google Business Profile](#google-business-profile).
 
 ### The lunch menu
 
@@ -688,13 +691,200 @@ designs, the unchanged build, a fixed clock), `src/server/client-app/lunch.test.
 week's lunch through the request handler: preview, publish, the site in both
 languages, taking it away, Undo).
 
+### Google Business Profile
+
+Behind its own switch, `CLIENT_APP_GOOGLE_ENABLED`, off by default.
+
+| The switch | What the app does |
+| ---------- | ----------------- |
+| Unset | Nothing of Google exists: no screen, no link, no request to Google, and the database is asked nothing about Google. Home still shows the old reminder "Remember Google too" after a publish. |
+| Set, but the Google client id, secret or token key is missing | The owner has a **Google** screen that says "coming soon". Nothing else. |
+| Set, with all three | Everything below. |
+
+**Connecting** (`/app/google`, the owner only; staff have no such screen).
+The owner presses **Connect Google**, is sent to Google, signs in with the
+account of the business's profile and gives the one right the app asks for,
+`https://www.googleapis.com/auth/business.manage`. Google has no narrower
+right for a Business Profile. Back in the app:
+
+- a profile with **one location** is chosen by itself;
+- with **several**, the owner picks one from the list Google gives. Only a
+  location Google lists for the connected account can be chosen, under the
+  name Google gives it; a form's own value is never trusted.
+- **Disconnect** deletes the stored token and tells Google to forget the
+  access (`oauth2.googleapis.com/revoke`). What is on Google already stays.
+
+**Hours to Google.** After a client (owner or staff) publishes opening
+hours, "Closed today" or an Undo, the hours that are now live are sent to
+the profile with `locations.patch`, naming only `regularHours` and
+`specialHours` (`updateMask`). One way: nothing is read back.
+
+- An exception of several days becomes **one special period per day**:
+  Google allows a special period to end at most one day after it starts.
+  Days that are over are left out. At most 400 special days are sent.
+- **The app's exceptions replace every special hour on the profile**,
+  including any the owner typed into Google. The Google screen says so.
+- The exception's own note never goes to Google.
+- **It comes after the website publish and is no part of it.** Whatever
+  Google answers, or if it does not answer (ten seconds a request), the site
+  is published and the client is told "published". The publish path
+  (`publish.ts`) does not know Google exists.
+- Home then shows **"Aukioloajat lähetetty Googleen ✓"** with the time, or
+  "the hours did not reach Google; your site is updated" with a button
+  **Send to Google again**. Why, in words: the connection has stopped
+  working, Google did not allow it, did not find the location, did not accept
+  the details, is busy, did not answer, or the day's limit is used.
+- Each sending is **in the change log**: `google.hours_sent`, or
+  `google.hours_failed` with Google's own short message.
+- When Google refuses the refresh token itself (the owner took the access
+  back), the connection is marked as not working, nothing more is sent, and
+  Home tells everyone; the owner connects again.
+
+**Offers to Google.** With Google connected, the offer's preview has a tick
+**Publish on Google too**, not ticked by itself. Ticked, the offer is
+published on the site as always and then created as a Google post
+(`localPosts`, topic type `EVENT`): the title, the text (or the title again),
+the first day from 00:00 to the last day at 23:59, the language, and a
+"Learn more" button to the site. In the client's own words, never a
+translation. **The photo is not sent.** The Offers screen says "Sent to
+Google ✓" or that the offer is on the site but did not reach Google.
+Removing the offer from the site deletes the post the app made
+(`google.post_removed`).
+
+**Reviews** (`/app/reviews`, owner and staff, only with a location chosen):
+the ten latest reviews with the reviewer's name as Google shows it, the
+stars, the text, the date and whether the business has answered, the
+profile's average and count, and a link **Answer on Google**. They are
+fetched when the screen opens and **never stored or logged**: a review names
+a person. The reviewer's picture is not shown. Replying from the app is not
+built.
+
+#### The token
+
+- Google's **refresh token is encrypted on the server** before the database
+  sees it (AES-256-GCM, key `CLIENT_APP_GOOGLE_TOKEN_KEY`), with the
+  client's id as part of what is authenticated. **A row copied to another
+  client does not open**, is never used to ask Google anything, and is
+  marked as not working.
+- **No access token is kept.** One is fetched for each use and dropped.
+- **No token reaches a browser or the log.** Screens are drawn from a status
+  that has no token in it; tests search every page, redirect and cookie of a
+  whole connect-publish-disconnect run for the tokens, the secret, the code
+  and the sealed value.
+- The table `client_google_connections` is **closed to everyone, the service
+  role and the studio's members included**. Only six functions reach it.
+  Each takes the client user's session token and finds the client itself, as
+  everywhere in the client app; none takes a client id. Connect, choose and
+  disconnect are the owner's alone, in the database too.
+- The `state` that goes to Google and back is signed for **the session it
+  was made in** and ten minutes. Someone who starts connecting with their
+  own Google account cannot finish it in an owner's session.
+- The app's address in the redirect is the configured one
+  (`CLIENT_APP_ORIGIN`), never the request's.
+- Limits per client and day: 60 requests sent, 300 read.
+- Anonymising a client removes the row (it goes with `client_apps`).
+  **Google is not told then**; the access stays listed in the owner's Google
+  account until they remove it, but nobody holds the token any more.
+- **Changing `CLIENT_APP_GOOGLE_TOKEN_KEY` breaks every connection**: each
+  owner must connect again.
+
+#### Switching Google on
+
+After the steps under [Switching it on](#switching-it-on):
+
+1. Google grants the studio access to the Business Profile APIs (applied
+   for; see `prereqs` below). Until then every request is refused by quota.
+2. In the studio's Google Cloud project: an OAuth client of type "web
+   application" with the redirect address
+   `<CLIENT_APP_ORIGIN>/app/google/callback`, and the Business Profile APIs
+   enabled.
+3. The owner approves and applies migration `20261203001400`.
+4. On the server: `CLIENT_APP_GOOGLE_ENABLED=1`,
+   `CLIENT_APP_GOOGLE_CLIENT_ID`, `CLIENT_APP_GOOGLE_CLIENT_SECRET`, and
+   `CLIENT_APP_GOOGLE_TOKEN_KEY` (32 random bytes, as 64 hex characters or as
+   base64; `openssl rand -hex 32`). None is in the example env files yet.
+
+If the switch is set before the migration is applied, the app works as
+without Google.
+
+#### Google's documentation, and what was not checked
+
+Every request follows these pages, read on 3.12.2026:
+
+| What | Page |
+| ---- | ---- |
+| OAuth for a web server (the two endpoints, `access_type=offline`, `prompt=consent`, `state`, revoke, `invalid_grant`) | https://developers.google.com/identity/protocols/oauth2/web-server |
+| The accounts of the signed-in user | https://developers.google.com/my-business/reference/accountmanagement/rest/v1/accounts/list |
+| An account's locations (`readMask` is required) | https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list |
+| `regularHours`, `specialHours`, `TimePeriod`, `SpecialHourPeriod` | https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations |
+| `locations.patch` and `updateMask` | https://developers.google.com/my-business/reference/businessinformation/rest/v1/locations/patch |
+| `LocalPost`, its topic types, `LocalPostEvent`, `TimeInterval`, `CallToAction` | https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts |
+| Creating a post | https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/create |
+| `Review`, `Reviewer`, `StarRating`, `ReviewReply` | https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews |
+| Listing reviews (`pageSize` at most 50, `orderBy`) | https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews/list |
+| Getting access to the APIs | https://developers.google.com/my-business/content/prereqs |
+
+**The Google answers in the tests are not recordings.**
+`src/server/client-app/google.fixtures.ts` is written by hand in the shapes
+those pages document. Before a client relies on it, try against a real
+profile. Not known until then:
+
+- whether Google's sign-in lets outside users through for this right without
+  a review of the consent screen (the research found a report that it did
+  not);
+- the lengths a post's title and text may have. The reference states none;
+  the app cuts at 58 and 1500, the lengths Google's own editor has held to;
+- whether an `EVENT` post that starts on an earlier day, or runs 00:00 to
+  23:59, is accepted as written;
+- what `regularHours` with no periods (a week with every day closed) does;
+- the fields of `Date` and `DayOfWeek` are from the standard Google types
+  the pages link to (`year`, `month`, `day`; `MONDAY` to `SUNDAY`), not
+  written out on the pages read;
+- the exact wording and status of Google's errors. The app maps by HTTP
+  status (401, 403, 404, 400, 429) and reads `invalid_grant` from the token
+  endpoint.
+
+Code: `src/lib/client-app/google.ts` (what is said to Google, pure),
+`src/server/client-app/google.ts` (the requests, the token, the state),
+`google-pages.ts`, `words-google.ts`, `clientAppGoogle` in `store.ts`.
+Migration `20261203001400`.
+
+Tests: `src/lib/client-app/google.test.ts`,
+`src/server/client-app/google.test.ts` (every request against the documented
+shape; the token and the state; another client's row),
+`google-app.test.ts` (the request handler: the switch off, "coming soon",
+the owner alone, a publish whatever Google answers, no token in anything a
+browser gets), `redteam-part3.test.ts` (part 3 attacked by its builder), and
+`tests/db/client-app-google.test.ts` (the table closed to everyone, two
+clients kept apart, owner only, the limits, the log, anonymising, and the
+whole way through the request handler).
+
 ### What is left of part 3
 
-1. **Nobody has looked at the lunch on a real phone**, in the app or on a
-   site.
-2. **The activity line in Studio OS says "their content"** for a lunch
+1. **Google has never been on the other end.** See the list above.
+2. **A Google post has no photo.** The site's copy of the photo is WebP, and
+   whether Google takes that is not known.
+3. **Replying to a review from the app** waits, as the build base says.
+4. **Studio OS does not show whether a client has connected Google**, other
+   than as lines in the client app's change log (`google.connected` and so
+   on).
+5. **When the hours go back to the spec's own** (an Undo of the first hours
+   change), nothing is sent: Google keeps the hours it was last sent.
+6. **An offer published twice with the tick makes two posts**, and only the
+   later one is removed with the offer.
+7. **A connection outlives the owner who made it.** When the studio names a
+   new owner, the profile stays connected; the new owner sees it and can
+   disconnect.
+8. **Nobody has looked at these screens on a real phone.** They were looked
+   at once in a desktop Chrome at phone width (the lunch on a café site, and
+   the Lunch, Google, Reviews and Home screens), with no sideways scroll.
+   axe was not run on them.
+9. **The activity line in Studio OS says "their content"** for a lunch
    change, not "the lunch menu": `finish_client_publish` was left as it is.
-3. **The end-to-end test does not cover the lunch.**
+10. **The end-to-end test does not cover the lunch or Google.**
+11. **An owner of a café now has up to eight screens** (sign-in, Home,
+    Opening hours, Offers, Lunch, Google, Reviews, People). The aim of five
+    is further away.
 
 ## Fixes after the red team
 
@@ -895,3 +1085,26 @@ built.
 - **A dish has a name only:** no description under it.
 - **Share gives the first day's lunch that is not over,** and the site's
   home page as the link.
+- **A Google post is an event, not an offer.** The screen is "offers and
+  news", and the app cannot tell which a text is. An event fits both (a
+  title, its days, a text, a button to the site); Google's offer type drops
+  the button and reads wrong for news.
+- **The tick for Google is not ticked by itself.** Posting on the business's
+  public profile is a choice each time.
+- **The hours go to Google without a tick**, every time they are published:
+  that is what connecting is for.
+- **The app's exceptions replace all special hours on the profile.** One
+  way means the app is where hours are kept.
+- **Sending to Google happens before the client sees "published"**, not
+  afterwards in the background, so that Home can say how it went at once. It
+  adds a few seconds to a publish, twenty at the very most.
+- **Only the owner connects and disconnects; staff's publishes are sent
+  too,** and staff may press "Send again".
+- **One location per client.**
+- **Nothing is sent to Google while the studio has turned the client's
+  publishing off.**
+- **Reviews are for the owner and staff alike.** They are public on Google.
+- **"Answer on Google" opens business.google.com,** not the review itself:
+  no documented address for one review's reply was found.
+- **The reviewer's picture is not shown.** It is another site's file, and
+  the app loads nothing from elsewhere.

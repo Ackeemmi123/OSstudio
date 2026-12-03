@@ -280,7 +280,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     }
     if (google && isOwner && path === "google") {
       const status = await googleStatus();
-      if (!status) return goTo("/app", sessionCookie(request, null));
+      // The database has nothing of Google yet (its migration is not applied): no such screen.
+      if (!status) return notFound();
       const done = url.searchParams.get("done");
       // With an account connected and no location yet, the owner chooses from what Google lists.
       const locations = status !== "soon" && status.connected && !status.broken && !status.location ? await google.locations(token) : undefined;
@@ -296,8 +297,9 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
       return goTo(result === "ok" ? "/app/google?done=connected" : `/app/google?problem=${result}`);
     }
     if (google?.configured && path === "reviews") {
-      const result = await google.reviews(token);
-      // Nothing connected: there is no such screen.
+      // Nothing connected (or the database has nothing of Google yet): there is no such screen.
+      const status = await googleStatus();
+      const result = status && status !== "soon" && status.connected && status.location ? await google.reviews(token) : null;
       if (!result) return notFound();
       return html(reviewsPage({ locale, nonce, state, result }), nonce);
     }
@@ -483,7 +485,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   }
   if (google?.configured && path === "google/send-hours") {
     // The hours that are live, sent again (or for the first time, after connecting). Staff may too: it publishes nothing new.
-    const outcome = state.hours ? await google.sendHours(token, state.hours, today) : null;
+    // Not while the studio has turned the client's publishing off: nothing of the client's goes out then.
+    const outcome = state.hours && state.publishingEnabled ? await google.sendHours(token, state.hours, today) : null;
     return goTo(outcome ? `/app?google=${outcome.ok ? "sent" : outcome.reason}` : "/app");
   }
   if (path === "people/invite" && state.user.role === "owner") {

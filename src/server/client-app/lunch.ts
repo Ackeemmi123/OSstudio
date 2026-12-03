@@ -9,7 +9,7 @@
  * checks the lunch again and drops any translation that adds a fact
  * (publish.ts), whatever the field says.
  */
-import { DIET_MARKS, DIET_MEANINGS, MAX_DISH_NAME, checkLunch, dishLine, drawnLunch, lunchDayLabel, lunchFormDays, lunchHeading, parseDish, withoutPastLunch, type ClientLunch, type LunchProblem } from "@/lib/client-app/lunch";
+import { DIET_MARKS, DIET_MEANINGS, MAX_DISH_NAME, checkLunch, dishLine, dishNameProblem, drawnLunch, lunchDayLabel, lunchFormDays, lunchHeading, parseDish, withoutPastLunch, type ClientLunch, type LunchProblem } from "@/lib/client-app/lunch";
 import { isDate } from "@/lib/client-app/hours";
 import type { ContentLocale } from "@/lib/client-app/offers";
 import type { ClientAppState } from "./contract";
@@ -111,8 +111,9 @@ export function lunchFromForm(form: LunchForm, siteLocales: readonly ContentLoca
         if (!dish) return [];
         const words: Record<string, string> = { [form.language]: dish.name };
         for (const locale of siteLocales) {
-          const translated = translationsFor(form.translations, dish.name)?.[locale];
-          if (locale !== form.language && translated) words[locale] = translated;
+          // A carried translation that could not be a dish's name is left out, so the dish keeps the client's own words.
+          const translated = translationsFor(form.translations, dish.name)?.[locale]?.trim();
+          if (locale !== form.language && translated && !dishNameProblem(translated)) words[locale] = translated;
         }
         return [{ words, ...(dish.diets ? { diets: dish.diets } : {}), ...(dish.price !== undefined ? { price: dish.price } : {}) }];
       });
