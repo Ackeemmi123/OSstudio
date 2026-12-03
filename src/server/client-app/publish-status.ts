@@ -137,18 +137,19 @@ export function liveLine(locale: AppLocale, at: string, now: Date): string {
   return PUBLISH_WORDS[locale].liveAt(TIME[locale].format(when), otherDay ? DAY[locale].format(when) : null);
 }
 
-type StepState = "done" | "now" | "todo" | "stopped";
+/** "unconfirmed": drawn like "stopped", but said as what it is: nobody knows whether it went live. */
+type StepState = "done" | "now" | "todo" | "stopped" | "unconfirmed";
 const CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 const STOP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M12 6v7"/><path d="M12 18h.01"/></svg>`;
 
-/** The three steps, each told in words as well as by its mark: done, in progress (also visible), waiting, or did not work (also visible). */
+/** The three steps, each told in words as well as by its mark: done, in progress (also visible), waiting, or did not work / not confirmed (also visible). */
 function steps(p: PublishWords, states: [StepState, StepState, StepState]): string {
   return `<ol class="steps">${p.steps
     .map((label, i) => {
       const state = states[i];
-      const word = state === "done" ? p.stepDone : state === "now" ? p.stepNow : state === "stopped" ? p.stepStopped : p.stepWaiting;
-      const told = state === "now" || state === "stopped" ? `<span class="step-state">${e(word)}</span>` : `<span class="sr">, ${e(word)}</span>`;
-      return `<li class="${state}"${state === "now" ? ' aria-current="step"' : ""}><span class="step-mark" aria-hidden="true">${state === "done" ? CHECK : state === "stopped" ? STOP : ""}</span><span class="step-text"><span class="step-label">${e(label)}</span>${told}${state === "now" ? '<span class="progress" aria-hidden="true"></span>' : ""}</span></li>`;
+      const word = state === "done" ? p.stepDone : state === "now" ? p.stepNow : state === "stopped" ? p.stepStopped : state === "unconfirmed" ? p.stepUnconfirmed : p.stepWaiting;
+      const told = state === "now" || state === "stopped" || state === "unconfirmed" ? `<span class="step-state">${e(word)}</span>` : `<span class="sr">, ${e(word)}</span>`;
+      return `<li class="${state === "unconfirmed" ? "stopped" : state}"${state === "now" ? ' aria-current="step"' : ""}><span class="step-mark" aria-hidden="true">${state === "done" ? CHECK : state === "stopped" || state === "unconfirmed" ? STOP : ""}</span><span class="step-text"><span class="step-label">${e(label)}</span>${told}${state === "now" ? '<span class="progress" aria-hidden="true"></span>' : ""}</span></li>`;
     })
     .join("")}</ol>`;
 }
@@ -201,7 +202,7 @@ export function journeyPanel(input: JourneyInput): string {
   }
   if (journey.step === "live") {
     const share = shareLink(follow);
-    const undo = journey.latest && journey.change.kind === "change" && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet">${e(w.undo)}</button></form>` : "";
+    const undo = journey.latest && journey.change.kind === "change" && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" class="journey-undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : "";
     const google = !input.sendsToGoogle && follow.from && HOURS.includes(follow.from) && journey.change.kind === "change" ? `<div class="note"><strong>${e(w.googleTitle)}</strong>${e(w.googleText)} <a class="tap" href="https://business.google.com/" rel="noopener noreferrer" target="_blank">${e(w.googleLink)}</a></div>` : "";
     return `<section class="journey live" aria-labelledby="journey-title" data-journey="live">${head(liveLine(locale, journey.change.at, input.now))}${steps(p, ["done", "done", "done"])}<p>${e(journey.change.kind === "undo" ? p.liveTextUndo : p.liveText)}</p>${siteLink(state, p, "button on-pine")}</section>
 ${share ? `<a class="button quiet" href="${e(share)}">${e(OFFER_WORDS[locale].shareTitle)}</a>` : ""}${undo}${google}`;
@@ -209,7 +210,7 @@ ${share ? `<a class="button quiet" href="${e(share)}">${e(OFFER_WORDS[locale].sh
   if (journey.step === "failed" || journey.step === "stopped") {
     const failed = journey.step === "failed";
     const help = `<p>${e(p.failedWhat(state.studio))}${state.studioEmail ? ` <a class="tap" href="mailto:${e(state.studioEmail)}">${e(state.studioEmail)}</a>` : ""}</p>`;
-    return `<section class="journey failed" aria-labelledby="journey-title">${head(failed ? p.failedTitle : p.stoppedTitle)}${steps(p, ["done", "stopped", "todo"])}<p><strong>${e(failed ? p.failedText : p.stoppedText)}</strong></p>${failed ? help : `<p>${siteLink(state, p, "tap")}</p>`}</section>
+    return `<section class="journey failed" aria-labelledby="journey-title">${head(failed ? p.failedTitle : p.stoppedTitle)}${steps(p, ["done", failed ? "stopped" : "unconfirmed", "todo"])}<p><strong>${e(failed ? p.failedText : p.stoppedText)}</strong></p>${failed ? help : `<p>${e(p.stoppedWhat)}</p><p>${siteLink(state, p, "tap")}</p>`}</section>
 ${retry(state, p, follow)}`;
   }
   return `<section class="journey" aria-labelledby="journey-title">${head(p.title)}<p>${e(p.noneText)}</p></section>`;
@@ -260,7 +261,8 @@ export function homeJourney(input: { locale: AppLocale; state: ClientAppState; a
   if (input.after === null) return "";
   const journey = journeyOf(state, { after: input.after, startedAt: null }, input.now.getTime());
   if (journey.step === "live") {
-    return `<section class="journey compact live" aria-labelledby="journey-title" data-journey="live"><h2 class="headline" id="journey-title">${e(liveLine(locale, journey.change.at, input.now))}</h2><p>${e(journey.change.kind === "undo" ? p.liveTextUndo : p.liveText)}</p>${state.site ? `<p>${siteLink(state, p, "tap")}</p>` : ""}</section>`;
+    // Quiet on Home: the door sign stays the one bold thing there.
+    return `<section class="journey compact done" aria-labelledby="journey-title" data-journey="live"><h2 class="headline" id="journey-title">${CHECK.replace("<svg ", '<svg aria-hidden="true" ')}${e(liveLine(locale, journey.change.at, input.now))}</h2><p>${e(journey.change.kind === "undo" ? p.liveTextUndo : p.liveText)}</p>${state.site ? `<p>${siteLink(state, p, "tap")}</p>` : ""}</section>`;
   }
   if (journey.step === "failed" || journey.step === "stopped") {
     return `<section class="journey compact failed" aria-labelledby="journey-title"><h2 class="headline" id="journey-title">${e(journey.step === "failed" ? p.failedTitle : p.stoppedTitle)}</h2><p>${e(journey.step === "failed" ? p.failedText : p.stoppedText)}</p><p><a class="tap" href="/app/publish?after=${input.after}">${e(p.showStatus)}</a></p></section>`;

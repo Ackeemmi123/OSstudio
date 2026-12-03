@@ -15,6 +15,8 @@ export interface PublishWords {
   stepNow: string;
   stepWaiting: string;
   stepStopped: string;
+  /** A publish the server cut off: nobody knows whether it went live. */
+  stepUnconfirmed: string;
   /** While the publish runs. */
   workingTitle: string;
   leave: string;
@@ -34,6 +36,7 @@ export interface PublishWords {
   /** A publish that never said it finished (the server stopped it). */
   stoppedTitle: string;
   stoppedText: string;
+  stoppedWhat: string;
   /** Nothing to follow. */
   noneText: string;
   /** On Home: the link to the status screen. */
@@ -48,6 +51,7 @@ export const PUBLISH_WORDS: Record<AppLocale, PublishWords> = {
     stepNow: "käynnissä",
     stepWaiting: "odottaa",
     stepStopped: "ei onnistunut",
+    stepUnconfirmed: "ei vahvistusta",
     workingTitle: "Muutosta julkaistaan",
     leave: "Voit poistua sivulta – julkaisu jatkuu",
     usually: "Muutos näkyy sivustollasi yleensä minuutin kuluessa.",
@@ -62,7 +66,8 @@ export const PUBLISH_WORDS: Record<AppLocale, PublishWords> = {
     kept: "Muutoksesi on tallessa tässä puhelimessa.",
     redo: "Tee muutos uudelleen",
     stoppedTitle: "Julkaisu ei valmistunut",
-    stoppedText: "Emme saaneet vahvistusta siitä, että muutos on verkossa. Katso sivusto ja yritä tarvittaessa uudelleen.",
+    stoppedText: "Emme saaneet vahvistusta siitä, että muutos on verkossa.",
+    stoppedWhat: "Katso sivusto ja yritä tarvittaessa uudelleen.",
     noneText: "Juuri nyt ei julkaista mitään. Viimeisimmät muutokset näet etusivulta.",
     showStatus: "Näytä tilanne",
   },
@@ -73,6 +78,7 @@ export const PUBLISH_WORDS: Record<AppLocale, PublishWords> = {
     stepNow: "pågår",
     stepWaiting: "väntar",
     stepStopped: "lyckades inte",
+    stepUnconfirmed: "ingen bekräftelse",
     workingTitle: "Ändringen publiceras",
     leave: "Du kan lämna sidan – publiceringen fortsätter",
     usually: "Ändringen syns oftast på webbplatsen inom en minut.",
@@ -87,7 +93,8 @@ export const PUBLISH_WORDS: Record<AppLocale, PublishWords> = {
     kept: "Din ändring finns sparad i den här telefonen.",
     redo: "Gör ändringen på nytt",
     stoppedTitle: "Publiceringen blev inte klar",
-    stoppedText: "Vi fick ingen bekräftelse på att ändringen syns. Titta på webbplatsen och försök igen vid behov.",
+    stoppedText: "Vi fick ingen bekräftelse på att ändringen syns.",
+    stoppedWhat: "Titta på webbplatsen och försök igen vid behov.",
     noneText: "Just nu publiceras ingenting. De senaste ändringarna ser du på startsidan.",
     showStatus: "Visa läget",
   },
@@ -98,6 +105,7 @@ export const PUBLISH_WORDS: Record<AppLocale, PublishWords> = {
     stepNow: "in progress",
     stepWaiting: "waiting",
     stepStopped: "did not work",
+    stepUnconfirmed: "not confirmed",
     workingTitle: "Publishing your change",
     leave: "You can leave this page – publishing continues",
     usually: "The change usually shows on your site within a minute.",
@@ -112,7 +120,8 @@ export const PUBLISH_WORDS: Record<AppLocale, PublishWords> = {
     kept: "Your change is kept on this phone.",
     redo: "Make the change again",
     stoppedTitle: "Publishing did not finish",
-    stoppedText: "We got no confirmation that the change is live. Look at the site and try again if needed.",
+    stoppedText: "We got no confirmation that the change is live.",
+    stoppedWhat: "Look at the site and try again if needed.",
     noneText: "Nothing is being published right now. You can see the latest changes on Home.",
     showStatus: "Show the status",
   },

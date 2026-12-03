@@ -251,7 +251,7 @@ describe("the status screen", () => {
     expect(page).toContain('<section class="journey live" aria-labelledby="journey-title" data-journey="live"><h1 class="headline" id="journey-title">Verkossa klo 14.32</h1>');
     expect(page).toContain("Muutos näkyy nyt sivustollasi.");
     expect(page).toContain('<a class="button on-pine" href="https://kahvila.example.test/?a=1&amp;b=&quot;2&quot;" rel="noopener noreferrer" target="_blank">Katso sivusto</a>');
-    expect(page).toContain('<form method="post" action="/app/undo" data-slow><button class="quiet">Kumoa</button></form>');
+    expect(page).toContain('<form method="post" action="/app/undo" class="journey-undo" data-slow><button class="quiet small">Kumoa</button></form>');
     expect(page).toContain("Muista myös Google");
     expect(page).not.toContain(" data-poll=\"");
     // A day later the time carries its date.
@@ -304,6 +304,9 @@ describe("the status screen", () => {
     const late = await (await app.ask("GET", to.slice(5), OWNER, {}, NOW + STOPPED_AFTER_MS + 1000)).text();
     expect(late).toContain("Julkaisu ei valmistunut");
     expect(late).toContain("Emme saaneet vahvistusta siitä, että muutos on verkossa.");
+    // Not "did not work": nobody knows whether it went live.
+    expect(late).toContain('<span class="step-label">Rakennetaan</span><span class="step-state">ei vahvistusta</span>');
+    expect(late).not.toContain("ei onnistunut");
     // The database no longer counts it as open (after ten minutes), and it never finished.
     app.setPublishing(false);
     expect(await (await app.ask("GET", to.slice(5))).text()).toContain("Julkaisu ei valmistunut");
@@ -404,7 +407,8 @@ describe("Home while a publish runs", () => {
     await app.runLater();
     // When it ends, the running block opens Home again with ?after=…: how it went, and Undo back in its place.
     const ended = await (await app.ask("GET", `?after=${after}`)).text();
-    expect(ended).toContain('<section class="journey compact live" aria-labelledby="journey-title" data-journey="live"><h2 class="headline" id="journey-title">Verkossa klo 14.32</h2>');
+    // Quiet (not the sign's pine): the door sign stays the one bold thing on Home.
+    expect(ended).toMatch(/<section class="journey compact done" aria-labelledby="journey-title" data-journey="live"><h2 class="headline" id="journey-title"><svg aria-hidden="true" [^]*?<\/svg>Verkossa klo 14\.32<\/h2>/);
     expect(ended).toContain('action="/app/undo"');
     expect(ended).toContain('action="/app/hours/closed-today"');
     // Opened any other way, Home shows no block: Recent changes says the rest.
@@ -420,6 +424,12 @@ describe("Home while a publish runs", () => {
     expect(ended).toContain('<section class="journey compact failed"');
     expect(ended).toContain("Sivustollasi näkyy yhä aiempi versio.");
     expect(ended).toContain(`href="/app/publish?after=${after}"`);
+    // Undo stays beside the change that is live (Saturday's), never beside the publish that failed.
+    const rows = ended.split("<li>").slice(1);
+    expect(rows[0]).toContain("Julkaisu ei onnistunut");
+    expect(rows[0]).not.toContain("/app/undo");
+    expect(rows[1]).toContain("Aukioloaikoja muutettiin");
+    expect(rows[1]).toContain('action="/app/undo"');
   });
 });
 
