@@ -2,7 +2,10 @@
  * The client app's requests: every address under /app. Signing in with an
  * e-mailed code, the home screen, opening hours, Undo and the owner's one
  * staff member. Each screen is a plain form that posts here and is sent on
- * to a page (so reloading never repeats a publish).
+ * to a page (so reloading never repeats a publish). A publish is answered as
+ * soon as it has passed its checks and the database has opened it; the
+ * build and the hosting run after the answer, and the client follows them on
+ * /app/publish (publish-status.ts).
  *
  * A request knows its client only through the session cookie; no address or
  * form field names a client. Without a good session every signed-in address
@@ -20,6 +23,7 @@ import { emptyOfferForm, offerFormFrom, offerFormProblems, offerFromForm, offers
 import { codePage, formFromHours, formFromRequest, homePage, hoursFromForm, hoursPage, messagePage, peoplePage, signInPage, type HoursForm } from "./pages";
 import { noteFromForm, productFormFrom, productFormProblems, productTextsToTranslate, productTranslationsFrom, productsPage, shopProducts, withNote } from "./products";
 import { publishClientContent, type ClientPublishOutcome, type ClientPublishRequest } from "./publish";
+import { followFrom, homeJourney, journeyOf, journeyPath, journeyStatus, markerOf, publishStatusPage, type JourneyFrom } from "./publish-status";
 import { ClientAppNotReady, type ClientAppState, type ClientAppStore } from "./contract";
 import { OFFER_WORDS } from "./words-offers";
 import { APP_LOCALES, WORDS, type AppLocale } from "./words";
@@ -113,6 +117,10 @@ function html(body: string, nonce: string, status = 200, extra: Record<string, s
   return new Response(body, { status, headers });
 }
 
+function json(body: unknown): Response {
+  return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "X-Content-Type-Options": "nosniff" } });
+}
+
 function goTo(path: string, setCookie?: string): Response {
   const headers = new Headers({ Location: path, "Cache-Control": "no-store" });
   if (setCookie) headers.append("Set-Cookie", setCookie);
@@ -133,7 +141,7 @@ function startingHours(state: ClientAppState, today: string): { hours: ClientHou
 }
 
 /** The app's screens by their address under /app: where the language buttons may come back to, and what shows the sign-in page to someone signed out. */
-const SCREENS = ["", "hours", "people", "offers", "products", "lunch", "google", "reviews"];
+const SCREENS = ["", "hours", "people", "offers", "products", "lunch", "google", "reviews", "publish"];
 
 export async function handleClientApp(request: Request, segments: string[], deps: ClientAppDeps): Promise<Response> {
   if (!deps.enabled || !deps.store) return notFound();
@@ -213,7 +221,12 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     return html(signInPage({ locale, nonce }), nonce, 200, token ? { "Set-Cookie": sessionCookie(request, null) } : {});
   }
 
-  const publish = async (work: ClientPublishRequest, startedAt: number): Promise<ClientPublishOutcome> => {
+  /**
+   * A publish: its checks and the database's own are answered now (a refusal comes back with everything typed). Once
+   * the database has opened it, the build, the hosting and the record run after the answer (`deps.later`, Next's
+   * `after()`), and so does `afterLive` (Google), only when the site is live. The answer is the status screen.
+   */
+  const begin = async (work: ClientPublishRequest, startedAt: number, journey: { from: JourneyFrom; id?: string; share?: boolean }, afterLive?: () => Promise<unknown>): Promise<{ ok: true; to: string } | Extract<ClientPublishOutcome, { ok: false }>> => {
     const publishing = store.publishing();
     if (!publishing) return { ok: false, reason: "failed" };
     if (!origin) {
@@ -222,17 +235,33 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
       return { ok: false, reason: "failed" };
     }
     try {
-      return await publishClientContent(token, work, { origin, startedAt }, publishing);
+      const opened = await publishClientContent(token, work, {
+        origin,
+        startedAt,
+        rest: (finish) =>
+          deps.later(async () => {
+            const outcome = await finish().catch((error) => {
+              console.error("[client-app] A client publish failed", error);
+              return { ok: false as const };
+            });
+            if (outcome.ok && afterLive) await afterLive();
+          }),
+      }, publishing);
+      if (!opened.ok) return opened;
     } catch (error) {
       if (error instanceof ClientAppNotReady) throw error;
       console.error("[client-app] A client publish failed", error);
       return { ok: false, reason: "failed" };
     }
+    // Where the status screen starts following: the newest entry of the client's list now, with this publish open and so not in it.
+    const now = await store.state(token).catch(() => null);
+    return { ok: true, to: journeyPath({ from: journey.from, startedAt, after: now ? markerOf(now) : null, id: journey.id ?? null, share: journey.share ?? false }) };
   };
   const start = startingHours(state, today);
-  const canCloseToday = Boolean(state.site) && state.publishingEnabled && hoursOn(start.hours, today) !== null && !start.unread;
+  // While a publish runs the door sign offers nothing: the running publish is shown under it instead.
+  const canCloseToday = Boolean(state.site) && state.publishingEnabled && !state.publishing && hoursOn(start.hours, today) !== null && !start.unread;
   // Today closed by a one-day exception of the client's own: the door sign offers to open again.
-  const canOpenToday = Boolean(state.site) && state.publishingEnabled && Boolean(state.hours?.exceptions.some((exception) => exception.from === today && exception.to === today && exception.hours === null));
+  const canOpenToday = Boolean(state.site) && state.publishingEnabled && !state.publishing && Boolean(state.hours?.exceptions.some((exception) => exception.from === today && exception.to === today && exception.hours === null));
   const hoursScreen = (formValues: HoursForm, outcome?: Extract<ClientPublishOutcome, { ok: false }>, status = 200) =>
     html(hoursPage({ locale, nonce, state, form: formValues, problems: outcome?.problems, refused: outcome && outcome.reason !== "invalid" ? outcome.reason : undefined, checks: outcome?.checks, unread: start.unread, canCloseToday }), nonce, status);
 
@@ -284,7 +313,19 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   if (request.method === "GET") {
     if (path === "") {
       const done = url.searchParams.get("done");
-      return html(homePage({ locale, nonce, state, today, google: await googleStatus(), googleDone: google ? (url.searchParams.get("google") ?? undefined) : undefined, done: done === "published" || done === "undone" ? done : undefined, refused: url.searchParams.get("refused") ?? undefined, iPhone: /iPhone|iPad|iPod/.test(request.headers.get("user-agent") ?? ""), canCloseToday, canOpenToday }), nonce);
+      const journey = homeJourney({ locale, state, after: followFrom(url.searchParams).after, now: deps.now() });
+      return html(homePage({ locale, nonce, state, today, google: await googleStatus(), googleDone: google ? (url.searchParams.get("google") ?? undefined) : undefined, done: done === "published" || done === "undone" ? done : undefined, refused: url.searchParams.get("refused") ?? undefined, iPhone: /iPhone|iPad|iPod/.test(request.headers.get("user-agent") ?? ""), canCloseToday, canOpenToday, journey }), nonce);
+    }
+    if (path === "publish" || path === "publish/status") {
+      // Only ever the signed-in client's own publishes: everything is read from this session's state.
+      const follow = followFrom(url.searchParams);
+      const journey = journeyOf(state, follow, deps.now().getTime());
+      const view = path === "publish/status" && url.searchParams.get("view") === "home" ? "home" : "full";
+      // The end of an hours publish reminds of Google, unless the app sends the hours there itself.
+      const connected = journey.step === "live" && view === "full" ? await googleStatus() : null;
+      const input = { locale, state, follow, journey, now: deps.now(), sendsToGoogle: connected !== null && connected !== "soon" && connected.connected && connected.location !== null };
+      if (path === "publish/status") return json(journeyStatus(input, view));
+      return html(publishStatusPage({ ...input, nonce }), nonce);
     }
     if (path === "hours") return hoursScreen(formFromHours(start.hours));
     if (path === "offers") {
@@ -343,9 +384,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const startedAt = deps.now().getTime();
   if (path === "hours") {
     const formValues = formFromRequest(form);
-    const outcome = await publish({ kind: "hours", hours: hoursFromForm(formValues) }, startedAt);
-    if (outcome.ok) await hoursToGoogle();
-    if (outcome.ok) return goTo("/app?done=published");
+    const outcome = await begin({ kind: "hours", hours: hoursFromForm(formValues) }, startedAt, { from: "hours" }, hoursToGoogle);
+    if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return hoursScreen(formValues, outcome, outcome.reason === "invalid" ? 422 : 409);
   }
@@ -356,9 +396,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     // A longer exception that covers today is the person's to sort out on the hours screen.
     const checked = checkHours(hours, today);
     if (!checked.ok) return hoursScreen(formFromHours(hours), { ok: false, reason: "invalid", problems: checked.problems }, 422);
-    const outcome = await publish({ kind: "hours", hours }, startedAt);
-    if (outcome.ok) await hoursToGoogle();
-    if (outcome.ok) return goTo("/app?done=published");
+    const outcome = await begin({ kind: "hours", hours }, startedAt, { from: "hours/closed-today" }, hoursToGoogle);
+    if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return hoursScreen(formFromHours(hours), outcome, 409);
   }
@@ -367,9 +406,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     const hours = { week: start.hours.week, exceptions: start.hours.exceptions.filter((exception) => !(exception.from === today && exception.to === today && exception.hours === null)) };
     const checked = checkHours(hours, today);
     if (!checked.ok) return hoursScreen(formFromHours(hours), { ok: false, reason: "invalid", problems: checked.problems }, 422);
-    const outcome = await publish({ kind: "hours", hours }, startedAt);
-    if (outcome.ok) await hoursToGoogle();
-    if (outcome.ok) return goTo("/app?done=published");
+    const outcome = await begin({ kind: "hours", hours }, startedAt, { from: "hours/open-today" }, hoursToGoogle);
+    if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return hoursScreen(formFromHours(hours), outcome, 409);
   }
@@ -398,26 +436,27 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   }
   if (path === "offers/publish") {
     const formValues = offerFormFrom(form, written, crypto.randomUUID());
-    const outcome = await publish({ kind: "offers", offers: [...currentOffers.filter((offer) => offer.id !== formValues.id), offerFromForm(formValues, siteLocales)] }, startedAt);
-    if (outcome.ok) {
-      // With the tick: the same offer as a post on the Google profile, in the client's own words. After the publish, and no part of it.
-      let posted = "";
-      if (google?.configured && field("google") === "1" && state.site) {
-        const checked = checkOffers([offerFromForm({ ...formValues, translations: {} }, siteLocales)], today);
-        const sent = checked.ok ? await google.postOffer(token, checked.offers[0], state.site.url) : null;
-        posted = sent ? `&google=${sent.ok ? "sent" : sent.reason}` : "";
-      }
-      return goTo(`/app/offers?done=published&share=${formValues.id}${posted}`);
-    }
+    // With the tick: the same offer as a post on the Google profile, in the client's own words. After the publish is
+    // live, and no part of it. The offer's row then says it is on Google.
+    const site = state.site;
+    const toGoogle = google?.configured && field("google") === "1" && site
+      ? async () => {
+          const checked = checkOffers([offerFromForm({ ...formValues, translations: {} }, siteLocales)], today);
+          if (checked.ok) await google.postOffer(token, checked.offers[0], site.url);
+        }
+      : undefined;
+    const outcome = await begin({ kind: "offers", offers: [...currentOffers.filter((offer) => offer.id !== formValues.id), offerFromForm(formValues, siteLocales)] }, startedAt, { from: "offers/publish", id: formValues.id, share: true }, toGoogle);
+    if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     if (outcome.reason === "invalid") return offersScreen({ ...formValues, translations: {} }, { problems: outcome.contentProblems ?? [{ code: "shape" }] }, 422);
     return offersScreen(formValues, { refused: outcome.reason, preview: { languages: {} } }, 409);
   }
   if (path === "offers/remove") {
-    const outcome = await publish({ kind: "offers", offers: currentOffers.filter((offer) => offer.id !== field("id")) }, startedAt);
+    const id = field("id");
     // An offer taken off the site is taken off Google too, when the app posted it there.
-    if (outcome.ok && google?.configured && /^[0-9a-f-]{36}$/.test(field("id"))) await google.removePost(token, field("id"));
-    if (outcome.ok) return goTo("/app/offers?done=removed");
+    const offGoogle = google?.configured && /^[0-9a-f-]{36}$/.test(id) ? () => google.removePost(token, id) : undefined;
+    const outcome = await begin({ kind: "offers", offers: currentOffers.filter((offer) => offer.id !== id) }, startedAt, { from: "offers/remove", id }, offGoogle);
+    if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return goTo(`/app/offers?refused=${outcome.reason}`);
   }
@@ -429,8 +468,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (path === "products/back") delete (note as { soldOutOn?: string }).soldOutOn;
     // The build shows the shop's own price and stock of now.
     if (shopDomain) await store.readShop(token, shopDomain);
-    const outcome = await publish({ kind: "products", products: withNote(notes, id, note) }, startedAt);
-    if (outcome.ok) return goTo(`/app/products?done=${path === "products/sold-out" ? "sold_out" : "back"}`);
+    const outcome = await begin({ kind: "products", products: withNote(notes, id, note) }, startedAt, { from: path, id });
+    if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return goTo(`/app/products?refused=${outcome.reason}`);
   }
@@ -464,8 +503,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
       }
     }
     if (shopDomain) await store.readShop(token, shopDomain);
-    const outcome = await publish({ kind: "products", products: withNote(notes, formValues.id, noteFromForm(formValues, siteLocales, notes[formValues.id])) }, startedAt);
-    if (outcome.ok) return goTo(`/app/products?done=published${formValues.text || formValues.photo ? `&share=${formValues.id}` : ""}`);
+    const outcome = await begin({ kind: "products", products: withNote(notes, formValues.id, noteFromForm(formValues, siteLocales, notes[formValues.id])) }, startedAt, { from: "products/publish", id: formValues.id, share: Boolean(formValues.text || formValues.photo) });
+    if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     if (outcome.reason === "invalid") return screen({ problems: outcome.contentProblems ?? [{ code: "shape" }] }, 422);
     return goTo(`/app/products?refused=${outcome.reason}`);
@@ -489,17 +528,16 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
       return lunchScreen({ form: formValues, preview: true });
     }
     const lunch = lunchFromForm(formValues, siteLocales);
-    const outcome = await publish({ kind: "lunch", lunch }, startedAt);
-    if (outcome.ok) return goTo(`/app/lunch?done=${lunch.days.length ? "published" : "removed"}`);
+    const outcome = await begin({ kind: "lunch", lunch }, startedAt, { from: "lunch/publish", share: lunch.days.length > 0 });
+    if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     if (outcome.reason === "invalid") return lunchScreen({ form: formValues, problems: outcome.lunchProblems ?? [{ code: "shape" }] }, 422);
     return lunchScreen({ form: formValues, refused: outcome.reason, preview: true }, 409);
   }
   if (path === "undo") {
-    const outcome = await publish({ kind: "undo" }, startedAt);
-    // An Undo may have put earlier hours back: what is live now goes to Google.
-    if (outcome.ok) await hoursToGoogle();
-    if (outcome.ok) return goTo("/app?done=undone");
+    // An Undo may have put earlier hours back: what is live then goes to Google.
+    const outcome = await begin({ kind: "undo" }, startedAt, { from: "undo" }, hoursToGoogle);
+    if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return goTo(`/app?refused=${outcome.reason}`);
   }

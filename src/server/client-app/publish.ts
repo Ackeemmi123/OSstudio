@@ -11,6 +11,11 @@
  * opened, so calling a later step directly gets nowhere. Storage, hosting
  * and the database come in as deps, so the order and the refusals are
  * tested without them.
+ *
+ * In the client app the checks and the opening are answered at once, and
+ * the build, the hosting and the record run after the answer (`input.rest`,
+ * Next's `after()`), so the client may leave the page. They are the same
+ * steps in the same function; nothing outside it can start them.
  */
 import { checkHours, todayInFinland, type ClientContent, type HoursProblem } from "@/lib/client-app/hours";
 import { checkLunch, type LunchProblem } from "@/lib/client-app/lunch";
@@ -76,12 +81,31 @@ export type ClientPublishOutcome =
 /** A change names the one kind of content it changes; the database keeps the others as they are. */
 export type ClientPublishRequest = { kind: "hours"; hours: unknown } | { kind: "offers"; offers: unknown } | { kind: "products"; products: unknown } | { kind: "lunch"; lunch: unknown } | { kind: "undo" } | { kind: "refresh"; clientId: string };
 
+/** The database opened the publish, and the rest of it (build, hosting, record) was handed on to run after the answer. */
+export type ClientPublishOpened = { ok: true; opened: true };
+
+interface PublishInput {
+  /** This server's address, where the site's forms post. */
+  origin: string;
+  /** When the client pressed Publish, for the measured time. */
+  startedAt: number;
+  /**
+   * The client app's own requests: once the checks have passed and the database has opened the publish, the rest of
+   * this same publish is handed here (to run after the answer, with Next's `after()`), and the call returns at once.
+   * Nothing else can reach the rest: it exists only inside a publish the database opened. Left out (the nightly
+   * rebuild, the tests): the whole publish runs before the call returns, as before.
+   */
+  rest?: (finish: () => Promise<ClientPublishOutcome>) => void;
+}
+
 /**
- * Publishes a change to the client's opening hours, or undoes the latest
- * change. `origin`: this server's address, where the site's forms post.
- * `startedAt`: when the client pressed Publish, for the measured time.
+ * Publishes a change to the client's content, or undoes the latest change.
+ * The checks and the database's own refusals always come first and are
+ * answered at once; with `input.rest`, the build and the hosting come after.
  */
-export async function publishClientContent(token: string, request: ClientPublishRequest, input: { origin: string; startedAt: number }, deps: ClientPublishDeps): Promise<ClientPublishOutcome> {
+export async function publishClientContent(token: string, request: ClientPublishRequest, input: PublishInput & { rest: NonNullable<PublishInput["rest"]> }, deps: ClientPublishDeps): Promise<ClientPublishOpened | Extract<ClientPublishOutcome, { ok: false }>>;
+export async function publishClientContent(token: string, request: ClientPublishRequest, input: Omit<PublishInput, "rest">, deps: ClientPublishDeps): Promise<ClientPublishOutcome>;
+export async function publishClientContent(token: string, request: ClientPublishRequest, input: PublishInput, deps: ClientPublishDeps): Promise<ClientPublishOutcome | ClientPublishOpened> {
   let started: StartResult;
   if (request.kind === "undo") {
     started = await deps.startUndo(token);
@@ -110,7 +134,15 @@ export async function publishClientContent(token: string, request: ClientPublish
   }
   if (!started.ok) return started;
   const context = started.context;
+  if (input.rest) {
+    input.rest(() => buildAndHost(context, request.kind, input, deps));
+    return { ok: true, opened: true };
+  }
+  return buildAndHost(context, request.kind, input, deps);
+}
 
+/** The rest of a publish the database has opened: the build, the hosting, and the record (or the publish closed with nothing changed). */
+async function buildAndHost(context: ClientPublishContext, kind: ClientPublishRequest["kind"], input: PublishInput, deps: ClientPublishDeps): Promise<ClientPublishOutcome> {
   let site: BuiltSite;
   try {
     site = await deps.build(context, `${input.origin.replace(/\/$/, "")}/api/site-forms/${context.formKey}`);
@@ -142,7 +174,7 @@ export async function publishClientContent(token: string, request: ClientPublish
       await giveUp(finished.switchedOff ? "off: publishing was turned off meanwhile" : finished.conflict ? "conflict: the site was published anew meanwhile" : "record: the publication was not recorded");
       return { ok: false, reason: finished.switchedOff ? "publishing_off" : finished.conflict ? "busy" : "failed" };
     }
-    deps.log?.("A client publish is live", { publish: context.publishId, kind: request.kind, ms });
+    deps.log?.("A client publish is live", { publish: context.publishId, kind, ms });
     return { ok: true, ms };
   } catch (error) {
     await giveUp(error instanceof HostingError ? `hosting: ${error.message}` : "failed");
