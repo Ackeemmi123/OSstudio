@@ -85,7 +85,7 @@ describe("an e-mail address that is not one", () => {
   it("on People: every refusal keeps the address typed, in the field, with what to do", async () => {
     const cases = [
       [null, "anna.kahvila.fi", "Tämä ei näytä sähköpostiosoitteelta."],
-      ["taken", "omistaja@kahvila.example.test", "Tällä osoitteella on jo pääsy sovellukseen. Kirjoita toisen ihmisen osoite."],
+      ["taken", "omistaja@kahvila.example.test", "Tällä osoitteella on jo pääsy sovellukseen. Kirjoita toisen henkilön osoite."],
       ["limit", "anna@kahvila.example.test", "Kutsuja on lähetetty tänään jo viisi. Yritä huomenna uudelleen."],
     ] as const;
     for (const [refused, email, said] of cases) {

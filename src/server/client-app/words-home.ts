@@ -18,6 +18,8 @@ export interface HomeMenuWords {
   /** Products none of whose sizes the shop's last read says can be bought. Shown only when none is marked in the app. */
   soldOutInShop: (count: number) => string;
   allAvailable: string;
+  /** Nothing marked sold out, while the shop's stock has not been read: what the app knows, and no more. */
+  noneMarked: string;
   /** Who can sign in: the owner alone, or with the one member of staff. */
   people: (staff: number) => string;
 }
@@ -30,6 +32,7 @@ export const HOME_MENU_WORDS: Record<AppLocale, HomeMenuWords> = {
     soldOutToday: (n) => `${n} loppu tänään`,
     soldOutInShop: (n) => `${n} loppu Shopifyssa`,
     allAvailable: "Kaikki saatavilla",
+    noneMarked: "Mitään ei ole merkitty loppuneeksi",
     people: (n) => (n === 0 ? "Vain sinä" : n === 1 ? "Sinä ja 1 työntekijä" : `Sinä ja ${n} työntekijää`),
   },
   sv: {
@@ -39,6 +42,7 @@ export const HOME_MENU_WORDS: Record<AppLocale, HomeMenuWords> = {
     soldOutToday: (n) => `${n} slut i dag`,
     soldOutInShop: (n) => `${n} slut i Shopify`,
     allAvailable: "Allt går att köpa",
+    noneMarked: "Inget är markerat som slut",
     people: (n) => (n === 0 ? "Bara du" : n === 1 ? "Du och 1 anställd" : `Du och ${n} anställda`),
   },
   en: {
@@ -48,6 +52,7 @@ export const HOME_MENU_WORDS: Record<AppLocale, HomeMenuWords> = {
     soldOutToday: (n) => `${n} sold out today`,
     soldOutInShop: (n) => `${n} sold out in Shopify`,
     allAvailable: "All available",
+    noneMarked: "Nothing marked sold out",
     people: (n) => (n === 0 ? "Only you" : n === 1 ? "You and 1 member of staff" : `You and ${n} members of staff`),
   },
 };

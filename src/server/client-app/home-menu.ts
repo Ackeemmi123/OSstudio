@@ -28,6 +28,8 @@ export interface MenuCounts {
   soldOutToday: number;
   /** The site's products, not marked in the app, none of whose sizes the shop's last read says can be bought. */
   soldOutInShop: number;
+  /** Whether the app knows the shop's stock: the site has no shop to read, or the shop's last read is of the shop the spec names. */
+  stockKnown: boolean;
   /** The owner's one member of staff, if invited. */
   staff: number;
 }
@@ -60,6 +62,7 @@ export function menuCounts(state: ClientAppState, today: string): MenuCounts {
     lunchDays: withoutPastLunch(state.lunch, today)?.days.length ?? 0,
     soldOutToday: marked.length,
     soldOutInShop: inShop.length,
+    stockKnown: !state.site?.shop || usable !== null,
     staff: state.staff ? 1 : 0,
   };
 }
@@ -72,7 +75,8 @@ export function menuStates(state: ClientAppState, today: string, locale: AppLoca
     hours: words.exceptions(counts.exceptions),
     offers: words.offersShown(counts.offers),
     lunch: words.lunchDays(counts.lunchDays),
-    products: counts.soldOutToday ? words.soldOutToday(counts.soldOutToday) : counts.soldOutInShop ? words.soldOutInShop(counts.soldOutInShop) : words.allAvailable,
+    // "All available" only when the app knows the stock; a shop never read yet is said as what the app knows.
+    products: counts.soldOutToday ? words.soldOutToday(counts.soldOutToday) : counts.soldOutInShop ? words.soldOutInShop(counts.soldOutInShop) : counts.stockKnown ? words.allAvailable : words.noneMarked,
     people: words.people(counts.staff),
   };
 }

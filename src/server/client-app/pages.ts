@@ -324,9 +324,10 @@ export function homePage(input: { locale: AppLocale; nonce: string; state: Clien
     return what.length !== 1 ? o.changedSite : what[0] === "offers" ? o.changedOffers : what[0] === "products" ? o.changedProducts : what[0] === "lunch" ? LUNCH_WORDS[locale].changedLunch : w.changed;
   };
   const done = input.done === "undone" ? w.undone : w.published;
-  // Each menu row says what is in it now, on a line of its own that a screen reader reads as part of the link.
+  // Each menu row says what is in it now, on a line of its own. The link's name is its text, so a screen reader hears
+  // the line as part of it, after a comma that is clipped from view but stays inline ("Aukioloajat, 2 poikkeusta").
   const now = menuStates(state, today, locale);
-  const menuRow = (href: string, name: string, line: string) => `<a href="${href}"><span>${e(name)}<span class="menu-state"><span class="sr">, </span>${e(line)}</span></span>${CHEVRON_RIGHT}</a>`;
+  const menuRow = (href: string, name: string, line: string) => `<a href="${href}"><span>${e(name)}<span class="menu-comma">,</span><span class="menu-state">${e(line)}</span></span>${CHEVRON_RIGHT}</a>`;
   // With Google connected the app sends the hours itself, so the reminder to do it by hand is not shown.
   const google = input.google ?? null;
   const sendsToGoogle = google !== null && google !== "soon" && google.connected && google.location !== null;

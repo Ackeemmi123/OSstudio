@@ -118,7 +118,7 @@ export const LUNCH_WORDS: Record<AppLocale, LunchWords> = {
     copyFrom: (from) => `Kopiera ${{ mon: "måndagens", tue: "tisdagens", wed: "onsdagens", thu: "torsdagens", fri: "fredagens", sat: "lördagens", sun: "söndagens" }[from]} rätter`,
     copyTo: (to) => `till ${{ mon: "måndag", tue: "tisdag", wed: "onsdag", thu: "torsdag", fri: "fredag", sat: "lördag", sun: "söndag" }[to]}`,
     unreadMarks: (marks) => `”${marks}” blir en del av rättens namn, eftersom märkningar bara läses med stora bokstäver.`,
-    fixMarks: "Rätta märkningarna till stora bokstäver",
+    fixMarks: "Ändra märkningarna till stora bokstäver",
     removeAction: "Ta bort lunchmenyn från webbplatsen",
   },
   en: {

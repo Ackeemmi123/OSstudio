@@ -8,6 +8,8 @@ export const CONTENT_STYLES = `
 /* Home: each menu row's state, a quieter second line inside the link. */
 nav.menu a>span{min-width:0}
 nav.menu .menu-state{display:block;margin-top:.1rem;font-size:.95rem;line-height:1.35;font-weight:500;color:var(--muted)}
+/* The comma between the name and the line is for the ear: clipped from view, but inline, so a link's name reads "Aukioloajat, 2 poikkeusta" with no stray space. */
+nav.menu .menu-comma{clip-path:inset(50%)}
 /* A preview step: its way back to the form sits where the back link is, so the bottom is the one action. */
 button.back{display:inline-flex;width:auto;min-height:2.75rem;margin:0;padding:0;justify-content:flex-start;background:none;border:0;color:var(--ink);font-weight:600}
 form.step-back{margin:0}

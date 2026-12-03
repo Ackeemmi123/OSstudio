@@ -34,7 +34,8 @@ const state = (more: Partial<ClientAppState> = {}): ClientAppState => ({
   offers: [],
   products: {},
   lunch: null,
-  shopRead: null,
+  // The shop was read, and every size can be bought.
+  shopRead: read({ "1001": true, "1002": true, "1003": true, "1004": true }),
   canUndo: false,
   changes: [],
   staff: null,
@@ -54,9 +55,9 @@ const many = state({
 
 describe("what each menu row counts", () => {
   it("counts nought, one and more from the state alone", () => {
-    expect(menuCounts(zero, today)).toEqual({ exceptions: 0, offers: 0, lunchDays: 0, soldOutToday: 0, soldOutInShop: 0, staff: 0 });
-    expect(menuCounts(one, today)).toEqual({ exceptions: 1, offers: 1, lunchDays: 1, soldOutToday: 1, soldOutInShop: 0, staff: 1 });
-    expect(menuCounts(many, today)).toEqual({ exceptions: 2, offers: 3, lunchDays: 3, soldOutToday: 2, soldOutInShop: 0, staff: 1 });
+    expect(menuCounts(zero, today)).toEqual({ exceptions: 0, offers: 0, lunchDays: 0, soldOutToday: 0, soldOutInShop: 0, stockKnown: true, staff: 0 });
+    expect(menuCounts(one, today)).toEqual({ exceptions: 1, offers: 1, lunchDays: 1, soldOutToday: 1, soldOutInShop: 0, stockKnown: true, staff: 1 });
+    expect(menuCounts(many, today)).toEqual({ exceptions: 2, offers: 3, lunchDays: 3, soldOutToday: 2, soldOutInShop: 0, stockKnown: true, staff: 1 });
   });
 
   it("leaves out what is over: an exception, an offer and a lunch day before today, and yesterday's sold-out mark", () => {
@@ -110,6 +111,16 @@ describe("the line under each menu row", () => {
     expect(APP_LOCALES.map((locale) => menuStates(shop, today, locale).products)).toEqual(["2 loppu Shopifyssa", "2 slut i Shopify", "2 sold out in Shopify"]);
   });
 
+  it("claims nothing about stock while the shop has not been read: it says only that nothing is marked", () => {
+    for (const unread of [state({ shopRead: null }), state({ shopRead: { ...read({ "1001": true }), domain: "other-test.myshopify.com" } })]) {
+      expect(menuCounts(unread, today).stockKnown).toBe(false);
+      expect(APP_LOCALES.map((locale) => menuStates(unread, today, locale).products)).toEqual(["Mitään ei ole merkitty loppuneeksi", "Inget är markerat som slut", "Nothing marked sold out"]);
+    }
+    // A site whose products are not in a shop the app reads: the marks are all there is to know.
+    const noShop = state({ shopRead: null, site: { url: "https://kahvila.example.test", locale: "fi", locales: ["fi"], specHours: null, products } });
+    expect(menuStates(noShop, today, "fi").products).toBe("Kaikki saatavilla");
+  });
+
   it("writes the people line for more than one too, though a client has one member of staff at most today", () => {
     expect(APP_LOCALES.map((locale) => HOME_MENU_WORDS[locale].people(2))).toEqual(["Sinä ja 2 työntekijää", "Du och 2 anställda", "You and 2 members of staff"]);
   });
@@ -121,10 +132,12 @@ describe("the line under each menu row", () => {
 
 describe("the menu on Home", () => {
   const links = (page: string) => [...page.matchAll(/<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/g)][0][1].split("</a>").filter(Boolean);
-  /** A link's text as a screen reader is given it: the tags taken away, the drawn chevron has no text. */
-  const spoken = (link: string) => link.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "");
+  /** A link's name from its text, as a browser makes it: the state line is a block, so a space comes before it; the drawn chevron has no text. (Chrome's own tree was checked to give the same, see the report.) */
+  const spoken = (link: string) => link.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<span class="menu-state">/g, " ").replace(/<[^>]+>/g, "");
+  /** What the eye sees in the link: the name, then the line under it; the comma is clipped from view. */
+  const seen = (link: string) => link.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<span class="menu-comma">,<\/span>/g, "").replace(/<span class="menu-state">/g, "\n").replace(/<[^>]+>/g, "");
 
-  it("puts each row's line inside its link, after a comma a screen reader reads, in every language", () => {
+  it("names each link with its row's name and line, after a comma, and shows the line under the name, in every language", () => {
     const expected = {
       fi: ["Aukioloajat, 2 poikkeusta", "Tarjoukset ja uutiset, 3 näkyy nyt", "Lounaslista, 3 päivää listalla", "Tuotteet, 2 loppu tänään", "Käyttäjät, Sinä ja 1 työntekijä"],
       sv: ["Öppettider, 2 undantag", "Erbjudanden och nyheter, 3 syns nu", "Lunchmeny, 3 dagar på listan", "Produkter, 2 slut i dag", "Användare, Du och 1 anställd"],
@@ -133,8 +146,8 @@ describe("the menu on Home", () => {
     for (const locale of APP_LOCALES) {
       const page = homePage({ locale, nonce: "n", state: many, today, iPhone: false });
       expect(links(page).map(spoken), locale).toEqual(expected[locale]);
-      // The comma is for the ear only; the eye sees the line under the name.
-      expect(page).toContain('<span class="menu-state"><span class="sr">, </span>');
+      // The comma is for the ear only; the eye sees the line under the name, and the name starts with what is seen.
+      expect(links(page).map(seen), locale).toEqual(expected[locale].map((name) => name.replace(", ", "\n")));
     }
   });
 
@@ -147,5 +160,7 @@ describe("the menu on Home", () => {
     const page = homePage({ locale: "fi", nonce: "n", state: { ...many, client: '<b>Kahvila</b> "TEST"' }, today, iPhone: false });
     expect(page).not.toContain("<b>Kahvila</b>");
     expect(page).toContain('aria-label="&lt;b&gt;Kahvila&lt;/b&gt; &quot;TEST&quot;"');
+    // No aria-label: the name is the link's own text, so what is seen is what is heard (WCAG 2.5.3).
+    expect(page).toContain('<a href="/app/hours"><span>Aukioloajat<span class="menu-comma">,</span><span class="menu-state">2 poikkeusta</span></span>');
   });
 });

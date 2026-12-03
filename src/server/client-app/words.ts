@@ -217,7 +217,7 @@ export const WORDS: Record<AppLocale, Words> = {
     invited: (email) => `Kutsu lähetettiin osoitteeseen ${email}.`,
     removed: "Työntekijä poistettiin.",
     removeStaff: "Poista työntekijä",
-    emailTaken: "Tällä osoitteella on jo pääsy sovellukseen. Kirjoita toisen ihmisen osoite.",
+    emailTaken: "Tällä osoitteella on jo pääsy sovellukseen. Kirjoita toisen henkilön osoite.",
     tooManyInvites: "Kutsuja on lähetetty tänään jo viisi. Yritä huomenna uudelleen.",
     mailSubject: (code) => `Kirjautumiskoodisi: ${code}`,
     mailText: (code, client, studio, link) => `Hei!\n\nKirjautumiskoodisi sivuston ${client} hallintaan on:\n\n${code}\n\nKoodi on voimassa 10 minuuttia.${link ? ` Kirjoita se osoitteessa ${link}` : ""}\n\nJos et pyytänyt koodia, voit jättää tämän viestin huomiotta.\n\n${studio}`,
