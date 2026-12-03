@@ -877,7 +877,7 @@ whole way through the request handler).
    axe was not run on them.
 9. **The activity line in Studio OS says "their content"** for a lunch
    change, not "the lunch menu": `finish_client_publish` was left as it is.
-10. **The end-to-end test does not cover the lunch or Google.**
+10. **The end-to-end test covers the lunch** (a café writes today's dishes, sees the translation, publishes in both languages and undoes it), **but not Google**, which has no stand-in in the e2e stack.
 11. **An owner of a café now has up to eight screens** (sign-in, Home,
     Opening hours, Offers, Lunch, Google, Reviews, People). The aim of five
     is further away.

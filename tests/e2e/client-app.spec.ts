@@ -39,7 +39,7 @@ function publishedPage(hostingProject: string, file: string): string {
 }
 
 /** Leipomo Rantala (TEST): a company site in Swedish and Finnish, published, whose spec says "Mån–fre 8–16". */
-async function publishedBakery() {
+async function publishedBakery(industry?: "cafe_restaurant") {
   const { studioA, owner } = fixture();
   const repository = new SupabaseRepository({ client: await signedInClient(owner), studioId: studioA, user: { id: owner.id, email: owner.email }, fetch: appFetch });
   await repository.load();
@@ -47,6 +47,7 @@ async function publishedBakery() {
   const project = await repository.createProject(client.id, { name: "Website", projectType: "website" });
   const spec = companySpecInTwoLanguages();
   spec.assets = [];
+  if (industry) spec.strategy.industry = industry;
   for (const section of spec.pages.flatMap((page) => page.sections)) {
     if ("mediaAssetId" in section) delete section.mediaAssetId;
     if (section.kind === "contact") section.hours = { sv: "Mån–fre 8–16\nLör–Sön stängt", fi: "Ma–Pe 8–16\nLa–Su suljettu" };
@@ -215,6 +216,66 @@ test("a client adds an offer with a photo, sees the translation, publishes, shar
   await expect(app).toHaveURL(/\/app\?done=undone$/, { timeout: 90_000 });
   expect(publishedPage(bakery.hostingProject, "index.html")).not.toContain("Lussekatter");
   expect(publishedPage(bakery.hostingProject, "fi/index.html")).not.toContain("Lussekatter");
+  await phone.close();
+});
+
+/** Every page of the site as it was last put on the test hosting, under a folder ("" for the main language, "fi/" for Finnish). */
+function publishedPages(hostingProject: string, folder: "" | "fi/"): string {
+  const sites = path.join(FOLDER, "sites");
+  const deployments = readdirSync(sites).filter((name) => name.startsWith("dpl_") && existsSync(path.join(sites, name, ".project")) && readFileSync(path.join(sites, name, ".project"), "utf8") === hostingProject);
+  const newest = deployments.map((name) => ({ name, at: Number(readFileSync(path.join(sites, name, ".at"), "utf8")) })).sort((a, b) => a.at - b.at).pop();
+  if (!newest) return "";
+  const root = path.join(sites, newest.name);
+  const files = (readdirSync(root, { recursive: true }) as string[]).filter((file) => file.endsWith(".html") && (folder ? file.startsWith(folder) : !file.startsWith("fi/")));
+  return files.map((file) => readFileSync(path.join(root, file), "utf8")).join("\n");
+}
+
+test("a café writes today's lunch, sees the translation, publishes it in both languages and undoes it", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { owner } = fixture();
+  const cafe = await publishedBakery("cafe_restaurant");
+  const email = `kaisa-${randomUUID().slice(0, 8)}@client-app.test`;
+  const asOwner = await signedInClient(owner);
+  expect((await asOwner.rpc("set_client_app", { p_client: cafe.clientId, p_enabled: true })).error).toBeNull();
+  expect((await asOwner.rpc("invite_client_owner", { p_client: cafe.clientId, p_email: email })).error).toBeNull();
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "en-GB", baseURL: test.info().project.use.baseURL });
+  const app = await phone.newPage();
+  await app.goto("/app");
+  await app.getByLabel("E-mail").fill(email);
+  await app.getByRole("button", { name: "Send the code" }).click();
+  await expect.poll(() => lastMail(email)?.text ?? "").toMatch(/\b\d{6}\b/);
+  await app.getByLabel("Code").fill(lastMail(email)!.text.match(/\b\d{6}\b/)![0]);
+  await app.getByRole("button", { name: "Sign in" }).click();
+  await expect(app.getByText("Your site is up")).toBeVisible();
+
+  // The lunch menu is there for a café. She writes today's dishes in the site's main language, one per line.
+  await app.getByRole("link", { name: "Lunch menu" }).click();
+  await expect(app.getByRole("heading", { name: "Lunch menu", level: 1 })).toBeVisible();
+  await expect(app.getByText("Write in: Swedish.")).toBeVisible();
+  await app.locator('textarea[name^="day_"]').first().fill("Laxsoppa L, G 12,90\nVegetarisk lasagne");
+  await app.getByRole("button", { name: "Translate and preview" }).click();
+
+  // The translation is shown before anything is published (the test provider writes the language's name in front).
+  await expect(app.getByRole("heading", { name: "Check before publishing" })).toBeVisible();
+  await expect(app.getByText(/Finnish: Laxsoppa/).first()).toBeVisible();
+  expect(publishedPages(cafe.hostingProject, "")).not.toContain("Laxsoppa");
+  await app.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(app).toHaveURL(/\/app\/lunch\?done=published$/, { timeout: 90_000 });
+  await expect(app.getByText("Published. The lunch menu is now on your site.")).toBeVisible();
+
+  // The built site shows the lunch in Swedish and in Finnish.
+  expect(publishedPages(cafe.hostingProject, "")).toContain("Laxsoppa");
+  expect(publishedPages(cafe.hostingProject, "")).toContain("Vegetarisk lasagne");
+  expect(publishedPages(cafe.hostingProject, "fi/")).toContain("Finnish: Laxsoppa");
+
+  // Undo, from Home: the lunch is off the site again.
+  await app.goto("/app");
+  await expect(app.getByText("The lunch menu was changed")).toBeVisible();
+  await app.getByRole("button", { name: "Undo" }).click();
+  await expect(app).toHaveURL(/\/app\?done=undone$/, { timeout: 90_000 });
+  expect(publishedPages(cafe.hostingProject, "")).not.toContain("Laxsoppa");
+  expect(publishedPages(cafe.hostingProject, "fi/")).not.toContain("Laxsoppa");
   await phone.close();
 });
 
