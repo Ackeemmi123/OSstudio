@@ -109,7 +109,7 @@ const PHONE = /\+?\d[\d \-()]{5,}\d/g;
 const STAND = /\{\{P\d+\}\}/g;
 
 /** Replaces contact details with stand-ins, the same value always with the same one. */
-class StandIns {
+export class StandIns {
   readonly values = new Map<string, string>();
   private readonly byValue = new Map<string, string>();
   private readonly names: RegExp[];

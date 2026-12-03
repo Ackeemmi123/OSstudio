@@ -15,6 +15,8 @@ import { AboutPage, CHROME, ContactPage, FormResultPage, MenuPage, NotFoundPage,
 import { StatementHome } from "./statement";
 import { QUANTITIES, checkShop } from "./shop";
 import { ProductPage, ShopPage, TermsPage, TestCheckoutPage } from "./shop-pages";
+import { LUNCH_STYLES } from "./lunch-styles";
+import { OFFER_STYLES } from "./offer-styles";
 import { SHOP_STYLES } from "./shop-styles";
 import { renderStatic } from "./render";
 import { LANGUAGE_STYLES, STYLES } from "./styles";
@@ -74,6 +76,7 @@ function checkReferences(content: SiteContent, design: Site["design"]) {
     content.proof.imageId,
     content.about.imageId,
     ...(content.shop?.products ?? []).map((product) => product.imageId),
+    ...(content.offers ?? []).map((offer) => offer.imageId),
     ...content.about.people.map((person) => person.imageId),
     ...(content.projects?.items ?? []).flatMap((project) => project.imageIds),
     ...(content.gallery?.items ?? []).map((item) => item.imageId),
@@ -121,7 +124,7 @@ const NOT_PROSE = new Set([
   ...["language", "approvedBy", "approvedOn", "preparedBy", "madeBy", "sources"],
   ...["name", "legalName", "businessId", "address", "phone", "email", "who"],
   ...["id", "src", "source", "licence", "imageId", "imageIds", "slug", "href", "domain", "platform", "unit"],
-  ...["origin", "evidence", "by", "permission", "consent"],
+  ...["origin", "evidence", "by", "permission", "consent", "dates"],
 ]);
 
 /** The content as it is set on the pages. */
@@ -182,8 +185,8 @@ function shopPages(content: SiteContent, entry: (key: string, page: PageContext[
 }
 
 /** The stylesheet every page of the site links: the same for every site in one language, with the language link's rules for a site in several. */
-export function stylesheet(site: Pick<Site, "languages"> & { content?: Pick<SiteContent, "shop"> }): string {
-  return (site.languages ? STYLES + LANGUAGE_STYLES : STYLES) + (site.content?.shop ? SHOP_STYLES : "");
+export function stylesheet(site: Pick<Site, "languages" | "offers" | "lunch"> & { content?: Pick<SiteContent, "shop" | "offers" | "lunch"> }): string {
+  return (site.languages ? STYLES + LANGUAGE_STYLES : STYLES) + (site.content?.shop ? SHOP_STYLES : "") + (site.content?.offers || site.offers ? OFFER_STYLES : "") + (site.content?.lunch || site.lunch ? LUNCH_STYLES : "");
 }
 
 /**

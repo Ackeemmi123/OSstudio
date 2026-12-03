@@ -1,6 +1,6 @@
 /** Publishing a client site, with the hosting, storage and build faked. Every client is invented. */
 import { describe, expect, it } from "vitest";
-import { publishBlockers, publishSite, type PublishContext, type PublishDeps } from "./publish";
+import { ClientContentChanged, publishBlockers, publishSite, type PublishContext, type PublishDeps } from "./publish";
 import { cleanDomain, hostingProjectName, HostingError } from "./vercel";
 
 const ACTOR = { kind: "human" as const, name: "Owner", userId: "u1" };
@@ -82,6 +82,61 @@ describe("publishing", () => {
     const { d, calls } = deps(READY, true);
     expect(await publishSite({ specId: "spec-1", origin: "https://s", actor: ACTOR, studioId: "s1" }, d)).toMatchObject({ ok: false, status: 502 });
     expect(calls.record).toEqual([]);
+  });
+
+  describe("when the client changes their content in the client app while the studio's site is being built", () => {
+    const INPUT = { specId: "spec-1", origin: "https://s", actor: ACTOR, studioId: "s1" };
+    const hours = (close: string) => ({ hours: { week: { mon: { open: "07:00", close }, tue: null, wed: null, thu: null, fri: null, sat: null, sun: null }, exceptions: [] } });
+    /** The client's content moves from v1 to v2 after the first read; the database refuses a record that names anything but what is live. */
+    function crossing(changes: number) {
+      const { d, calls } = deps();
+      let live = 1;
+      const built: unknown[] = [];
+      const putBack: string[] = [];
+      d.load = async () => ({ ...READY, clientContent: { versionId: `v${live}`, content: hours(`1${live}:00`) } });
+      const build = d.build;
+      d.build = async (context, formAction, siteUrl) => {
+        built.push(context.clientContent?.versionId);
+        // The client publishes or undoes while this build runs.
+        if (live <= changes) live += 1;
+        return build(context, formAction, siteUrl);
+      };
+      d.record = async (row) => {
+        if (row.content_version_id !== `v${live}`) throw new ClientContentChanged();
+        calls.record.push(row);
+      };
+      d.putBack = async (projectId) => void putBack.push(projectId);
+      return { d, calls, built, putBack };
+    }
+
+    it("builds again with what the client's site shows now, and records only that", async () => {
+      const { d, calls, built, putBack } = crossing(1);
+      expect(await publishSite(INPUT, d)).toMatchObject({ ok: true });
+      expect(built).toEqual(["v1", "v2"]);
+      expect(calls.record).toHaveLength(1);
+      expect(calls.record[0]).toMatchObject({ content_version_id: "v2" });
+      // The deployment that was not recorded does not stay on the hosting while the second one is built.
+      expect(putBack).toEqual([READY.spec.projectId]);
+    });
+
+    it("gives up after three builds, with nothing recorded and the hosting put back", async () => {
+      const { d, calls, built, putBack } = crossing(99);
+      expect(await publishSite(INPUT, d)).toMatchObject({ ok: false, status: 409 });
+      expect(built).toHaveLength(3);
+      expect(calls.record).toEqual([]);
+      expect(putBack).toHaveLength(3);
+    });
+
+    it("says which content it was built with, or that there was none; and says nothing while the client app is switched off", async () => {
+      const record = async (clientContent: PublishContext["clientContent"]) => {
+        const { d, calls } = deps(clientContent === undefined ? READY : { ...READY, clientContent });
+        await publishSite(INPUT, d);
+        return calls.record[0] as Record<string, unknown>;
+      };
+      expect(await record({ versionId: "v1", content: hours("15:00") })).toMatchObject({ content_version_id: "v1" });
+      expect(await record(null)).toMatchObject({ content_version_id: null });
+      expect("content_version_id" in (await record(undefined))).toBe(false);
+    });
   });
 
   it("names hosting projects and cleans domains", () => {

@@ -53,6 +53,18 @@ export function buildDeps(asUser: SupabaseClient, asServer: SupabaseClient, stud
       if (error || !data) throw error ?? new Error("Empty document.");
       return new Uint8Array(await data.arrayBuffer());
     },
+    // The photos the client added in the client app, when the client content shows any: read as the person, of this client only.
+    clientPhotos: async (ids) => {
+      if (!ids.length) return [];
+      const { data, error } = await asUser.from("client_photos").select("id, storage_path, mime_type, width, height").eq("studio_id", studioId).eq("client_id", clientId).in("id", ids);
+      if (error) throw error;
+      return (data ?? []).map((row) => ({ id: row.id, storagePath: row.storage_path, mimeType: row.mime_type, width: row.width, height: row.height }));
+    },
+    downloadClientPhoto: async (path) => {
+      const { data, error } = await asServer.storage.from("client-photos").download(path);
+      if (error || !data) throw error ?? new Error("Empty photo.");
+      return new Uint8Array(await data.arrayBuffer());
+    },
     now: () => new Date(),
     // Shipped with the server (next.config.ts outputFileTracingIncludes).
     font: (name) => new Uint8Array(readFileSync(path.join(process.cwd(), "design-systems/services/fonts", path.basename(name)))),

@@ -7,6 +7,10 @@
  * in the spec by its kind and place, and says exactly what is missing instead
  * of guessing. Only people and quotes marked with consent are shown.
  */
+import { drawnHours, type ClientHours } from "@/lib/client-app/hours";
+import { drawnLunch, type ClientLunch } from "@/lib/client-app/lunch";
+import { drawnOffers, photoAssetId, type ClientOffer, type ProductNotes } from "@/lib/client-app/offers";
+import type { ShopRead } from "@/lib/client-app/shopify";
 import { PRIVACY_ADDRESS } from "./standard-texts";
 import { isPlaceholderText } from "./texts";
 import type { SiteContent, SiteDesign, SiteLanguages } from "../../../design-systems/services/content";
@@ -33,6 +37,25 @@ export interface ServicesImage {
 }
 
 export type ServicesMode = { prototype: { madeBy: string } } | { client: { approvedBy: string; approvedOn: string } };
+
+/**
+ * What a client keeps in the client app, for a build to draw: their opening hours in place of the spec's
+ * own, their offers on the home page, and their own photo, short text and "sold out today" for a shop
+ * product. `today` (YYYY-MM-DD, in Finland) decides which exceptions and offers are still to come and
+ * whether a "sold out" mark still counts. `shop`: what was last read from the shop platform, whose price
+ * and stock win over the spec's for the variants it knows. `photos`: the client's photos as files of the
+ * site, by client_photos.id.
+ */
+export interface ServicesClientContent {
+  hours?: ClientHours;
+  offers?: ClientOffer[];
+  products?: ProductNotes;
+  /** The lunch menu, day by day; each day is shown until it is over. */
+  lunch?: ClientLunch;
+  shop?: ShopRead | null;
+  photos?: Record<string, ServicesImage>;
+  today: string;
+}
 
 export type ServicesResult = { ok: true; content: SiteContent; design: SiteDesign; pages: Record<string, string> } | { ok: false; missing: string[] };
 
@@ -196,7 +219,7 @@ export function signatureFor(
  * (which page is About, which list is the first steps) is read from the main language, so every
  * language of a site has the same pages and parts, each with its own words and addresses.
  */
-export function servicesContent(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode, locale: SiteLocale = spec.locales.default): ServicesResult {
+export function servicesContent(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode, locale: SiteLocale = spec.locales.default, client?: ServicesClientContent): ServicesResult {
   const main = spec.locales.default;
   const w = WORDS[locale];
   const missing: string[] = [];
@@ -239,6 +262,29 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
     return [{ id: asset.id.slice(0, 40), src: file.src, width: file.width, height: file.height, alt: (t(asset.alt, locale) || asset.description || asset.id).slice(0, 200), source: file.source.slice(0, 120), licence: file.licence.slice(0, 120), showsPerson: file.showsPerson, ...(file.variants?.length ? { variants: file.variants } : {}), ...(file.color && /^#[0-9a-f]{6}$/i.test(file.color) ? { color: file.color } : {}) }];
   });
   const imageId = (id: string | undefined) => (id && assets.some((a) => a.id === id) ? id : undefined);
+  // A photo the client added in the client app, with its description in this language: one more picture of the site.
+  const clientPicture = (photo: { id: string; alt: string } | undefined): string | undefined => {
+    const file = photo ? client?.photos?.[photo.id] : undefined;
+    if (!photo || !file) return undefined;
+    const id = photoAssetId(photo.id);
+    if (!assets.some((a) => a.id === id)) assets.push({ id, src: file.src, width: file.width, height: file.height, alt: photo.alt.slice(0, 200), source: file.source.slice(0, 120), licence: file.licence.slice(0, 120), showsPerson: file.showsPerson, ...(file.variants?.length ? { variants: file.variants } : {}), ...(file.color && /^#[0-9a-f]{6}$/i.test(file.color) ? { color: file.color } : {}) });
+    return id;
+  };
+  // The client's offers that have not ended, in this language; one without words in this language is not shown in it.
+  const offers = drawnOffers(client?.offers, locale, client?.today ?? "").map((offer) => {
+    const picture = clientPicture(offer.photo);
+    return { id: offer.id, title: offer.title.slice(0, 80), ...(offer.text ? { text: offer.text.slice(0, 300) } : {}), dates: offer.dates.slice(0, 60), ...(picture ? { imageId: picture } : {}) };
+  });
+
+  // The client's lunch menu from today on, in this language.
+  const drawn = drawnLunch(client?.lunch, locale, client?.today ?? "");
+  const lunch: SiteContent["lunch"] = drawn
+    ? {
+        heading: drawn.heading,
+        days: drawn.days.slice(0, 14).map((day) => ({ label: day.label.slice(0, 40), dishes: day.dishes.slice(0, 8).map((dish) => ({ name: dish.name.slice(0, 80), ...(dish.diets ? { diets: dish.diets.slice(0, 40) } : {}), ...(dish.price ? { price: dish.price.slice(0, 20) } : {}) })) })),
+        ...(drawn.legend ? { legend: drawn.legend.slice(0, 200) } : {}),
+      }
+    : undefined;
 
   // Booking: the place's own booking service, when it has one; the main button then books.
   const contactForBooking = contactPage?.sections.find((s): s is Extract<SiteSpecSection, { kind: "contact" }> => s.kind === "contact");
@@ -482,9 +528,14 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
   // Address and opening hours, exactly as written in the contact section: one line, or a timetable when there are several.
   const address = t(contactSection?.address, locale).slice(0, 120);
   const hourLines = lines(t(contactSection?.hours, locale));
-  const hours = hourLines.join(" · ").slice(0, 120);
-  if (hourLines.length > 10) missing.push(`Opening hours: at most 10 lines (now ${hourLines.length}).`);
-  const openingHours = hourLines.length >= 2 ? hourLines.slice(0, 10).map((line) => { const parsed = hoursLine(line); return { days: parsed.days.slice(0, 60), ...(parsed.time ? { time: parsed.time.slice(0, 60) } : {}) }; }) : undefined;
+  if (hourLines.length > 10 && !client?.hours) missing.push(`Opening hours: at most 10 lines (now ${hourLines.length}).`);
+  // The hours the client keeps in the client app win over the spec's text, and are written in this language.
+  const clientHours = client?.hours ? drawnHours(client.hours, locale, client.today) : null;
+  const hours = clientHours ? clientHours.text : hourLines.join(" · ").slice(0, 120);
+  const openingHours = clientHours
+    ? clientHours.lines.length >= 2 ? clientHours.lines : undefined
+    : hourLines.length >= 2 ? hourLines.slice(0, 10).map((line) => { const parsed = hoursLine(line); return { days: parsed.days.slice(0, 60), ...(parsed.time ? { time: parsed.time.slice(0, 60) } : {}) }; }) : undefined;
+  const hoursNotices = clientHours?.notices.length ? clientHours.notices : undefined;
 
   // A portfolio: a page whose address says projects; each gallery on it is one project with its own page.
   const projectSections = (projectsSpecPage?.sections ?? []).filter((s): s is Extract<SiteSpecSection, { kind: "gallery" }> => s.kind === "gallery");
@@ -618,12 +669,16 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
       else if (pageSlugs.includes(slug) || slug === shopSlug || slug === termsSlug) missing.push(`${where}: its page address ${slug} is another page's already. Give it a page address of its own.`);
       slugs.add(slug);
       const body = paragraphs(t(item.body, locale));
-      const picture = imageId(item.assetId?.slice(0, 40));
+      // The client's own note on the product (the client app): their photo and short text in this language, and "sold out today".
+      const note = client?.products?.[item.id];
+      const noteWords = note?.words?.[locale];
+      const picture = clientPicture(note?.photo && noteWords?.alt ? { id: note.photo, alt: noteWords.alt } : undefined) ?? imageId(item.assetId?.slice(0, 40));
+      const soldOutToday = Boolean(note?.soldOutOn && note.soldOutOn === client?.today);
       const noWithdrawal = t(item.noWithdrawal, locale);
       return {
         slug,
         name: need(`${where}: the name`, name, 80, originOf(item.source)),
-        text: need(`${where}: the description`, body[0] ?? "", 320, originOf(item.source)),
+        text: noteWords?.text ? { text: noteWords.text.slice(0, 320), origin: "client_confirmed" as const } : need(`${where}: the description`, body[0] ?? "", 320, originOf(item.source)),
         details: body.slice(1, 5).map((paragraph) => ({ text: paragraph.slice(0, 800), origin: originOf(item.source) })),
         ...(picture ? { imageId: picture } : {}),
         vatRate: item.vatRate ?? 25.5,
@@ -631,12 +686,15 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
         // Either form of a product, one size or several, is the same list here.
         variants: productVariants(item).map((variant) => {
           const label = t(variant.label, locale);
+          // What the shop platform itself said when it was last read: its price (a shop in euros) and whether the variant can be bought.
+          const read = variant.checkoutId && spec.shop?.domain && client?.shop?.domain === spec.shop.domain ? client.shop.variants[variant.checkoutId] : undefined;
+          const soldOut = soldOutToday || (read ? !read.available : Boolean(variant.soldOut));
           return {
             id: variant.checkoutId ?? variant.id,
             ...(label ? { label: label.slice(0, 40) } : {}),
-            price: variant.amount ?? 1,
+            price: read && client?.shop?.currency === "EUR" ? read.price : (variant.amount ?? 1),
             ...(variant.grams ? { contents: { amount: variant.grams, unit: "g" as const } } : {}),
-            ...(variant.soldOut ? { soldOut: true } : {}),
+            ...(soldOut ? { soldOut: true } : {}),
           };
         }),
         seo: { title: `${name} | ${siteNameText}`.slice(0, 70), description: (body[0] ?? name).slice(0, 170) },
@@ -680,7 +738,7 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
   const content = {
     ...mode,
     language: locale,
-    business: { name: siteName.slice(0, 60), ...(shop && spec.shop ? { legalName: spec.shop.legalName, businessId: spec.shop.businessId } : {}), ...(email ? { email } : {}), ...(phone ? { phone: phone.slice(0, 30) } : {}), ...(address ? { address } : {}), ...(hours ? { hours } : {}), ...(openingHours ? { openingHours } : {}), ...(bookingHref ? { booking: { href: bookingHref } } : {}) },
+    business: { name: siteName.slice(0, 60), ...(shop && spec.shop ? { legalName: spec.shop.legalName, businessId: spec.shop.businessId } : {}), ...(email ? { email } : {}), ...(phone ? { phone: phone.slice(0, 30) } : {}), ...(address ? { address } : {}), ...(hours ? { hours } : {}), ...(openingHours ? { openingHours } : {}), ...(hoursNotices ? { hoursNotices } : {}), ...(bookingHref ? { booking: { href: bookingHref } } : {}) },
     assets,
     promise,
     reasons,
@@ -695,6 +753,8 @@ export function servicesContent(spec: SiteSpec, images: Record<string, ServicesI
     ...(menuPage ? { menuPage } : {}),
     ...(projects ? { projects } : {}),
     ...(shop ? { shop } : {}),
+    ...(offers.length ? { offers } : {}),
+    ...(lunch ? { lunch } : {}),
     contact,
     form: formContent,
     privacy,
@@ -751,7 +811,7 @@ export type ServicesSitesResult = { ok: true; sites: ServicesSite[] } | { ok: fa
  * `only`: just this language, for Studio OS's preview, which draws one at a time. The others then
  * need not be finished: the main language can be previewed before the translation is written.
  */
-export function servicesSites(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode, only?: SiteLocale): ServicesSitesResult {
+export function servicesSites(spec: SiteSpec, images: Record<string, ServicesImage>, mode: ServicesMode, only?: SiteLocale, client?: ServicesClientContent): ServicesSitesResult {
   const main = spec.locales.default;
   const all = [main, ...spec.locales.available.filter((locale) => locale !== main)];
   const wanted = only ? all.filter((locale) => locale === only) : all;
@@ -764,7 +824,7 @@ export function servicesSites(spec: SiteSpec, images: Record<string, ServicesIma
       if (asked) missing.push(missingTranslationsMessage(spec, locale, untranslated));
       continue;
     }
-    const result = servicesContent(spec, images, mode, locale);
+    const result = servicesContent(spec, images, mode, locale, client);
     if (result.ok) results.set(locale, result);
     else if (asked) missing.push(...result.missing);
   }

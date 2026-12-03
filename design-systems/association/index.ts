@@ -18,6 +18,9 @@
  * - The page the spec's main call to action leads to is the menu's button.
  */
 import { siteSpecSchema, type SiteSpec, type SiteSpecPage, type SiteSpecSection } from "@/lib/site-spec/schema";
+import { HOURS_LABEL, drawnHours, type ClientHours } from "@/lib/client-app/hours";
+import { drawnLunch, type ClientLunch } from "@/lib/client-app/lunch";
+import { drawnOffers, offersHeading, withoutEndedOffers, type ClientOffer } from "@/lib/client-app/offers";
 import { missingTranslations, missingTranslationsMessage } from "@/lib/site-spec/translations";
 import { SPECULATION_TAG, withoutSpeculationRules } from "../navigation";
 import { STYLES } from "./styles";
@@ -64,6 +67,19 @@ export interface AssociationOptions {
    * page with a feedback form, linked from every page's footer, as the Act on the Provision of Digital Services asks.
    */
   accessibility?: AccessibilityFacts;
+  /**
+   * The opening hours the client keeps in the client app. With them, the contact section and the footer's
+   * contact column show the week and any exception now or coming, in the page's language, in place of an
+   * "Öppettider: …" line of the spec's own. `today` (YYYY-MM-DD, in Finland) decides which exceptions are still to come.
+   */
+  clientHours?: { hours: ClientHours; today: string };
+  /**
+   * The offers and news the client keeps in the client app. Those that have not ended on `today` are shown
+   * on the home page, each in the languages it has words in. `photos`: the client's own photos as files of
+   * the site (as `files` and `pictures` are for the spec's), by client_photos.id.
+   */
+  clientOffers?: { offers: ClientOffer[]; today: string; photos?: Record<string, { path: string; width: number; height: number; variants?: { path: string; width: number }[]; color?: string }> };  /** The lunch menu the client keeps in the client app. Each day from `today` on is shown on the home page. */
+  clientLunch?: { lunch: ClientLunch; today: string };
 }
 
 export interface BuiltFile {
@@ -163,6 +179,77 @@ export function richText(body: string): string {
       return `<p>${lines.map((line) => linkify(line)).join("<br>")}</p>`;
     })
     .join("");
+}
+
+/** A detail line of the spec that gives opening hours ("Öppettider: …"); the client's own hours replace it. */
+const HOURS_DETAIL = /^(öppettider|öppet|öppethållning|aukioloajat|avoinna|opening hours|hours|open)\s*:/i;
+
+/** A contact text without its own opening-hours lines. */
+function withoutHoursLines(body: string): string {
+  return body
+    .split(/\n{2,}/)
+    .map((block) => block.split("\n").filter((line) => !HOURS_DETAIL.test(line.trim())).join("\n"))
+    .filter((block) => block.trim())
+    .join("\n\n");
+}
+
+/** The client's hours as one more list of details: the week line by line, then each exception now or coming. */
+function clientHoursHtml(site: Site): string {
+  const client = site.options.clientHours;
+  if (!client) return "";
+  const drawn = drawnHours(client.hours, site.locale, client.today);
+  const lines = [...drawn.lines.map((line) => `${line.days} ${line.time}`), ...drawn.notices];
+  return `<dl class="details hours"><div><dt>${HOURS_LABEL[site.locale]}</dt><dd>${lines.map((line) => escapeHtml(line)).join("<br>")}</dd></div></dl>`;
+}
+
+/** The offers' own rules, in the stylesheet only when the site shows offers, so a site without them is written exactly as before. */
+const OFFER_STYLES = `
+.offer-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.offer-list[data-count="1"]{grid-template-columns:minmax(0,560px)}.offer-list[data-count="2"]{grid-template-columns:repeat(2,1fr)}
+.offer{background:var(--card);border:1px solid var(--line);padding:22px;border-radius:var(--r);min-width:0;overflow-wrap:anywhere}
+.offer img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:var(--r);margin-bottom:14px}
+.offer h3{margin:0 0 8px}.offer p{margin:0 0 8px}.offer .offer-dates{margin:0;color:var(--muted);font-size:.9rem}
+@media (max-width:820px){.offer-list,.offer-list[data-count="2"]{grid-template-columns:1fr}}
+`;
+
+/** The styles of the client's lunch menu, added only when the site shows one. */
+const LUNCH_STYLES = `
+.lunch-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:20px}
+.lunch-day{background:var(--card);border:1px solid var(--line);padding:22px;border-radius:var(--r);min-width:0;overflow-wrap:anywhere}
+.lunch-day h3{margin:0 0 10px}
+.lunch-day ul{list-style:none;margin:0;padding:0}
+.lunch-day li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 0;border-top:1px solid var(--line)}
+.lunch-day li:first-child{border-top:0;padding-top:0}
+.lunch-day .lunch-diets{color:var(--muted);font-size:.85rem;font-weight:700;letter-spacing:.04em}
+.lunch-day .lunch-price{margin-left:auto;font-weight:700;white-space:nowrap}
+.lunch-legend{margin:16px 0 0;color:var(--muted);font-size:.9rem}
+`;
+
+/** The client's lunch menu from today on, on the home page: each day with its dishes, their diet marks and perhaps a price. */
+function clientLunchHtml(site: Site): string {
+  const client = site.options.clientLunch;
+  const lunch = client ? drawnLunch(client.lunch, site.locale, client.today) : null;
+  if (!lunch) return "";
+  const days = lunch.days
+    .map((day) => `<div class="lunch-day"><h3>${escapeHtml(day.label)}</h3><ul>${day.dishes.map((dish) => `<li><span>${escapeHtml(dish.name)}</span>${dish.diets ? `<span class="lunch-diets">${escapeHtml(dish.diets)}</span>` : ""}${dish.price ? `<span class="lunch-price">${escapeHtml(dish.price)}</span>` : ""}</li>`).join("")}</ul></div>`)
+    .join("");
+  return `<section class="sec lunch"><div class="wrap"><div class="head"><h2>${escapeHtml(lunch.heading)}</h2></div><div class="lunch-days">${days}</div>${lunch.legend ? `<p class="lunch-legend">${escapeHtml(lunch.legend)}</p>` : ""}</div></section>`;
+}
+
+/** The client's offers that hold today, on the home page: a title, a short text, when it holds and perhaps their photo. */
+function clientOffersHtml(site: Site): string {
+  const client = site.options.clientOffers;
+  const offers = client ? drawnOffers(client.offers, site.locale, client.today) : [];
+  if (!client || !offers.length) return "";
+  const picture = (photo: { id: string; alt: string } | undefined): string => {
+    const file = photo ? client.photos?.[photo.id] : undefined;
+    if (!photo || !file) return "";
+    const srcset = (file.variants ?? []).map((variant) => `${fileUrl(variant.path)} ${variant.width}w`).join(", ");
+    const colour = file.color && /^#[0-9a-f]{6}$/i.test(file.color) ? ` style="background-color:${file.color}"` : "";
+    return `<img src="${escapeHtml(fileUrl(file.path))}"${srcset ? ` srcset="${escapeHtml(srcset)}" sizes="(max-width: 820px) calc(100vw - 92px), 330px"` : ""} alt="${escapeHtml(photo.alt)}" width="${file.width}" height="${file.height}" loading="lazy" decoding="async"${colour}>`;
+  };
+  const items = offers.map((offer) => `<li class="offer">${picture(offer.photo)}<h3>${escapeHtml(offer.title)}</h3>${offer.text ? `<p>${escapeHtml(offer.text)}</p>` : ""}<p class="offer-dates">${escapeHtml(offer.dates)}</p></li>`).join("");
+  return `<section class="sec offers"><div class="wrap"><div class="head"><h2>${offersHeading(site.locale)}</h2></div><ul class="offer-list" data-count="${offers.length}">${items}</ul></div></section>`;
 }
 
 export interface EventDate {
@@ -408,13 +495,14 @@ function section(site: Site, page: SiteSpecPage, entry: SiteSpecSection, first: 
     case "cta":
       return `<section class="band"><div class="wrap band-grid"><div>${head}<p>${linkify(text(entry.body, locale))}</p></div><div><a class="btn btn--light" href="${href(site, entry.button.targetPageId)}">${escapeHtml(text(entry.button.label, locale))}</a></div></div></section>`;
     case "contact": {
-      const body = text(entry.body, locale);
-      const [intro, ...rest] = body.split(/\n{2,}/);
-      const introIsDetails = intro.split("\n").every((line) => DETAIL.test(line.trim()));
+      const hours = clientHoursHtml(site);
+      const body = hours ? withoutHoursLines(text(entry.body, locale)) : text(entry.body, locale);
+      const [intro = "", ...rest] = body.split(/\n{2,}/);
+      const introIsDetails = Boolean(intro) && intro.split("\n").every((line) => DETAIL.test(line.trim()));
       const lead = introIsDetails ? "" : intro;
       const details = introIsDetails ? body : rest.join("\n\n");
       const form = formHtml(site, entry.formId);
-      return `<section class="${first ? "pagehead" : "sec"}"><div class="wrap">${head}${lead ? `<p class="lead">${linkify(lead)}</p>` : ""}<div class="split split--contact">${form ? `<div>${form}</div>` : ""}${details ? `<div class="box prose">${richText(details)}</div>` : ""}</div></div></section>`;
+      return `<section class="${first ? "pagehead" : "sec"}"><div class="wrap">${head}${lead ? `<p class="lead">${linkify(lead)}</p>` : ""}<div class="split split--contact">${form ? `<div>${form}</div>` : ""}${details || hours ? `<div class="box prose">${details ? richText(details) : ""}${hours}</div>` : ""}</div></div></section>`;
     }
     case "gallery":
       return `<section class="sec"><div class="wrap">${head}<div class="gallery">${entry.assetIds.map((assetId) => image(site, assetId, 'loading="lazy"', "card")).join("")}</div></div></section>`;
@@ -459,7 +547,9 @@ function document(site: Site, page: SiteSpecPage | null, title: string, descript
   const statement = options.accessibility ? `<a href="${statementPath(spec, locale)}"${current === statementPath(spec, locale) || (!page && samePage?.(locale) === statementPath(spec, locale)) ? ' aria-current="page"' : ""}>${statementWords(locale).link}</a>` : "";
   const contactPage = spec.pages.find((entry) => entry.id !== site.ctaPageId && entry.sections.some((s) => s.kind === "contact"));
   const contactSection = contactPage?.sections.find((s) => s.kind === "contact");
-  const contactLines = contactSection ? (text(contactSection.body, locale).split(/\n{2,}/).find((block) => block.split("\n").every((line) => DETAIL.test(line.trim()))) ?? "") : "";
+  const footerHours = contactSection ? clientHoursHtml(site) : "";
+  const contactBody = contactSection ? (footerHours ? withoutHoursLines(text(contactSection.body, locale)) : text(contactSection.body, locale)) : "";
+  const contactLines = contactBody.split(/\n{2,}/).find((block) => block.trim() && block.split("\n").every((line) => DETAIL.test(line.trim()))) ?? "";
   const smallLogo = options.smallLogo ?? spec.brand.logoAssetId;
   const small = smallLogo ? image(site, smallLogo, 'width="150" height="91"', "footLogo") : "";
   const brandLogo = smallLogo ? image(site, smallLogo, 'width="64" height="39"', "brandLogo").replace(/alt="[^"]*"/, `alt="${escapeHtml(siteName)}"`) : "";
@@ -483,7 +573,7 @@ function document(site: Site, page: SiteSpecPage | null, title: string, descript
     `<a class="skip" href="#main">${chrome.skip}</a>`,
     `<header class="top"><div class="wrap bar"><a class="brand" href="${root}">${brandLogo}<span${brandLogo ? ' aria-hidden="true"' : ""}>${escapeHtml(siteName)}</span></a><nav class="nav" aria-label="${chrome.mainNav}">${nav}</nav>${languages}${cta ? link(cta, "btn top-cta") : ""}<details class="menu"><summary>${chrome.menu}</summary><nav aria-label="${chrome.menu}">${nav}${menuLanguages}</nav></details></div></header>`,
     `<main id="main">${main}</main>`,
-    `<footer class="foot"><div class="wrap"><div class="foot-grid"><div>${small}<p>${escapeHtml(text(spec.seo.defaultDescription, locale))}</p></div>${contactLines ? `<div><h2>${chrome.contact}</h2>${richText(contactLines)}</div>` : ""}<div><h2>${chrome.pages}</h2><ul>${footerPages.map((entry) => `<li>${link(entry)}</li>`).join("")}</ul></div></div><div class="fine"><span>© ${options.today.getUTCFullYear()} ${escapeHtml(siteName)}</span>${statement}${noindex ? `<span>${escapeHtml(chrome.prototype.replace("Axivo", (options.madeBy ?? "Axivo").trim() || "Axivo"))}</span>` : ""}</div></div></footer>`,
+    `<footer class="foot"><div class="wrap"><div class="foot-grid"><div>${small}<p>${escapeHtml(text(spec.seo.defaultDescription, locale))}</p></div>${contactLines || footerHours ? `<div><h2>${chrome.contact}</h2>${contactLines ? richText(contactLines) : ""}${footerHours}</div>` : ""}<div><h2>${chrome.pages}</h2><ul>${footerPages.map((entry) => `<li>${link(entry)}</li>`).join("")}</ul></div></div><div class="fine"><span>© ${options.today.getUTCFullYear()} ${escapeHtml(siteName)}</span>${statement}${noindex ? `<span>${escapeHtml(chrome.prototype.replace("Axivo", (options.madeBy ?? "Axivo").trim() || "Axivo"))}</span>` : ""}</div></div></footer>`,
     "</body>",
     "</html>",
     "",
@@ -499,7 +589,7 @@ function buildLanguage(site: Site, files: BuiltFile[]): void {
     let body = page.sections.map((entry, i) => section(site, page, entry, i === 0)).join("");
     if (isHome) {
       const [hero, ...rest] = page.sections;
-      body = (hero ? section(site, page, hero, true) : "") + upcomingOnHome(site) + rest.map((entry) => section(site, page, entry, false)).join("");
+      body = (hero ? section(site, page, hero, true) : "") + clientOffersHtml(site) + clientLunchHtml(site) + upcomingOnHome(site) + rest.map((entry) => section(site, page, entry, false)).join("");
     }
     const h1s = (body.match(/<h1[ >]/g) ?? []).length;
     if (h1s !== 1) throw new Error(`The page ${text(page.title, locale)} has ${h1s} main headings; it needs exactly one. Start it with a section that has a heading.`);
@@ -545,7 +635,9 @@ export function build(input: unknown, options: AssociationOptions): BuiltFile[] 
       if (spec.pages.some((page) => page.slug[locale] === STATEMENT_SLUG[locale])) throw new Error(`A page of the site has the accessibility statement's address /${STATEMENT_SLUG[locale]}/.`);
     }
   }
-  const files: BuiltFile[] = [{ path: "site.css", text: STYLES(spec) }];
+  const showsOffers = options.clientOffers ? withoutEndedOffers(options.clientOffers.offers, options.clientOffers.today).length > 0 : false;
+  const showsLunch = options.clientLunch ? drawnLunch(options.clientLunch.lunch, first.locale, options.clientLunch.today) !== null : false;
+  const files: BuiltFile[] = [{ path: "site.css", text: STYLES(spec) + (showsOffers ? OFFER_STYLES : "") + (showsLunch ? LUNCH_STYLES : "") }];
   for (const locale of languages) buildLanguage(siteFor(locale), files);
   const { chrome } = first;
   files.push({ path: "404.html", text: document(first, null, chrome.notFound, chrome.notFound, `<section class="pagehead"><div class="wrap narrow"><h1>${chrome.notFound}</h1><p><a href="/">${chrome.backHome}</a></p></div></section>`) });

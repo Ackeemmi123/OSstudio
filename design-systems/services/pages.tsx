@@ -4,6 +4,7 @@
  * firm with no photo or one service still gets a page designed for that. The
  * only words of its own are in CHROME.
  */
+import { offersHeading } from "@/lib/client-app/offers";
 import type { CSSProperties, ReactNode } from "react";
 import type { Asset, SiteContent, SiteDesign } from "./content";
 
@@ -297,6 +298,7 @@ export function Frame({ context, children }: { context: PageContext; children: R
           {business.phone ? <p><a href={tel(business.phone)}>{business.phone}</a></p> : null}
           {business.email ? <p><a href={`mailto:${business.email}`}>{business.email}</a></p> : null}
           {business.hours ? <p>{business.hours}</p> : null}
+          <HoursNotices content={content} />
         </div>
         <nav aria-label={chrome.footerNav}><Menu context={context} footer /></nav>
         {business.legalName ? <p className="footer-legal">{business.legalName}{business.businessId ? `, ${business.businessId}` : ""}</p> : null}
@@ -672,6 +674,7 @@ export function ContactPage({ context }: { context: PageContext }) {
             {business.phone ? <p><a href={tel(business.phone)}>{business.phone}</a></p> : null}
             {business.email ? <p><a href={`mailto:${business.email}`}>{business.email}</a></p> : null}
             {business.openingHours ? <OpeningHours content={content} /> : business.hours ? <p>{business.hours}</p> : null}
+            <HoursNotices content={content} />
           </div>
         </div>
         <ContactForm content={content} formId="contact" formAction={context.formAction} mainLanguage={context.mainLanguage} />
@@ -809,6 +812,91 @@ export function OpeningHours({ content, className = "hours" }: { content: SiteCo
   );
 }
 
+/**
+ * Offers and news the firm's own people keep in the client app, on the home page while they hold: each a
+ * title, a short text, when it holds and perhaps their photo. Nothing when there are none. Its styles
+ * (offer-styles.ts) are in the stylesheet only then.
+ */
+export function Offers({ context }: { context: PageContext }) {
+  const { content } = context;
+  const offers = content.offers;
+  if (!offers?.length) return null;
+  return (
+    <section className="offers" aria-labelledby="offers">
+      <h2 id="offers" className="offers-head">{offersHeading(content.language)}</h2>
+      <ul className="offer-list" data-count={offers.length}>
+        {offers.map((offer) => {
+          const image = find(content, offer.imageId);
+          return (
+            <li key={offer.id} className="offer">
+              {image ? (
+                <span className="offer-frame">
+                  <Picture asset={image} ratio={4 / 3} sizes="(max-width: 820px) 100vw, 33vw" widths={[480, 800, 1200]} />
+                </span>
+              ) : null}
+              <h3>{offer.title}</h3>
+              {offer.text ? <p>{offer.text}</p> : null}
+              <p className="offer-dates">{offer.dates}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The lunch menu the place's own people keep in the client app: each day from today on with its dishes,
+ * their diet marks and perhaps a price, and under the list what the marks mean. It is on the menu page
+ * when the site has one (`place` "menu"), otherwise on the home page. Nothing when there is none. Its
+ * styles (lunch-styles.ts) are in the stylesheet only then.
+ */
+export function Lunch({ context, place }: { context: PageContext; place: "home" | "menu" }) {
+  const { content } = context;
+  const lunch = content.lunch;
+  if (!lunch || (place === "home") === Boolean(content.menuPage)) return null;
+  return (
+    <section className="lunch" aria-labelledby="lunch">
+      <h2 id="lunch" className="lunch-head">{lunch.heading}</h2>
+      <div className="lunch-days">
+        {lunch.days.map((day, d) => (
+          <section className="lunch-day" key={day.label} aria-labelledby={`lunch-${d + 1}`}>
+            <h3 id={`lunch-${d + 1}`}>{day.label}</h3>
+            <ul className="menu-lines">
+              {day.dishes.map((dish, i) => (
+                <li key={`${dish.name}-${i}`}>
+                  <p className="menu-line">
+                    <span className="menu-name">{dish.name}</span>
+                    {dish.diets ? <span className="menu-diets">{dish.diets}</span> : null}
+                    {dish.price ? <span className="menu-dots" aria-hidden="true" /> : null}
+                    {dish.price ? <span className="menu-price">{dish.price}</span> : null}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      {lunch.legend ? <p className="lunch-legend">{lunch.legend}</p> : null}
+    </section>
+  );
+}
+
+/** Exceptions to the opening hours, now or coming, each a short line of its own. Nothing when there are none. */
+export function HoursNotices({ content }: { content: SiteContent }) {
+  const notices = content.business.hoursNotices;
+  if (!notices?.length) return null;
+  return (
+    <>
+      {notices.map((notice) => (
+        <p key={notice} className="hours-notice">
+          {notice}
+        </p>
+      ))}
+    </>
+  );
+}
+
 /** A restaurant's whole menu: its groups as cards on the counter, each dish with its price and diet markings, then when to come. */
 export function MenuPage({ context }: { context: PageContext }) {
   const { content } = context;
@@ -821,6 +909,7 @@ export function MenuPage({ context }: { context: PageContext }) {
         <p className="label">{menu.label}</p>
         <h1>{menu.heading.text}</h1>
       </section>
+      <Lunch context={context} place="menu" />
       {menu.groups.length > 2 ? (
         <nav className="menu-jump" aria-label={menu.label}>
           <ul>
@@ -867,6 +956,7 @@ export function MenuPage({ context }: { context: PageContext }) {
           ) : content.business.hours ? (
             <p className="menu-hours">{content.business.hours}</p>
           ) : null}
+          <HoursNotices content={content} />
         </div>
         <Action context={context} />
       </section>

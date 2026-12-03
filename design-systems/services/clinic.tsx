@@ -8,7 +8,7 @@
  */
 import { ShopTeaser } from "./shop-pages";
 import type { SiteContent } from "./content";
-import { Action, CHROME, Closing, Frame, Headline, OpeningHours, Picture, Proof, Questions, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
+import { Action, CHROME, Closing, Frame, Headline, HoursNotices, Lunch, Offers, OpeningHours, Picture, Proof, Questions, displayTier, find, heroPlace, isTall, type PageContext } from "./pages";
 import { Signature } from "./signature";
 
 function Desk({ context }: { context: PageContext }) {
@@ -29,6 +29,7 @@ function Desk({ context }: { context: PageContext }) {
           <p>{business.hours}</p>
         </div>
       ) : null}
+      <HoursNotices content={content} />
       {business.address ? <p className="desk-address">{business.address}</p> : null}
       {business.phone && content.promise.action.by !== "phone" ? <a className="desk-phone" href={`tel:${business.phone.replace(/[^\d+]/g, "")}`}>{business.phone}</a> : null}
     </aside>
@@ -125,6 +126,8 @@ export function ClinicHome({ context }: { context: PageContext }) {
       <Treatments content={content} />
       <Signature context={context} />
       <Visit content={content} />
+      <Offers context={context} />
+      <Lunch context={context} place="home" />
       <ShopTeaser context={context} />
       <Proof content={content} />
       <Questions content={content} />

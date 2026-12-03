@@ -1,3 +1,4 @@
+import type { StudioClientApp, StudioClientAppAction } from "@/lib/client-app/studio";
 import type { QualityReport } from "@/lib/quality/site-quality";
 import type { DeliveryFacts } from "@/lib/domain/delivery";
 import type { AgencyBrand } from "@/lib/domain/agency-brand";
@@ -179,6 +180,10 @@ export interface StudioRepository {
   /** Makes a new portal link (an earlier one stops working) and returns its secret, once. */
   createClientPortal?(clientId: string): Promise<string>;
   revokeClientPortal?(clientId: string): Promise<void>;
+  /** The client app for a client: its switches, the client's users and the change log. Null while the client app is switched off on the server. */
+  clientApp?(clientId: string): Promise<StudioClientApp | null>;
+  /** Turns the client app or its publishing on or off, invites the client's owner (`mailed`: the code e-mail went out) or removes a user. */
+  changeClientApp?(clientId: string, action: StudioClientAppAction): Promise<{ mailed?: boolean }>;
   /** Which of Studio OS's e-mails the signed-in person gets from this studio. Both are on until they turn one off. */
   emailSettings?(): Promise<EmailSettings>;
   saveEmailSettings?(settings: EmailSettings): Promise<void>;

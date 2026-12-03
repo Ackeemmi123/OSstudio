@@ -1,4 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
+import { clientAppOriginFor } from "@/server/client-app/config";
+import { runClientRefresh } from "@/server/client-app/store";
 import { runAiCheck, runMaintenance } from "@/server/maintenance/run";
 import { sendDailyDigests } from "@/server/reminders/send";
 
@@ -24,6 +26,9 @@ export async function GET(request: Request) {
   const digests = await sendDailyDigests(new URL(request.url).origin).catch(() => ({ error: "failed" }));
   const maintenance = await runMaintenance().catch(() => ({ error: "failed" }));
   const ai = await runAiCheck().catch(() => ({ error: "failed" }));
+  // The client app's nightly rebuild: sites whose dated content has passed since they were built. Nothing while CLIENT_APP_ENABLED is unset.
+  // Where the rebuilt sites' forms post: this server's configured address, never the request's Host header.
+  const clientSites = await runClientRefresh(clientAppOriginFor(request.url)).catch(() => ({ error: "failed" }));
   const failed = "error" in digests && "error" in maintenance;
-  return Response.json({ digests, maintenance, ai }, { status: failed ? 500 : 200 });
+  return Response.json({ digests, maintenance, ai, clientSites }, { status: failed ? 500 : 200 });
 }

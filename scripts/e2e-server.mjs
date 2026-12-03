@@ -7,11 +7,13 @@
  *
  * Supabase mode reads the stack's fixed development keys from `supabase status`
  * and refuses anything but localhost. The intake agent uses the deterministic
- * test provider, which uses no AI. LOCAL_SUPABASE_KEYS=new uses the stack's
+ * test provider, which uses no AI, and the client app is switched on with a
+ * test mail box and test hosting (a folder). LOCAL_SUPABASE_KEYS=new uses the stack's
  * publishable and secret keys instead of the legacy JWT keys, as newer hosted
  * projects do.
  */
 import { execFileSync, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const [mode, port] = process.argv.slice(2);
 if (!["supabase", "local"].includes(mode) || !port) {
@@ -39,6 +41,10 @@ if (mode === "supabase") {
     SUPABASE_SERVICE_ROLE_KEY: newKeys ? status.SECRET_KEY : status.SERVICE_ROLE_KEY,
     STUDIO_AGENT_PROVIDER: "fixture",
     STUDIO_ALLOW_TEST_PROVIDER: "1",
+    // The client app, with its sign-in e-mails and published sites written to a folder the tests read
+    // (tests/e2e/client-app.spec.ts) instead of going to the mail service and the hosting.
+    CLIENT_APP_ENABLED: "1",
+    CLIENT_APP_TEST_FOLDER: fileURLToPath(new URL("../tests/e2e/.state/client-app", import.meta.url)),
   });
 } else {
   env.NEXT_PUBLIC_STUDIO_DATA_MODE = "local";

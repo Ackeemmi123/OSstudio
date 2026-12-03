@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ActivityTimeline } from "@/components/activity-timeline";
 import { DeliveryNext, DeliveryTrack, useDeliveries } from "@/components/delivery/delivery";
 import { ClientNextSteps } from "@/components/next-steps/next-steps";
+import { ClientAppSection } from "./client-app";
 import { ClientPortal } from "./client-portal";
 import { useCanEdit } from "@/components/providers/studio-provider";
 import { ButtonLink } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export function ClientOverview({ client, snapshot }: { client: Client; snapshot:
       <div className="flex min-w-0 flex-col gap-10">
         <ClientNextSteps clientId={client.id} clientName={client.name} />
         <ClientPortal client={client} />
+        <ClientAppSection client={client} />
         <Section id="overview-projects" title="Projects" action={<TabLink hash="projects">All projects</TabLink>}>
           {projects.length === 0 ? (
             <p className="text-[13.5px] text-ink-subtle">No projects yet.</p>

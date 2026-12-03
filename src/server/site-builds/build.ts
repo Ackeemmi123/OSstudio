@@ -12,6 +12,10 @@ import { build as buildAssociation } from "../../../design-systems/association";
 import { SPECULATION_TAG } from "../../../design-systems/navigation";
 import { build as buildServices, FONT_FILES } from "../../../design-systems/services";
 import { ASSOCIATION_PRESET, enhanceSite, presetForDirection, type PresetName } from "../../../signature/layer/enhance.mjs";
+import { todayInFinland, type ClientContent } from "@/lib/client-app/hours";
+import { withoutPastLunch } from "@/lib/client-app/lunch";
+import { photoAssetId, photosIn, withoutEndedOffers } from "@/lib/client-app/offers";
+import type { ShopRead } from "@/lib/client-app/shopify";
 import { firstImpression } from "@/lib/site-spec/first-impression";
 import { servicesSites, type ServicesImage } from "@/lib/site-spec/to-services";
 import type { SiteSpec } from "@/lib/site-spec/schema";
@@ -80,6 +84,15 @@ export interface StoredDocument {
   deleted: boolean;
 }
 
+/** A photo a client added in the client app (client_photos), as stored. */
+export interface StoredClientPhoto {
+  id: string;
+  storagePath: string;
+  mimeType: string;
+  width: number;
+  height: number;
+}
+
 export interface BuildDeps {
   /** The client's stored images the spec points at. */
   images: (fileIds: string[]) => Promise<StoredImage[]>;
@@ -89,9 +102,32 @@ export interface BuildDeps {
   documents?: (fileIds: string[]) => Promise<StoredDocument[]>;
   /** The bytes of one stored document. */
   downloadDocument?: (storagePath: string) => Promise<Uint8Array>;
+  /** The client's own photos from the client app that the client content points at. Absent: none. */
+  clientPhotos?: (ids: string[]) => Promise<StoredClientPhoto[]>;
+  /** The bytes of one of them. */
+  downloadClientPhoto?: (storagePath: string) => Promise<Uint8Array>;
   now: () => Date;
   /** The company design's font files, by name (design-systems/services/fonts). */
   font?: (name: string) => Uint8Array;
+}
+
+export interface BuildInput {
+  studioId: string;
+  specVersion: number;
+  spec: unknown;
+  madeBy?: string;
+  production?: { formAction: string; siteUrl?: string; approvedBy?: string; approvedOn?: string };
+  clientContent?: ClientContent | null;
+  shopRead?: ShopRead | null;
+}
+
+/** A client photo as a build wrote it: its largest file, its size, its WebP files and its colour. */
+interface ClientPicture {
+  path: string;
+  width: number;
+  height: number;
+  variants: { path: string; width: number }[];
+  color?: string;
 }
 
 export class BuildRefused extends Error {
@@ -160,8 +196,14 @@ function token(): string {
  * a site in several languages names each page's other versions for search
  * engines. Images whose rights are not approved stop
  * it, where a preview link only warns.
+ *
+ * `clientContent`: what the client keeps in the client app: their opening hours, drawn in place of the
+ * spec's own; their offers, on the home page until their last day; their own photo, short text and
+ * "sold out today" for a shop product; their lunch menu, each day until it is over. `shopRead`: what was last read from the shop platform, whose price
+ * and stock win over the spec's. The spec itself is never changed by any of it, and a build without any
+ * of it is exactly the build it always was.
  */
-export async function buildSite(input: { studioId: string; specVersion: number; spec: unknown; madeBy?: string; production?: { formAction: string; siteUrl?: string; approvedBy?: string; approvedOn?: string } }, deps: BuildDeps): Promise<BuiltSite> {
+export async function buildSite(input: BuildInput, deps: BuildDeps): Promise<BuiltSite> {
   const parsed = parseSiteSpec(input.spec);
   if (!parsed.ok) throw new BuildRefused("This version is not a valid website spec. Open it in the editor to see why.");
   const spec: SiteSpec = parsed.spec;
@@ -254,12 +296,42 @@ export async function buildSite(input: { studioId: string; specVersion: number; 
     );
   }
 
+  // The client's own photos from the client app: only those an offer that still holds, or a product note, shows.
+  const today = todayInFinland(deps.now());
+  const content = input.clientContent ?? null;
+  const liveOffers = withoutEndedOffers(content?.offers ?? [], today);
+  const clientPictures: Record<string, ClientPicture> = {};
+  const wantedPhotos = photosIn({ offers: liveOffers, products: content?.products });
+  if (wantedPhotos.length && deps.clientPhotos && deps.downloadClientPhoto) {
+    const found = new Map((await deps.clientPhotos(wantedPhotos)).map((photo) => [photo.id, photo]));
+    for (const id of wantedPhotos) {
+      const photo = found.get(id);
+      if (!photo) {
+        checks.push({ level: "warning", message: "A photo from the client app no longer exists, so its place is shown without it." });
+        continue;
+      }
+      const body = await deps.downloadClientPhoto(photo.storagePath);
+      const name = photoAssetId(id);
+      try {
+        const made = await webpPictures(body);
+        const variants = made.variants.map((variant) => ({ path: `img/${name}-${variant.width}.webp`, width: variant.width }));
+        made.variants.forEach((variant, n) => files.push({ path: variants[n].path, body: variant.body, contentType: "image/webp" }));
+        for (const variant of variants) if (variant !== (variants.findLast((entry) => entry.width <= PHONE_WIDTH) ?? variants[0])) beyondPhone.add(variant.path);
+        clientPictures[id] = { path: variants[variants.length - 1].path, width: made.width, height: made.height, variants, ...(made.color ? { color: made.color } : {}) };
+      } catch {
+        // Never "as uploaded", unlike the studio's own images: what the picture step cannot read may be anything at all
+        // under a picture's name, and a real photo would keep its location and camera data. Its place is shown without it.
+        checks.push({ level: "warning", message: "A photo from the client app could not be read as a picture, so it was left out and its place is shown without it." });
+      }
+    }
+  }
+
   let built;
   try {
     if (system === "services@0.1") {
-      built = servicesFiles(spec, input, stored, imageFiles, pictures, deps, files);
+      built = servicesFiles(spec, input, stored, imageFiles, pictures, deps, files, clientPictures);
     } else {
-      built = buildAssociation(spec, { files: imageFiles, pictures, icon, documents: documentFiles, status: input.production ? "approved" : "prototype", today: deps.now(), madeBy: input.madeBy, formAction: input.production?.formAction, siteUrl: input.production?.siteUrl });
+      built = buildAssociation(spec, { files: imageFiles, pictures, icon, documents: documentFiles, status: input.production ? "approved" : "prototype", today: deps.now(), ...(content?.hours ? { clientHours: { hours: content.hours, today } } : {}), ...(liveOffers.length ? { clientOffers: { offers: liveOffers, today, photos: clientPictures } } : {}), ...(withoutPastLunch(content?.lunch, today) ? { clientLunch: { lunch: withoutPastLunch(content?.lunch, today)!, today } } : {}), madeBy: input.madeBy, formAction: input.production?.formAction, siteUrl: input.production?.siteUrl });
       // Axivo Signature on an association site: always the calm preset (trust before effect).
       if (spec.brand.concept?.signatureMotion) built = withSignature(built, "association", ASSOCIATION_PRESET, files);
     }
@@ -312,12 +384,13 @@ const RIGHTS: Record<string, string> = { client_owns: "The client's own image", 
 /** The company design: the spec translated to its content in each of its languages, their pages, and its fonts. Pictures, fonts and the stylesheet are the site's, shared by every language. */
 function servicesFiles(
   spec: SiteSpec,
-  input: { madeBy?: string; production?: { formAction: string; siteUrl?: string; approvedBy?: string; approvedOn?: string } },
+  input: Pick<BuildInput, "madeBy" | "production" | "clientContent" | "shopRead">,
   stored: Map<string, StoredImage>,
   imageFiles: Record<string, string>,
   pictures: Record<string, BuiltPicture>,
   deps: BuildDeps,
   files: BuiltSite["files"],
+  clientPictures: Record<string, ClientPicture>,
 ) {
   const images: Record<string, ServicesImage> = {};
   for (const asset of spec.assets) {
@@ -340,9 +413,22 @@ function servicesFiles(
     ? { client: { approvedBy: input.production.approvedBy!.slice(0, 80), approvedOn: (input.production.approvedOn ?? "").slice(0, 10) || deps.now().toISOString().slice(0, 10) } }
     : { prototype: { madeBy: (input.madeBy || "Axivo").slice(0, 60) } };
   // Every language the spec has: the main one where a site in one language is, each other under its code.
-  const result = servicesSites(spec, images, mode);
+  // What the client keeps in the client app, when there is any of it; without, the site is built as it always was.
+  const content = input.clientContent ?? null;
+  const today = todayInFinland(deps.now());
+  const offers = withoutEndedOffers(content?.offers ?? [], today);
+  const products = content?.products && Object.keys(content.products).length ? content.products : undefined;
+  const photos: Record<string, ServicesImage> = {};
+  for (const [id, picture] of Object.entries(clientPictures)) {
+    photos[id] = { src: `/${picture.path}`, width: picture.width, height: picture.height, source: "The client", licence: "The client's own photo, added in the client app with their written confirmation", showsPerson: false, ...(picture.variants.length ? { variants: picture.variants.map((variant) => ({ src: `/${variant.path}`, width: variant.width })) } : {}), ...(picture.color ? { color: picture.color } : {}) };
+  }
+  const lunch = withoutPastLunch(content?.lunch, today);
+  const client = content?.hours || offers.length || products || lunch || input.shopRead ? { ...(content?.hours ? { hours: content.hours } : {}), ...(offers.length ? { offers } : {}), ...(products ? { products } : {}), ...(lunch ? { lunch } : {}), ...(input.shopRead ? { shop: input.shopRead } : {}), photos, today } : undefined;
+  const result = servicesSites(spec, images, mode, undefined, client);
   if (!result.ok) throw new BuildRefused("The company design needs more before it can build this spec.", result.missing.map((message) => ({ level: "error" as const, message })));
-  const pages = result.sites.flatMap((site) => buildServices({ content: site.content, design: site.design, formAction: input.production?.formAction, siteUrl: input.production?.siteUrl, ...(site.languages ? { languages: site.languages } : {}) }));
+  // The stylesheet is the main language's: it carries the offers' rules when any language shows offers.
+  const showsOffers = result.sites.some((site) => site.content.offers);
+  const pages = result.sites.flatMap((site) => buildServices({ content: site.content, design: site.design, formAction: input.production?.formAction, siteUrl: input.production?.siteUrl, ...(site.languages ? { languages: site.languages } : {}), ...(showsOffers ? { offers: true } : {}), ...(lunch ? { lunch: true } : {}) }));
   if (deps.font) {
     for (const name of FONT_FILES) files.push({ path: `fonts/${name}`, body: deps.font(name), contentType: name.endsWith(".woff2") ? "font/woff2" : "text/plain; charset=utf-8" });
   }
