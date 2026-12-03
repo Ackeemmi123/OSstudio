@@ -45,7 +45,11 @@ async function app(method: "GET" | "POST", route: string, options: { cookie?: st
     for (const [name, value] of Object.entries(options.form ?? {})) body.append(name, value);
   }
   const [pathname] = route.split("?");
-  return handleClientApp(new Request(`${origin}/app${route ? `/${route}` : ""}`, { method, headers, body }), pathname.split("/").filter(Boolean), { enabled: true, store: clientAppStore(), now: () => new Date(), nonce: "test-nonce", later: () => undefined });
+  // A publish's build and hosting run after the answer (Next's after()); the test looks once they are done.
+  const pending: Promise<unknown>[] = [];
+  const response = await handleClientApp(new Request(`${origin}/app${route ? `/${route}` : ""}`, { method, headers, body }), pathname.split("/").filter(Boolean), { enabled: true, store: clientAppStore(), now: () => new Date(), nonce: "test-nonce", later: (work) => void pending.push(work()) });
+  await Promise.all(pending);
+  return response;
 }
 const state = async () => (await admin.rpc("client_app_state", { p_token: token })).data as { products: Record<string, { soldOutOn?: string; photo?: string; words?: Record<string, { text?: string; alt?: string }> }>; shopRead: { variants: Record<string, { price: number; available: boolean }> } | null };
 
@@ -96,7 +100,7 @@ describe("the Products screen", () => {
 
   it("marks a product sold out for today on the site, with the shop's price, and takes the mark back", async () => {
     const marked = await app("POST", "products/sold-out", { cookie, form: { id: "p1" } });
-    expect(marked.headers.get("location")).toBe("/app/products?done=sold_out");
+    expect(marked.headers.get("location")).toMatch(/^\/app\/publish\?from=products%2Fsold-out&t=\d+&after=\d+&id=p1$/);
     expect((await state()).products.p1).toEqual({ soldOutOn: today });
     const coffee = publishedPage("morgonkaffe-test/index.html");
     expect(coffee).toMatch(/10,50\s€/);
@@ -104,7 +108,7 @@ describe("the Products screen", () => {
     expect(coffee).not.toContain(`https://${TEST_SHOP_DOMAIN}/cart/1001:1`);
     expect(await (await app("GET", "products?done=sold_out", { cookie })).text()).toContain("Markerad som slut i dag.");
     const back = await app("POST", "products/back", { cookie, form: { id: "p1" } });
-    expect(back.headers.get("location")).toBe("/app/products?done=back");
+    expect(back.headers.get("location")).toMatch(/^\/app\/publish\?from=products%2Fback&t=\d+&after=\d+&id=p1$/);
     expect(publishedPage("morgonkaffe-test/index.html")).toContain(`https://${TEST_SHOP_DOMAIN}/cart/1001:1`);
     // A product the site does not have is not something to mark.
     expect((await app("POST", "products/sold-out", { cookie, form: { id: "p9" } })).status).toBe(404);
@@ -119,7 +123,9 @@ describe("the Products screen", () => {
     const form = page.split('action="/app/products/publish"')[1].split("</form>")[0];
     const fields = Object.fromEntries([...form.matchAll(/<input type="hidden" name="([a-z]+)" value="([^"]*)">/g)].map((match) => [match[1], match[2].replace(/&quot;/g, '"').replace(/&amp;/g, "&")]));
     const published = await app("POST", "products/publish", { cookie, form: fields });
-    expect(published.headers.get("location")).toBe("/app/products?done=published&share=p1");
+    expect(published.headers.get("location")).toMatch(/^\/app\/publish\?from=products%2Fpublish&t=\d+&after=\d+&id=p1&share=1$/);
+    // Once live, the status screen leads to Share.
+    expect(await (await app("GET", published.headers.get("location")!.slice("/app/".length), { cookie })).text()).toContain('href="/app/products?done=published&amp;share=p1"');
     const coffee = publishedPage("morgonkaffe-test/index.html");
     expect(coffee).toContain("Veckans ljusrost, rostad i tisdags.");
     expect(coffee).toContain('alt="En påse kaffe"');

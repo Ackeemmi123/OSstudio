@@ -422,8 +422,8 @@ describe("the whole way, through the app's own requests", () => {
     expect(form).toContain('name="mon_open" type="time" value="08:00"');
     expect(form).toContain('name="sat_closed" value="1" data-closes checked');
 
-    // The bakery's real week: Tuesday to Saturday 7–15.
-    expect((await app("POST", "hours", { cookie, form: hoursForm(bakeryHours()) })).headers.get("location")).toBe("/app?done=published");
+    // The bakery's real week: Tuesday to Saturday 7–15. The answer is the status screen; the build runs after it.
+    expect((await app("POST", "hours", { cookie, form: hoursForm(bakeryHours()) })).headers.get("location")).toMatch(/^\/app\/publish\?from=hours&t=\d+&after=\d+$/);
     expect(publishedPage("kontakt/index.html")).toContain("<dt>Tis–Lör</dt><dd>7–15</dd>");
     expect(publishedPage("fi/yhteystiedot/index.html")).toContain("<dt>Ti–La</dt><dd>7–15</dd>");
     expect(publishedPage("index.html")).not.toContain("Mån–fre 8–16");
@@ -432,27 +432,30 @@ describe("the whole way, through the app's own requests", () => {
     const tuesday = hoursForm(later(), { ex_from_0: "2026-12-24", ex_to_0: "2026-12-26", ex_kind_0: "closed", ex_note_0: "Joulu" });
     const done = await app("POST", "hours", { cookie, form: tuesday });
     expect(done.status).toBe(303);
-    expect(done.headers.get("location")).toBe("/app?done=published");
+    expect(done.headers.get("location")).toMatch(/^\/app\/publish\?from=hours&t=\d+&after=\d+$/);
     for (const [file, tue, rest] of [["kontakt/index.html", "<dt>Tis</dt><dd>9–15</dd>", "<dt>Ons–Lör</dt><dd>7–15</dd>"], ["fi/yhteystiedot/index.html", "<dt>Ti</dt><dd>9–15</dd>", "<dt>Ke–La</dt><dd>7–15</dd>"]]) {
       expect(publishedPage(file), file).toContain(tue);
       expect(publishedPage(file), file).toContain(rest);
       expect(publishedPage(file), file).not.toContain("Joulu");
     }
-    const home = await (await app("GET", "?done=published", { cookie })).text();
-    expect(home).toContain("Publicerat.");
-    expect(home).toContain("Kom ihåg Google också");
-    expect(home).toContain('action="/app/undo"');
+    // The status screen, read from the database: live with the time, the reminder of Google, and Undo.
+    const status = await (await app("GET", done.headers.get("location")!.slice("/app/".length), { cookie })).text();
+    expect(status).toMatch(/Publicerad kl\. \d{1,2}\.\d{2}/);
+    expect(status).toContain('data-journey="live"');
+    expect(status).toContain("Kom ihåg Google också");
+    expect(status).toContain('action="/app/undo"');
+    expect(await (await app("GET", "", { cookie })).text()).toContain('action="/app/undo"');
     expect(await live(client)).toMatchObject({ started_by: "client", spec_version: client.specVersion, content_version_id: await liveVersion(client) });
     const [run] = await rows<{ duration_ms: number }>("select duration_ms from public.client_publishes where client_id = $1 and status = 'published' order by finished_at desc limit 1", [client.clientId]);
     expect(run.duration_ms).toBeGreaterThanOrEqual(0);
 
     const undone = await app("POST", "undo", { cookie });
-    expect(undone.headers.get("location")).toBe("/app?done=undone");
+    expect(undone.headers.get("location")).toMatch(/^\/app\/publish\?from=undo&t=\d+&after=\d+$/);
     expect(publishedPage("kontakt/index.html")).toContain("<dt>Tis–Lör</dt><dd>7–15</dd>");
     expect(publishedPage("kontakt/index.html")).not.toContain("9–15");
     expect(publishedPage("fi/yhteystiedot/index.html")).toContain("<dt>Ti–La</dt><dd>7–15</dd>");
-    const after = await (await app("GET", "?done=undone", { cookie })).text();
-    expect(after).toContain("Ångrat.");
+    expect(await (await app("GET", undone.headers.get("location")!.slice("/app/".length), { cookie })).text()).toContain("Webbplatsen visar den tidigare versionen igen.");
+    const after = await (await app("GET", "", { cookie })).text();
     expect(after).not.toContain('action="/app/undo"');
     const [version] = await rows<{ content: unknown }>("select content from public.client_content_versions where id = $1", [(await live(client)).content_version_id]);
     expect(version.content).toEqual({ hours: bakeryHours() });
@@ -498,7 +501,7 @@ describe("the whole way, through the app's own requests", () => {
     expect((await app("POST", "people/remove", { cookie: staffCookie })).status).toBe(404);
     expect((await app("POST", "people/invite", { cookie: staffCookie, form: { email: address("kaveri") } })).status).toBe(404);
     expect(await (await app("GET", "", { cookie: staffCookie })).text()).not.toContain('href="/app/people"');
-    expect((await app("POST", "hours", { cookie: staffCookie, form: hoursForm(later()) })).headers.get("location")).toBe("/app?done=published");
+    expect((await app("POST", "hours", { cookie: staffCookie, form: hoursForm(later()) })).headers.get("location")).toMatch(/^\/app\/publish\?from=hours&/);
     // Removed by the owner, the staff member's open app is signed out on its next request.
     expect((await app("POST", "people/remove", { cookie })).headers.get("location")).toBe("/app/people?done=removed");
     expect(await (await app("GET", "", { cookie: staffCookie })).text()).toContain("Logga in");

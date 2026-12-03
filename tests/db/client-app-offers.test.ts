@@ -329,7 +329,11 @@ describe("an offer with a photo, through the app's own request handler", () => {
       for (const [name, value] of Object.entries(options.form ?? {})) body.append(name, value);
     }
     const [pathname] = path.split("?");
-    return handleClientApp(new Request(`${origin}/app${path ? `/${path}` : ""}`, { method, headers, body }), pathname.split("/").filter(Boolean), { enabled: true, store: clientAppStore(), now: () => new Date(), nonce: "test-nonce", later: () => undefined });
+    // A publish's build and hosting run after the answer (Next's after()); the test looks once they are done.
+    const pending: Promise<unknown>[] = [];
+    const response = await handleClientApp(new Request(`${origin}/app${path ? `/${path}` : ""}`, { method, headers, body }), pathname.split("/").filter(Boolean), { enabled: true, store: clientAppStore(), now: () => new Date(), nonce: "test-nonce", later: (work) => void pending.push(work()) });
+    await Promise.all(pending);
+    return response;
   }
   const unescape = (value: string) => value.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
   /** The hidden fields of the form that posts to an address, as a browser would send them back. */
@@ -391,7 +395,9 @@ describe("an offer with a photo, through the app's own request handler", () => {
     expect(photoId).toMatch(/^[0-9a-f-]{36}$/);
     const published = await app("POST", "offers/publish", { cookie, form: fields });
     expect(published.status).toBe(303);
-    expect(published.headers.get("location")).toBe(`/app/offers?done=published&share=${offerId}`);
+    expect(published.headers.get("location")).toMatch(new RegExp(`^/app/publish\\?from=offers%2Fpublish&t=\\d+&after=\\d+&id=${offerId}&share=1$`));
+    // Once live, the status screen leads to Share.
+    expect(await (await app("GET", published.headers.get("location")!.slice("/app/".length), { cookie })).text()).toContain(`href="/app/offers?done=published&amp;share=${offerId}"`);
     // Swedish is the site's main language, Finnish is under /fi/.
     expect(publishedPage("index.html")).toContain("Swedish: Laskiaispullat koko viikon");
     expect(publishedPage("index.html")).toContain('alt="Swedish: Laskiaispullia tarjottimella"');
@@ -459,9 +465,9 @@ describe("an offer with a photo, through the app's own request handler", () => {
 
   it("removes an offer, and Undo brings it back", async () => {
     const removed = await app("POST", "offers/remove", { cookie, form: { id: offerId } });
-    expect(removed.headers.get("location")).toBe("/app/offers?done=removed");
+    expect(removed.headers.get("location")).toMatch(new RegExp(`^/app/publish\\?from=offers%2Fremove&t=\\d+&after=\\d+&id=${offerId}$`));
     expect(publishedPage("fi/index.html")).not.toContain("Laskiaispullat koko viikon");
-    expect((await app("POST", "undo", { cookie })).headers.get("location")).toBe("/app?done=undone");
+    expect((await app("POST", "undo", { cookie })).headers.get("location")).toMatch(/^\/app\/publish\?from=undo&t=\d+&after=\d+$/);
     expect(publishedPage("fi/index.html")).toContain("Laskiaispullat koko viikon");
     expect(publishedPage("index.html")).toContain("Swedish: Laskiaispullat koko viikon");
     const home = await (await app("GET", "", { cookie })).text();

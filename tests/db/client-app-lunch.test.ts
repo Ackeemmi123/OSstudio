@@ -212,6 +212,8 @@ describe("a week's lunch, through the app's own request handler", () => {
   let other: TestClient;
   let cookie: string;
   let otherCookie: string;
+  // A publish's build and hosting run after the answer (Next's after()); the test looks once they are done.
+  const pending: Promise<unknown>[] = [];
 
   async function app(method: "GET" | "POST", path: string, options: { cookie?: string; form?: Record<string, string> } = {}): Promise<Response> {
     const headers: Record<string, string> = { host: "studio.example.test", "accept-language": "fi" };
@@ -223,7 +225,9 @@ describe("a week's lunch, through the app's own request handler", () => {
       for (const [name, value] of Object.entries(options.form ?? {})) body.append(name, value);
     }
     const [pathname] = path.split("?");
-    return handleClientApp(new Request(`${origin}/app${path ? `/${path}` : ""}`, { method, headers, body }), pathname.split("/").filter(Boolean), { enabled: true, store: clientAppStore(), now: () => new Date(), nonce: "test-nonce", later: () => undefined, origin });
+    const response = await handleClientApp(new Request(`${origin}/app${path ? `/${path}` : ""}`, { method, headers, body }), pathname.split("/").filter(Boolean), { enabled: true, store: clientAppStore(), now: () => new Date(), nonce: "test-nonce", later: (work) => void pending.push(work()), origin });
+    await Promise.all(pending.splice(0));
+    return response;
   }
   const unescape = (value: string) => value.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
   function hiddenFields(page: string, action: string): Record<string, string> {
@@ -281,7 +285,7 @@ describe("a week's lunch, through the app's own request handler", () => {
 
     const published = await app("POST", "lunch/publish", { cookie, form: hiddenFields(page, "/app/lunch/publish") });
     expect(published.status).toBe(303);
-    expect(published.headers.get("location")).toBe("/app/lunch?done=published");
+    expect(published.headers.get("location")).toMatch(/^\/app\/publish\?from=lunch%2Fpublish&t=\d+&after=\d+&share=1$/);
     const now = (await state(cookie.split("=")[1]))!;
     expect(now.lunch!.days.map((entry) => entry.date)).toEqual([today, day(1)]);
     expect(now.lunch!.days[0].dishes[0]).toMatchObject({ words: { fi: "Lohikeitto", sv: expect.any(String) }, diets: ["L", "G"], price: 1290 });
@@ -324,11 +328,11 @@ describe("a week's lunch, through the app's own request handler", () => {
     const page = await preview.text();
     expect(page).toContain("Lista on tyhjä.");
     const published = await app("POST", "lunch/publish", { cookie, form: hiddenFields(page, "/app/lunch/publish") });
-    expect(published.headers.get("location")).toBe("/app/lunch?done=removed");
+    expect(published.headers.get("location")).toMatch(/^\/app\/publish\?from=lunch%2Fpublish&t=\d+&after=\d+$/);
     expect((await state(cookie.split("=")[1]))!.lunch).toBeNull();
     expect(publishedPage("index.html")).not.toContain("Lunchmeny");
     expect(publishedPage("site.css")).not.toContain(".lunch-day");
-    expect((await app("POST", "undo", { cookie })).headers.get("location")).toBe("/app?done=undone");
+    expect((await app("POST", "undo", { cookie })).headers.get("location")).toMatch(/^\/app\/publish\?from=undo&t=\d+&after=\d+$/);
     expect(publishedPage("index.html")).toContain("Lunchmeny");
     expect((await state(cookie.split("=")[1]))!.lunch!.days).toHaveLength(1);
   });

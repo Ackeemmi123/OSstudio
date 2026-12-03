@@ -243,7 +243,10 @@ describe("Google through the app's own request handler", () => {
       for (const [name, value] of Object.entries(options.form ?? {})) body.append(name, value);
     }
     const [pathname] = path.split("?");
-    const response = await handleClientApp(new Request(`${origin}/app${path ? `/${path}` : ""}`, { method, headers, body }), pathname.split("/").filter(Boolean), { enabled: true, store: clientAppStore(), now: () => new Date(), nonce: "test-nonce", later: () => undefined, origin, google: options.google === "off" ? null : clientAppGoogle(net.fetch) });
+    // A publish's build and hosting, and then Google, run after the answer (Next's after()); the test looks once they are done.
+    const pending: Promise<unknown>[] = [];
+    const response = await handleClientApp(new Request(`${origin}/app${path ? `/${path}` : ""}`, { method, headers, body }), pathname.split("/").filter(Boolean), { enabled: true, store: clientAppStore(), now: () => new Date(), nonce: "test-nonce", later: (work) => void pending.push(work()), origin, google: options.google === "off" ? null : clientAppGoogle(net.fetch) });
+    await Promise.all(pending);
     seen.push(`${response.headers.get("location") ?? ""}\n${response.headers.get("set-cookie") ?? ""}\n${await response.clone().text()}`);
     return response;
   }
@@ -290,7 +293,7 @@ describe("Google through the app's own request handler", () => {
   it("publishes the hours on the site and sends the same hours to Google, staff too", async () => {
     net.requests.length = 0;
     const done = await app("POST", "hours", { cookie: staffCookie, form: hoursForm(bakeryHours(), { ex_from_0: "2027-01-01", ex_kind_0: "closed" }) });
-    expect(done.headers.get("location")).toBe("/app?done=published");
+    expect(done.headers.get("location")).toMatch(/^\/app\/publish\?from=hours&t=\d+&after=\d+$/);
     expect(publishedPage("kontakt/index.html")).toContain("<dt>Tis–Lör</dt><dd>7–15</dd>");
     const patch = net.requests.find((request) => request.step === "patch")!;
     expect(patch.url).toBe("https://mybusinessbusinessinformation.googleapis.com/v1/locations/222?updateMask=regularHours,specialHours");
@@ -305,14 +308,14 @@ describe("Google through the app's own request handler", () => {
   it("publishes the site exactly the same when Google refuses or does not answer, and says so on Home and in the log", async () => {
     const before = await publications(client);
     using({ fail: { patch: apiError(403, "PERMISSION_DENIED", "The caller does not have permission") } });
-    expect((await app("POST", "hours", { cookie, form: hoursForm(later()) })).headers.get("location")).toBe("/app?done=published");
+    expect((await app("POST", "hours", { cookie, form: hoursForm(later()) })).headers.get("location")).toMatch(/^\/app\/publish\?from=hours&t=\d+&after=\d+$/);
     expect(publishedPage("kontakt/index.html")).toContain("<dt>Tis</dt><dd>9–15</dd>");
     expect(await publications(client)).toBe(before + 1);
     expect(await connection(cookie.split("=")[1])).toMatchObject({ hoursError: expect.stringContaining("403 PERMISSION_DENIED") });
     expect((await log(client)).at(-1)).toMatchObject({ action: "google.hours_failed", detail: { reason: expect.stringContaining("PERMISSION_DENIED") } });
     expect(await (await app("GET", "", { cookie })).text()).toContain("Aukioloajat eivät menneet Googleen. Sivustosi on päivitetty.");
     using({ down: true });
-    expect((await app("POST", "hours", { cookie, form: hoursForm(bakeryHours()) })).headers.get("location")).toBe("/app?done=published");
+    expect((await app("POST", "hours", { cookie, form: hoursForm(bakeryHours()) })).headers.get("location")).toMatch(/^\/app\/publish\?from=hours&t=\d+&after=\d+$/);
     expect(publishedPage("kontakt/index.html")).toContain("<dt>Tis–Lör</dt><dd>7–15</dd>");
     expect(await publications(client)).toBe(before + 2);
     // Sending again, once Google answers, mends it. The site is not published again for it.
@@ -324,12 +327,12 @@ describe("Google through the app's own request handler", () => {
 
   it("sends nothing to Google for a client that is not connected, and never with another client's connection", async () => {
     using();
-    expect((await app("POST", "hours", { cookie: otherCookie, form: hoursForm(bakeryHours()) })).headers.get("location")).toBe("/app?done=published");
+    expect((await app("POST", "hours", { cookie: otherCookie, form: hoursForm(bakeryHours()) })).headers.get("location")).toMatch(/^\/app\/publish\?from=hours&t=\d+&after=\d+$/);
     expect(net.requests).toEqual([]);
     expect((await app("GET", "reviews", { cookie: otherCookie })).status).toBe(404);
     // The first client's whole row put under the other client, as someone with the database in their hands could.
     await rows("insert into public.client_google_connections (client_id, studio_id, refresh_token, account, location, location_title) select $2, studio_id, refresh_token, account, location, location_title from public.client_google_connections where client_id = $1", [client.clientId, other.clientId]);
-    expect((await app("POST", "hours", { cookie: otherCookie, form: hoursForm(later()) })).headers.get("location")).toBe("/app?done=published");
+    expect((await app("POST", "hours", { cookie: otherCookie, form: hoursForm(later()) })).headers.get("location")).toMatch(/^\/app\/publish\?from=hours&t=\d+&after=\d+$/);
     // The sealed token does not open for the other client: nothing went to Google, and the copied connection is marked as not working.
     expect(net.requests).toEqual([]);
     expect(await connection(otherCookie.split("=")[1])).toMatchObject({ connected: true, broken: true });
@@ -359,7 +362,7 @@ describe("Google through the app's own request handler", () => {
     expect((await app("GET", "google", { cookie, google: "off" })).status).toBe(404);
     expect((await app("GET", "reviews", { cookie, google: "off" })).status).toBe(404);
     expect(await (await app("GET", "", { cookie, google: "off" })).text()).not.toContain("/app/google");
-    expect((await app("POST", "hours", { cookie, google: "off", form: hoursForm(later()) })).headers.get("location")).toBe("/app?done=published");
+    expect((await app("POST", "hours", { cookie, google: "off", form: hoursForm(later()) })).headers.get("location")).toMatch(/^\/app\/publish\?from=hours&t=\d+&after=\d+$/);
     expect(net.requests).toEqual([]);
     const saved = process.env.CLIENT_APP_GOOGLE_ENABLED;
     delete process.env.CLIENT_APP_GOOGLE_ENABLED;
