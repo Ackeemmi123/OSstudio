@@ -4,7 +4,9 @@ import { handleClientApp } from "@/server/client-app/app";
 import { clientAppEnabled, clientAppOriginFor } from "@/server/client-app/config";
 import { clientAppGoogle, clientAppStore } from "@/server/client-app/store";
 
-// A publish builds the site, uploads it and waits for the hosting: a few minutes at most.
+// A publish builds the site, uploads it and waits for the hosting: a few minutes at most. It runs after the answer
+// (`later`, Next's after()), which gets this same limit. The status screen counts on it: a publish still open after
+// 330 seconds is called stopped (publish-status.ts STOPPED_AFTER_MS). Raise both together.
 export const maxDuration = 300;
 
 /**
