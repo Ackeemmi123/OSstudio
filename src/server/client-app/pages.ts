@@ -137,6 +137,9 @@ footer.end form.langs{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0}
 .sign.unknown{background:var(--stone);color:var(--ink)}
 .sign h2{margin:0;font-size:1rem;font-weight:600;opacity:.92}
 .sign .now{margin:.15rem 0 0;font-size:2.5rem;line-height:1.05;font-weight:700;letter-spacing:-.015em}
+.sign form{margin:1rem 0 0}
+.sign .sign-action{margin:0;min-height:3rem;background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.sign.open .sign-action{color:var(--pine)}
 .week-card{background:var(--stone);border-radius:.9rem;padding:.75rem 1.25rem;margin:0 0 1.5rem}
 .week-card dl.week{margin:0}
 .site{display:flex;gap:.75rem;align-items:flex-start;margin:1.25rem 0 0}
@@ -302,7 +305,7 @@ export function refusal(w: Words, reason: string | undefined): string {
   return typeof sentence === "string" ? sentence : "";
 }
 
-export function homePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; today: string; done?: "published" | "undone"; refused?: string; iPhone: boolean; /** The Google connection; null or left out while its switch is off. */ google?: GoogleStatus | "soon" | null; /** How a sending to Google just went ("sent", or why not). May come from a link. */ googleDone?: string }): string {
+export function homePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; today: string; done?: "published" | "undone"; refused?: string; iPhone: boolean; /** The door sign's one action: close today, or open again after a one-day closing. */ canCloseToday?: boolean; canOpenToday?: boolean; /** The Google connection; null or left out while its switch is off. */ google?: GoogleStatus | "soon" | null; /** How a sending to Google just went ("sent", or why not). May come from a link. */ googleDone?: string }): string {
   const { locale, state, today } = input;
   const w = WORDS[locale];
   const todays = state.hours ? hoursOn(state.hours, today) : undefined;
@@ -333,7 +336,9 @@ ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.
 <section class="sign ${todays === undefined ? "unknown" : todays ? "open" : "closed"}" aria-labelledby="today">
 <h2 id="today"><span class="sr">${e(w.today)}: </span>${e(lunchDayLabel(today, locale))}</h2>
 ${todays !== undefined ? `<p class="now">${e(todays ? w.openToday(rangeText(todays, locale)) : w.closedToday)}</p>` : `<p class="now">${e(w.today)}</p>`}
+${input.canOpenToday ? `<form method="post" action="/app/hours/open-today" data-slow><button class="sign-action">${e(w.openTodayButton)}</button></form>` : input.canCloseToday ? `<form method="post" action="/app/hours/closed-today" data-slow><button class="sign-action">${e(w.closeTodayButton)}</button></form>` : ""}
 </section>
+<p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
 <div class="week-card">
 ${week ? `<dl class="week">${week.lines.map((line) => `<dt>${e(line.days)}</dt><dd>${e(line.time)}</dd>`).join("")}</dl>${week.notices.map((notice) => `<p>${e(notice)}</p>`).join("")}` : `${specHours ? `<p>${e(specHours).replace(/\n/g, "<br>")}</p>` : ""}<p class="hint">${e(w.hoursFromSite)}</p>`}
 </div>
@@ -347,7 +352,6 @@ ${google ? googleHomeCard({ locale, status: google, role: state.user.role, hasHo
 ${state.changes.length ? `<ul class="plain" aria-labelledby="recent">${state.changes
     .map((change, i, all) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}</span>${change.by ? `<span class="when">${e(change.by)}</span>` : ""}</span>${i === all.findIndex((entry) => entry.kind !== "refresh") && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)
     .join("")}</ul>` : `<p class="lead">${e(w.noChanges)}</p>`}
-<p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
 ${input.iPhone ? `<div class="note" id="home-screen"><strong>${e(w.homeScreenTitle)}</strong>${e(w.homeScreenText)}</div>` : ""}
 <p class="lead">${e(w.help(state.studio))}${state.studioEmail ? ` <a class="tap" href="mailto:${e(state.studioEmail)}">${e(state.studioEmail)}</a>` : ""}</p>`;
   return shell({ locale, nonce: input.nonce, title: state.client, body, path: "/app", signedIn: state.user.email });

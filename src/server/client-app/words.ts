@@ -63,6 +63,8 @@ export interface Words {
   opens: string;
   closes: string;
   closeTodayButton: string;
+  /** On the door sign when today is closed by a one-day exception: takes that exception away. */
+  openTodayButton: string;
   exceptions: string;
   exceptionsLead: string;
   exception: (n: number) => string;
@@ -156,6 +158,7 @@ export const WORDS: Record<AppLocale, Words> = {
     opens: "Aukeaa",
     closes: "Sulkeutuu",
     closeTodayButton: "Suljettu tänään",
+    openTodayButton: "Avoinna taas tänään",
     exceptions: "Poikkeukset",
     exceptionsLead: "Pyhät, lomat ja muut päivät, jolloin ajat ovat toiset. Poikkeus poistuu itsestään viimeisen päivänsä jälkeen.",
     exception: (n) => `Poikkeus ${n}`,
@@ -267,6 +270,7 @@ export const WORDS: Record<AppLocale, Words> = {
     opens: "Öppnar",
     closes: "Stänger",
     closeTodayButton: "Stängt i dag",
+    openTodayButton: "Öppet igen i dag",
     exceptions: "Undantag",
     exceptionsLead: "Helger, semester och andra dagar med andra tider. Ett undantag försvinner av sig självt efter sin sista dag.",
     exception: (n) => `Undantag ${n}`,
@@ -378,6 +382,7 @@ export const WORDS: Record<AppLocale, Words> = {
     opens: "Opens",
     closes: "Closes",
     closeTodayButton: "Closed today",
+    openTodayButton: "Open again today",
     exceptions: "Exceptions",
     exceptionsLead: "Holidays and other days with different hours. An exception disappears by itself after its last day.",
     exception: (n) => `Exception ${n}`,

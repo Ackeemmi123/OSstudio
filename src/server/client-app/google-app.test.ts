@@ -13,6 +13,7 @@ vi.mock("server-only", () => ({}));
 import type { ClientContent, ClientHours } from "@/lib/client-app/hours";
 import type { BuiltSite } from "@/server/site-builds/build";
 import { handleClientApp, SESSION_COOKIE, type ClientAppDeps } from "./app";
+import { homePage } from "./pages";
 import type { ClientAppState, ClientAppStore } from "./contract";
 import { clientGoogle, type ClientGoogle, type GoogleConfig, type GoogleDb, type StoredConnection } from "./google";
 import { REVIEWS, SECOND, RANTALA, TEST_ACCESS_TOKEN, TEST_CODE, TEST_REFRESH_TOKEN, apiError, fakeGoogle, type FakeGoogleOptions } from "./google.fixtures";
@@ -163,6 +164,37 @@ describe("with the switch on and no Google client configured", () => {
     const done = await soon.ask("POST", "hours/closed-today");
     expect(done.headers.get("location")).toBe("/app?done=published");
     expect(soon.net.requests).toEqual([]);
+  });
+});
+
+describe("the door sign on Home", () => {
+  it("closes today with one tap, then offers to open again, and opening again takes only today's closing away", async () => {
+    const off = world({}, "off");
+    // Monday is closed every week in these hours: nothing to close, and nothing to open again.
+    const before = await (await off.ask("GET", "")).text();
+    expect(before).not.toContain('action="/app/hours/open-today"');
+    expect(before).not.toContain('action="/app/hours/closed-today"');
+
+    expect((await off.ask("POST", "hours/closed-today")).headers.get("location")).toBe("/app?done=published");
+    const closed = await (await off.ask("GET", "")).text();
+    expect(closed).toContain('action="/app/hours/open-today"');
+    expect(closed).toContain("Avoinna taas tänään");
+
+    expect((await off.ask("POST", "hours/open-today")).headers.get("location")).toBe("/app?done=published");
+    const last = off.published.at(-1)!;
+    expect(last.hours!.exceptions.some((exception) => exception.from === "2026-12-07" && exception.to === "2026-12-07")).toBe(false);
+    expect(last.hours!.week).toEqual(hours.week);
+    const opened = await (await off.ask("GET", "")).text();
+    expect(opened).not.toContain('action="/app/hours/open-today"');
+  });
+
+  it("on an open day offers to close today, in the sign's own block, and offers nothing when told not to", () => {
+    const open = homePage({ locale: "fi", nonce: "n", state: stateOf("owner"), today: "2026-12-08", iPhone: false, canCloseToday: true });
+    expect(open).toContain('<section class="sign open"');
+    expect(open).toMatch(/<form method="post" action="\/app\/hours\/closed-today" data-slow><button class="sign-action">Suljettu tänään<\/button><\/form>\s*<\/section>/);
+    const not = homePage({ locale: "fi", nonce: "n", state: stateOf("owner"), today: "2026-12-08", iPhone: false });
+    expect(not).not.toContain('action="/app/hours/closed-today"');
+    expect(not).not.toContain('action="/app/hours/open-today"');
   });
 });
 
