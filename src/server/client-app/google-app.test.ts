@@ -27,6 +27,9 @@ const HOST = "studio.example.test";
 const day = { open: "07:00", close: "15:00" };
 const hours: ClientHours = { week: { mon: null, tue: day, wed: day, thu: day, fri: day, sat: day, sun: null }, exceptions: [] };
 
+/** The status screen a publish answers with, for a publish started from `from`. */
+const journey = (from: string) => new RegExp(`^/app/publish\\?from=${encodeURIComponent(from)}&t=\\d+&after=\\d+`);
+
 const stateOf = (role: "owner" | "staff", more: Partial<ClientAppState> = {}): ClientAppState => ({
   user: { email: `${role}@kahvila.example.test`, role },
   client: "Kahvila Rantala (TEST)",
@@ -109,13 +112,16 @@ function world(options: FakeGoogleOptions = {}, google: "off" | "soon" | "on" = 
   };
   const connection: ClientGoogle | null = google === "off" ? null : clientGoogle({ config: google === "soon" ? null : config, fetch: net.fetch, now: () => new Date(NOW), db });
   const seen: string[] = [];
+  // Work after the answer (the publish's build and hosting, then Google) runs before the test looks, as it would on the server.
+  const pending: Promise<unknown>[] = [];
   async function ask(method: "GET" | "POST", path: string, as: string | null = OWNER, form: Record<string, string> = {}): Promise<Response> {
     const headers: Record<string, string> = { host: HOST, "accept-language": "fi" };
     if (as) headers.cookie = `${SESSION_COOKIE}=${as}`;
     if (method === "POST") Object.assign(headers, { origin: `https://${HOST}`, "content-type": "application/x-www-form-urlencoded" });
     const request = new Request(`https://${HOST}/app${path ? `/${path}` : ""}`, { method, headers, body: method === "POST" ? new URLSearchParams(form).toString() : undefined });
-    const deps: ClientAppDeps = { enabled: true, store, now: () => new Date(NOW), nonce: "n", later: () => undefined, origin: `https://${HOST}`, google: connection };
+    const deps: ClientAppDeps = { enabled: true, store, now: () => new Date(NOW), nonce: "n", later: (work) => void pending.push(work()), origin: `https://${HOST}`, google: connection };
     const response = await handleClientApp(request, path.split("?")[0].split("/").filter(Boolean), deps);
+    await Promise.all(pending.splice(0));
     // Everything a browser gets: the page, where it is sent, and its cookies.
     seen.push(`${response.headers.get("location") ?? ""}\n${response.headers.get("set-cookie") ?? ""}\n${await response.clone().text()}`);
     return response;
@@ -144,7 +150,7 @@ describe("with the Google switch off", () => {
     // The reminder to update Google by hand is still there, as before.
     expect(home).toContain("Muista myös Google");
     const done = await off.ask("POST", "hours", OWNER, { tue_open: "08:00", tue_close: "16:00", mon_closed: "1", wed_closed: "1", thu_closed: "1", fri_closed: "1", sat_closed: "1", sun_closed: "1" });
-    expect(done.headers.get("location")).toBe("/app?done=published");
+    expect(done.headers.get("location")).toMatch(journey("hours"));
     expect(off.published).toHaveLength(1);
     expect(off.net.requests).toEqual([]);
     expect(await (await off.ask("GET", "offers")).text()).not.toContain('name="google"');
@@ -162,7 +168,7 @@ describe("with the switch on and no Google client configured", () => {
     expect((await soon.ask("POST", "google/send-hours")).status).toBe(404);
     expect((await soon.ask("GET", "google", STAFF)).status).toBe(404);
     const done = await soon.ask("POST", "hours/closed-today");
-    expect(done.headers.get("location")).toBe("/app?done=published");
+    expect(done.headers.get("location")).toMatch(journey("hours/closed-today"));
     expect(soon.net.requests).toEqual([]);
   });
 });
@@ -175,12 +181,12 @@ describe("the door sign on Home", () => {
     expect(before).not.toContain('action="/app/hours/open-today"');
     expect(before).not.toContain('action="/app/hours/closed-today"');
 
-    expect((await off.ask("POST", "hours/closed-today")).headers.get("location")).toBe("/app?done=published");
+    expect((await off.ask("POST", "hours/closed-today")).headers.get("location")).toMatch(journey("hours/closed-today"));
     const closed = await (await off.ask("GET", "")).text();
     expect(closed).toContain('action="/app/hours/open-today"');
     expect(closed).toContain("Avoinna taas tänään");
 
-    expect((await off.ask("POST", "hours/open-today")).headers.get("location")).toBe("/app?done=published");
+    expect((await off.ask("POST", "hours/open-today")).headers.get("location")).toMatch(journey("hours/open-today"));
     const last = off.published.at(-1)!;
     expect(last.hours!.exceptions.some((exception) => exception.from === "2026-12-07" && exception.to === "2026-12-07")).toBe(false);
     expect(last.hours!.week).toEqual(hours.week);
@@ -280,7 +286,7 @@ describe("publishing the hours with Google connected", () => {
     await on.connect();
     on.net.requests.length = 0;
     const done = await on.ask("POST", "hours", STAFF, form);
-    expect(done.headers.get("location")).toBe("/app?done=published");
+    expect(done.headers.get("location")).toMatch(journey("hours"));
     expect(on.net.requests.map((request) => request.step)).toEqual(["refresh", "patch"]);
     expect(JSON.parse(on.net.requests[1].body).regularHours.periods).toEqual([{ openDay: "TUESDAY", openTime: { hours: 8, minutes: 0 }, closeDay: "TUESDAY", closeTime: { hours: 16, minutes: 0 } }]);
     expect(on.notes).toEqual([{ what: "hours", ok: true }]);
@@ -297,7 +303,7 @@ describe("publishing the hours with Google connected", () => {
       await on.connect();
       Object.assign(on.net.options, options);
       const done = await on.ask("POST", "hours", OWNER, form);
-      expect(done.headers.get("location")).toBe("/app?done=published");
+      expect(done.headers.get("location")).toMatch(journey("hours"));
       expect(on.published).toHaveLength(1);
       expect(on.notes.at(-1)).toMatchObject({ what: "hours", ok: false });
       const home = await (await on.ask("GET", "?done=published")).text();
@@ -307,8 +313,8 @@ describe("publishing the hours with Google connected", () => {
     const down = world();
     await down.connect();
     down.net.options.down = true;
-    expect((await down.ask("POST", "hours/closed-today")).headers.get("location")).toBe("/app?done=published");
-    expect((await down.ask("POST", "undo")).headers.get("location")).toBe("/app?done=undone");
+    expect((await down.ask("POST", "hours/closed-today")).headers.get("location")).toMatch(journey("hours/closed-today"));
+    expect((await down.ask("POST", "undo")).headers.get("location")).toMatch(journey("undo"));
   });
 
   it("after an Undo back to the site's own hours, sends the week the site's text says, and nothing when it cannot be read", async () => {
@@ -317,7 +323,7 @@ describe("publishing the hours with Google connected", () => {
     back.siteSays({ fi: "Ti–La 7–15" });
     back.undoGoesTo({});
     back.net.requests.length = 0;
-    expect((await back.ask("POST", "undo")).headers.get("location")).toBe("/app?done=undone");
+    expect((await back.ask("POST", "undo")).headers.get("location")).toMatch(journey("undo"));
     const patch = back.net.requests.find((request) => request.step === "patch");
     expect(patch).toBeDefined();
     const sent = JSON.parse(patch!.body) as { regularHours: { periods: { openDay: string }[] } };
@@ -328,7 +334,7 @@ describe("publishing the hours with Google connected", () => {
     unread.siteSays({ fi: "Soita ja kysy" });
     unread.undoGoesTo({});
     unread.net.requests.length = 0;
-    expect((await unread.ask("POST", "undo")).headers.get("location")).toBe("/app?done=undone");
+    expect((await unread.ask("POST", "undo")).headers.get("location")).toMatch(journey("undo"));
     expect(unread.net.requests.some((request) => request.step === "patch")).toBe(false);
   });
 
@@ -357,7 +363,7 @@ describe("publishing the hours with Google connected", () => {
     const on = world();
     await on.connect();
     on.net.options.refreshToken = null;
-    expect((await on.ask("POST", "hours", OWNER, form)).headers.get("location")).toBe("/app?done=published");
+    expect((await on.ask("POST", "hours", OWNER, form)).headers.get("location")).toMatch(journey("hours"));
     expect(on.row()!.broken).toBe(true);
     const owner = await (await on.ask("GET", "")).text();
     expect(owner).toContain("Yhteys Googleen ei enää toimi. Yhdistä uudelleen.");
@@ -378,26 +384,30 @@ describe("an offer with the Google tick", () => {
     expect(await (await on.ask("POST", "offers/preview", OWNER, offer)).text()).toContain('<input type="checkbox" name="google" value="1"> Julkaise myös Googlessa');
     on.net.requests.length = 0;
     // Not ticked: the site only.
-    expect((await on.ask("POST", "offers/publish", OWNER, offer)).headers.get("location")).toBe(`/app/offers?done=published&share=${offer.id}`);
+    expect((await on.ask("POST", "offers/publish", OWNER, offer)).headers.get("location")).toMatch(new RegExp(`${journey("offers/publish").source}&id=${offer.id}&share=1$`));
     expect(on.net.requests).toEqual([]);
+    // Ticked: the post goes after the answer, once the site is live, and the offer's row says so.
     const ticked = await on.ask("POST", "offers/publish", OWNER, { ...offer, google: "1" });
-    expect(ticked.headers.get("location")).toBe(`/app/offers?done=published&share=${offer.id}&google=sent`);
+    expect(ticked.headers.get("location")).toMatch(journey("offers/publish"));
     expect(on.net.requests.at(-1)).toMatchObject({ step: "post", url: "https://mybusiness.googleapis.com/v4/accounts/111/locations/222/localPosts" });
-    const page = await (await on.ask("GET", `offers?done=published&google=sent`)).text();
-    expect(page).toContain("Lähetetty Googleen ✓");
-    expect(page).toContain("myös Googlessa");
-    expect((await on.ask("POST", "offers/remove", OWNER, { id: offer.id })).headers.get("location")).toBe("/app/offers?done=removed");
+    expect(await (await on.ask("GET", `offers?done=published&share=${offer.id}`)).text()).toContain("myös Googlessa");
+    expect((await on.ask("POST", "offers/remove", OWNER, { id: offer.id })).headers.get("location")).toMatch(new RegExp(`${journey("offers/remove").source}&id=${offer.id}$`));
     expect(on.net.requests.at(-1)!.step).toBe("delete");
     expect(on.row()!.posts).toEqual({});
   });
 
-  it("publishes the offer on the site whatever Google answers, and says the post did not go", async () => {
+  it("publishes the offer on the site whatever Google answers, and never calls a post that did not go one on Google", async () => {
     const on = world({ fail: { post: apiError(400, "INVALID_ARGUMENT", "Request contains an invalid argument.") } });
     await on.connect();
     const done = await on.ask("POST", "offers/publish", OWNER, { ...offer, google: "1" });
-    expect(done.headers.get("location")).toBe(`/app/offers?done=published&share=${offer.id}&google=refused`);
+    expect(done.headers.get("location")).toMatch(journey("offers/publish"));
     expect(on.published).toHaveLength(1);
-    expect(await (await on.ask("GET", "offers?done=published&google=refused")).text()).toContain("Tarjous on sivustollasi, mutta se ei mennyt Googleen.");
+    expect(on.notes.at(-1)).toMatchObject({ what: "post", ok: false });
+    // The post's own answer comes after the answer to the client, so it is no note on the page any more (see the report):
+    // the offer's row simply does not say it is on Google.
+    const page = await (await on.ask("GET", `offers?done=published&share=${offer.id}`)).text();
+    expect(page).toContain("Laskiaispullat koko viikon");
+    expect(page).not.toContain("myös Googlessa");
   });
 });
 
