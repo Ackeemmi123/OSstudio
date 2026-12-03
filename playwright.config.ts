@@ -32,6 +32,10 @@ export default defineConfig({
     { name: "local-demo", testMatch: LOCAL_SPECS, use: { baseURL: `http://127.0.0.1:${LOCAL_PORT}` } },
     // Onboarding is also checked at phone width.
     { name: "local-demo-mobile", testMatch: /onboarding\.spec\.ts/, use: { ...devices["Pixel 7"], baseURL: `http://127.0.0.1:${LOCAL_PORT}` } },
+    // The client app is used on phones, most of them iPhones: it is also checked in WebKit, Safari's engine. Safari follows
+    // the Fetch standard where Chrome does not (a form posted under Referrer-Policy no-referrer says "Origin: null"),
+    // and on 3 December that difference stopped every sign-in on an iPhone while every Chrome test passed.
+    { name: "supabase-safari", testMatch: /client-app\.spec\.ts/, use: { ...devices["Desktop Safari"], baseURL: `http://127.0.0.1:${SUPABASE_PORT}` } },
   ],
   webServer: [
     {
