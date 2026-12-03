@@ -138,7 +138,7 @@ describe("the lunch form", () => {
     expect(many.status).toBe(422);
     const body = await many.text();
     expect(body).toContain('aria-describedby="day_2026-12-08_problem"');
-    expect(body).toContain("Yhdelle päivälle mahtuu enintään 8 ruokaa.");
+    expect(body).toContain("Tälle päivälle on kirjoitettu yli 8 ruokaa. Poista ylimääräiset tai siirrä ne toiselle päivälle.");
     // What was typed comes back.
     expect(body).toContain("Keitto 9 L");
     expect(cafe.made.translated).toEqual([]);
@@ -164,7 +164,8 @@ describe("the preview", () => {
     expect(Object.values(cafe.made.translated[0].texts).map((entry) => entry.text)).toEqual(["Kasvislasagne", "Lihapullat"]);
     expect(cafe.made.translated[0].each).toBe(true);
     expect(body).toContain("Maanantai 7.12.");
-    expect(body).toContain('Lohikeitto<span class="when" lang="fi">L, G · 12,90 €</span>');
+    // In the client's own language each mark is a chip that says what it means; the price stands apart.
+    expect(body).toContain('Lohikeitto<span class="chips" lang="fi"><span class="chip"><b>L</b> laktoositon</span><span class="chip"><b>G</b> gluteeniton</span></span></span><span class="price">12,90 €</span>');
     expect(body).toContain("Måndag 7.12");
     expect(body).toContain("Laxsoppa");
     expect(body).toContain("Kasvislasagne på svenska");

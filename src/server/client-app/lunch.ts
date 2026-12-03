@@ -9,11 +9,11 @@
  * checks the lunch again and drops any translation that adds a fact
  * (publish.ts), whatever the field says.
  */
-import { DIET_MARKS, DIET_MEANINGS, MAX_DISH_NAME, checkLunch, dishLine, dishNameProblem, drawnLunch, lunchDayLabel, lunchFormDays, lunchHeading, parseDish, withoutPastLunch, type ClientLunch, type LunchProblem } from "@/lib/client-app/lunch";
-import { isDate } from "@/lib/client-app/hours";
+import { DIET_MARKS, DIET_MEANINGS, MAX_DISH_NAME, checkLunch, dishLine, dishNameProblem, drawnLunch, lunchDayLabel, lunchFormDays, lunchHeading, parseDish, unreadMarks, withDishesFrom, withMarksRead, withoutPastLunch, type ClientLunch, type LunchProblem } from "@/lib/client-app/lunch";
+import { dayOf, isDate } from "@/lib/client-app/hours";
 import type { ContentLocale } from "@/lib/client-app/offers";
 import type { ClientAppState } from "./contract";
-import { backLink, escapeHtml as e, refusal, shell } from "./pages";
+import { CHEVRON_LEFT, backLink, escapeHtml as e, refusal, shell } from "./pages";
 import type { Translated } from "./translate";
 import { LUNCH_WORDS } from "./words-lunch";
 import { OFFER_WORDS } from "./words-offers";
@@ -164,6 +164,19 @@ export function withTranslations(form: LunchForm, languages: Translated, names: 
   return { ...form, translations };
 }
 
+/** The form with the day before's dishes added to `date`: the copy button, without the page's script. The first day, or a day the form does not offer, stays as it is. */
+export function withDayCopied(form: LunchForm, date: string): LunchForm {
+  const dates = Object.keys(form.days).sort();
+  const index = dates.indexOf(date);
+  if (index < 1) return form;
+  return { ...form, days: { ...form.days, [date]: withDishesFrom(form.days[date], form.days[dates[index - 1]]) } };
+}
+
+/** The form with every dish whose marks were written in small letters written again with them in capitals: the preview's one-tap fix. */
+export function withMarksFixed(form: LunchForm): LunchForm {
+  return { ...form, days: Object.fromEntries(Object.entries(form.days).map(([date, text]) => [date, withMarksRead(text)])) };
+}
+
 function carried(form: LunchForm): string {
   return `<input type="hidden" name="language" value="${form.language}"><input type="hidden" name="lunch" value="${e(JSON.stringify({ days: form.days, translations: form.translations }))}">`;
 }
@@ -179,6 +192,38 @@ export interface LunchPageInput {
   done?: "published" | "removed";
   /** The second step: how the list was read. */
   preview?: boolean;
+  /** The day whose field gets the focus: the one a day's dishes were just copied into (without the page's script). */
+  focus?: string;
+}
+
+/**
+ * "Kopioi maanantain ruoat" without a trip to the server: the day before's dishes are added to the day's field at
+ * once, and nothing typed is taken away (as `withDishesFrom`). The button is hidden while the day before is empty.
+ * Without this script the same button posts the form to /app/lunch/copy, which does the same.
+ */
+const COPY_SCRIPT = `(function(){
+  function lines(text){return text.split('\\n').map(function(line){return line.trim();}).filter(Boolean);}
+  document.querySelectorAll('button[data-copy-from]').forEach(function(button){
+    var from=document.getElementById(button.getAttribute('data-copy-from')),to=document.getElementById(button.getAttribute('data-copy-to'));
+    if(!from||!to)return;
+    function sync(){button.hidden=!lines(from.value).length;}
+    sync();from.addEventListener('input',sync);
+    button.addEventListener('click',function(event){
+      event.preventDefault();
+      var have=lines(to.value),added=lines(from.value).filter(function(line){if(have.indexOf(line)>=0)return false;have.push(line);return true;});
+      if(added.length){var kept=to.value.replace(/\\s+$/,'');to.value=(kept?kept+'\\n':'')+added.join('\\n');to.dispatchEvent(new Event('input',{bubbles:true}));}
+      to.focus();to.setSelectionRange(to.value.length,to.value.length);
+    });
+  });
+})();`;
+
+/** Which line of a day's field a dish is on (1 for the first), counting only lines that are a dish, as `lunchFromForm` reads them. */
+function lineOf(text: string, dish: number): number | null {
+  let seen = -1;
+  for (const [index, line] of text.split("\n").entries()) {
+    if (parseDish(line) && ++seen === dish) return index + 1;
+  }
+  return null;
 }
 
 export function lunchPage(input: LunchPageInput): string {
@@ -213,43 +258,62 @@ export function lunchPage(input: LunchPageInput): string {
   let step: string;
   if (input.preview) {
     const described = lunchFromForm(form, siteLocales) as ClientLunch;
+    let unread = false;
+    // Each dish as it was read: its name, its price, and in the client's own language its diet marks as chips that
+    // say what each mark means, so a mark that is wrong, or one that was not read, shows before anything is published.
     const card = (language: ContentLocale) => {
       const drawn = drawnLunch(described, language, today);
       if (!drawn) return "";
+      const mine = language === form.language;
       return drawn.days
-        .map((day, d) => `<h3 style="margin:1rem 0 0;font-size:1.05rem">${e(day.label)}</h3><ul class="plain">${day.dishes
-          .map((dish, i) => {
-            const own = language !== form.language && !described.days[d].dishes[i].words[language];
-            const detail = [dish.diets, dish.price, own ? l.ownWords : ""].filter(Boolean).join(" · ");
-            return `<li><span${own ? ` lang="${form.language}"` : ""}>${e(dish.name)}${detail ? `<span class="when" lang="${locale}">${e(detail)}</span>` : ""}</span></li>`;
-          })
-          .join("")}</ul>`)
+        .map((day) => {
+          const source = described.days.find((entry) => entry.date === day.date);
+          return `<h3 style="margin:1rem 0 0;font-size:1.05rem">${e(day.label)}</h3><ul class="plain dishes">${day.dishes
+            .map((dish, i) => {
+              const read = source?.dishes[i];
+              const own = !mine && !read?.words[language];
+              const marks = mine
+                ? read?.diets?.length ? `<span class="chips" lang="${locale}">${read.diets.map((mark) => `<span class="chip"><b>${mark}</b> ${e(DIET_MEANINGS[locale][mark])}</span>`).join("")}</span>` : ""
+                : dish.diets ? `<span class="when">${e(dish.diets)}</span>` : "";
+              const notRead = mine ? unreadMarks(dish.name) : null;
+              if (notRead) unread = true;
+              return `<li><span${own ? ` lang="${form.language}"` : ""}>${e(dish.name)}${marks}${own ? `<span class="when" lang="${locale}">${e(l.ownWords)}</span>` : ""}${notRead ? `<span class="problem" lang="${locale}">${e(l.unreadMarks(notRead.marks))}</span>` : ""}</span>${dish.price ? `<span class="price">${e(dish.price)}</span>` : ""}</li>`;
+            })
+            .join("")}</ul>`;
+        })
         .join("");
     };
     const missing = (language: ContentLocale) => described.days.reduce((count, day) => count + day.dishes.filter((dish) => !dish.words[language]).length, 0);
+    const ownCard = described.days.length ? `<section class="card" lang="${form.language}"><p class="hint" lang="${locale}">${e(o.yourText)} (${e(o.languages[form.language])})</p>${card(form.language)}</section>` : "";
+    // The one-tap fix for marks written in small letters: the same list again, with those marks in capitals.
+    const fix = unread ? `<form method="post" action="/app/lunch/preview">${carried(form)}<input type="hidden" name="fix" value="marks"><button class="quiet">${e(l.fixMarks)}</button></form>` : "";
     step = described.days.length
-      ? `<h2>${e(l.previewTitle)}</h2>
-<p class="lead">${e(l.previewLead)}</p>
-<section class="card" lang="${form.language}"><p class="hint" lang="${locale}">${e(o.yourText)} (${e(o.languages[form.language])})</p>${card(form.language)}</section>
+      ? `${ownCard}
+${fix}
 ${others
   .map((entry) => `${missing(entry) ? `<div class="note" role="status">${e(l.notTranslated(missing(entry), o.languages[entry]))}</div>` : ""}<section class="card" lang="${entry}"><p class="hint" lang="${locale}">${e(o.translation(o.languages[entry]))}</p>${card(entry)}</section>`)
   .join("")}`
-      : `<h2>${e(l.previewTitle)}</h2><div class="note" role="status">${e(l.emptyNow)}</div>`;
+      : `<div class="note" role="status">${e(l.emptyNow)}</div>`;
+    // The one action is the last thing on the page.
     step += `<form method="post" action="/app/lunch/publish" data-slow>${carried(form)}
 <p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
-<button${canPublish ? "" : " disabled"}>${e(w.publish)}</button>
 <p class="hint">${e(w.publishHint)}</p>
-</form>
-<form method="post" action="/app/lunch/edit">${carried(form)}<button class="quiet">${e(l.edit)}</button></form>`;
+<button${canPublish ? "" : " disabled"}>${e(described.days.length ? o.looksGood : l.removeAction)}</button>
+</form>`;
   } else {
     const marks = DIET_MARKS.map((mark) => `${mark} ${DIET_MEANINGS[locale][mark]}`).join(", ");
-    const days = Object.keys(form.days)
-      .sort()
-      .map((date) => {
+    const dates = Object.keys(form.days).sort();
+    const days = dates
+      .map((date, index) => {
         const problem = problems.find((entry) => "day" in entry && entry.day === date);
-        return `<label for="day_${date}">${e(lunchDayLabel(date, locale))}</label>
-<textarea id="day_${date}" name="day_${date}" rows="4" maxlength="${MAX_DAY_TEXT}" autocapitalize="sentences" lang="${form.language}"${problem ? ` aria-invalid="true" aria-describedby="day_${date}_problem"` : ""}>${e(form.days[date])}</textarea>
-${problem ? `<p class="problem" id="day_${date}_problem" role="alert">${e(l.problems[problem.code])}</p>` : ""}`;
+        const line = problem && "dish" in problem && problem.dish !== undefined ? lineOf(form.days[date], problem.dish) : null;
+        const said = problem ? (line ? l.onLine(line, l.problems[problem.code]) : l.problems[problem.code]) : "";
+        // Each day after the first can take the day before's dishes: the form posts to /app/lunch/copy, or the script does it at once.
+        const before = index > 0 ? dates[index - 1] : null;
+        const copy = before ? `<button type="submit" class="quiet" formaction="/app/lunch/copy" name="copy" value="${date}" data-copy-from="day_${before}" data-copy-to="day_${date}">${e(l.copyFrom(dayOf(before)))}<span class="sr"> ${e(l.copyTo(dayOf(date)))}</span></button>` : "";
+        return `<div class="day-head"><label for="day_${date}">${e(lunchDayLabel(date, locale))}</label>${copy}</div>
+<textarea id="day_${date}" name="day_${date}" rows="4" maxlength="${MAX_DAY_TEXT}" autocapitalize="sentences" lang="${form.language}"${input.focus === date ? " autofocus" : ""}${problem ? ` aria-invalid="true" aria-describedby="day_${date}_problem"` : ""}>${e(form.days[date])}</textarea>
+${problem ? `<p class="problem" id="day_${date}_problem" role="alert">${e(said)}</p>` : ""}`;
       })
       .join("");
     step = `<form method="post" action="/app/lunch/preview" novalidate>
@@ -261,16 +325,19 @@ ${days}
 ${general ? `<p class="problem" role="alert">${e(l.problems[general.code])}</p>` : ""}
 ${others.length ? `<p class="hint">${e(l.aiNote)}</p>` : ""}
 <button${canPublish ? "" : " disabled"}>${e(others.length ? l.preview : l.previewTitle)}</button>
-</form>`;
+</form>
+<script nonce="${input.nonce}">${COPY_SCRIPT}</script>`;
   }
 
-  const body = `${backLink(w.back)}
-<h1>${e(l.title)}</h1>
-<p class="lead">${e(l.lead)}</p>
+  // On the preview the way back is to the form, with everything typed; the link to Home would leave it behind.
+  const top = input.preview ? `<form method="post" action="/app/lunch/edit" class="step-back">${carried(form)}<button class="back">${CHEVRON_LEFT}${e(l.edit)}</button></form>` : backLink(w.back);
+  const body = `${top}
+<h1>${e(input.preview ? l.previewTitle : l.title)}</h1>
+<p class="lead">${e(input.preview ? l.previewLead : l.lead)}</p>
 ${input.done ? `<div class="note good" role="status"><strong>${e(input.done === "removed" ? l.removed : l.published)}</strong></div>` : ""}
 ${share}
 ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.publishingOff)}</strong></div>` : ""}
 ${refused ? `<div class="note bad" role="alert"><strong>${e(refused)}</strong></div>` : ""}
 ${step}`;
-  return shell({ locale, nonce: input.nonce, title: l.title, body, path: "/app/lunch", signedIn: state.user.email });
+  return shell({ locale, nonce: input.nonce, title: input.preview ? l.previewTitle : l.title, body, path: "/app/lunch", signedIn: state.user.email });
 }

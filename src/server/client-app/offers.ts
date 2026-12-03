@@ -11,7 +11,7 @@
 import { datesText } from "@/lib/client-app/hours";
 import { MAX_OFFERS, MAX_OFFER_TEXT, MAX_OFFER_TITLE, MAX_PHOTO_DESCRIPTION, checkOffers, withoutEndedOffers, type ClientOffer, type ContentLocale, type ContentProblem, type OfferWords as OfferTexts } from "@/lib/client-app/offers";
 import type { ClientAppState } from "./contract";
-import { backLink, escapeHtml as e, refusal, shell } from "./pages";
+import { CHEVRON_LEFT, backLink, escapeHtml as e, refusal, shell } from "./pages";
 import type { GoogleStatus } from "./google";
 import { googleRefusal } from "./google-pages";
 import type { Translated } from "./translate";
@@ -119,6 +119,26 @@ function offerCard(words: OfferTexts, dates: string, photo: string): string {
   return `${photo && words.alt ? `<img class="photo" src="/app/photo/${e(photo)}" alt="${e(words.alt)}">` : ""}<p class="big">${e(words.title)}</p>${words.text ? `<p>${e(words.text)}</p>` : ""}<p class="hint">${e(dates)}</p>`;
 }
 
+/**
+ * A photo is stored only with its description and the client's confirmation, so without them the server refuses it,
+ * and a browser cannot give a picked file back to the form: the person would have to pick it again. This says what is
+ * missing before the form is sent, with the photo still picked. Without scripts the server's refusal says it instead.
+ */
+const PHOTO_CHECK_SCRIPT = `(function(){
+  var note=document.getElementById('photo-needs'),form=note&&note.closest('form');
+  if(!form)return;
+  var file=form.querySelector('input[type=file]'),consent=form.querySelector('input[name=consent]'),description=form.querySelector('input[name=description]');
+  form.addEventListener('submit',function(event){
+    if(!file||!file.files||!file.files.length)return;
+    var missing=description&&!description.value.trim()?description:consent&&!consent.checked?consent:null;
+    if(!missing)return;
+    event.preventDefault();
+    note.textContent=note.getAttribute(missing===description?'data-description':'data-consent');
+    note.hidden=false;
+    missing.focus();
+  });
+})();`;
+
 export interface OffersPageInput {
   locale: AppLocale;
   nonce: string;
@@ -176,7 +196,8 @@ export function offersPage(input: OffersPageInput): string {
         .map((offer) => {
           const words = offer.words[writingLanguage(state, locale)] ?? offer.words[offer.language]!;
           const languages = LOCALES.filter((entry) => offer.words[entry]).map((entry) => o.languages[entry]).join(", ");
-          return `<li><span>${e(words.title)}<span class="when">${e(dates(offer))}${siteLocales.length > 1 ? ` · ${e(o.shownIn(languages))}` : ""}${google?.posted.includes(offer.id) ? ` · ${e(g.onGoogle)}` : ""}</span></span>${canPublish ? `<form method="post" action="/app/offers/remove" data-slow><input type="hidden" name="id" value="${e(offer.id)}"><button class="quiet small">${e(o.remove)}<span class="sr">: ${e(words.title)}</span></button></form>` : ""}</li>`;
+          // Each fact on a line of its own (.when is a block), not run together with middle dots.
+          return `<li><span>${e(words.title)}<span class="when">${e(dates(offer))}</span>${siteLocales.length > 1 ? `<span class="when">${e(o.shownIn(languages))}</span>` : ""}${google?.posted.includes(offer.id) ? `<span class="when">${e(g.onGoogle)}</span>` : ""}</span>${canPublish ? `<form method="post" action="/app/offers/remove" data-slow><input type="hidden" name="id" value="${e(offer.id)}"><button class="quiet small">${e(o.remove)}<span class="sr">: ${e(words.title)}</span></button></form>` : ""}</li>`;
         })
         .join("")}</ul>`
     : `<p class="lead">${e(o.none)}</p>`;
@@ -185,9 +206,8 @@ export function offersPage(input: OffersPageInput): string {
   if (input.preview) {
     const own = { title: form.title, ...(form.text ? { text: form.text } : {}), ...(form.photo ? { alt: form.description } : {}) };
     const others = siteLocales.filter((entry) => entry !== form.language);
-    step = `<h2>${e(o.previewTitle)}</h2>
-<p class="lead">${e(o.previewLead)}</p>
-<section class="card" lang="${form.language}"><p class="hint">${e(o.yourText)} (${e(o.languages[form.language])})</p>${offerCard(own, dates(form), form.photo)}</section>
+    // Its own step: the heading names it, the way back to the form is at the top, and the one action is the last thing on the page.
+    step = `<section class="card" lang="${form.language}"><p class="hint">${e(o.yourText)} (${e(o.languages[form.language])})</p>${offerCard(own, dates(form), form.photo)}</section>
 ${others
   .map((entry) => {
     const translated = form.translations[entry];
@@ -199,46 +219,60 @@ ${others
 <form method="post" action="/app/offers/publish" data-slow>${hidden(form)}
 ${google ? `<label class="check"><input type="checkbox" name="google" value="1"> ${e(g.postTick)}</label><p class="hint">${e(g.postHint)}</p>` : ""}
 <p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
-<button${canPublish ? "" : " disabled"}>${e(w.publish)}</button>
 <p class="hint">${e(w.publishHint)}</p>
-</form>
-<form method="post" action="/app/offers/edit">${hidden({ ...form, translations: {} })}<button class="quiet">${e(o.edit)}</button></form>`;
+<button${canPublish ? "" : " disabled"}>${e(o.looksGood)}</button>
+</form>`;
   } else if (current.length >= MAX_OFFERS) {
     step = `<h2>${e(o.newOffer)}</h2><div class="note" role="status">${e(o.full)}</div>`;
   } else {
     const multi = siteLocales.some((entry) => entry !== form.language);
-    const titleProblem = problems.some((entry) => entry.code.startsWith("title") || entry.code === "characters" || entry.code === "shape");
-    const dateProblem = problems.some((entry) => ["date", "dates_order", "ended", "too_far", "too_long"].includes(entry.code));
+    // The mistake is said beside the field it is about (NN/g: next to its source), not under the whole form.
+    const first = problems[0]?.code;
+    const where = !first ? null : first === "title_missing" || first === "title_long" ? "title" : first === "text_long" ? "text" : ["date", "dates_order", "ended", "too_far", "too_long"].includes(first) ? "dates" : first === "alt_missing" || first === "alt_long" ? "photo" : "form";
+    const said = (here: typeof where) => (problem && where === here ? `<p class="problem" id="offer-problem" role="alert">${e(problem)}</p>` : "");
+    const invalid = (here: typeof where) => (problem && where === here ? ' aria-invalid="true"' : "");
+    const described = (here: typeof where, hint: string) => {
+      const ids = [hint, problem && where === here ? "offer-problem" : ""].filter(Boolean).join(" ");
+      return ids ? ` aria-describedby="${ids}"` : "";
+    };
     step = `<h2>${e(o.newOffer)}</h2>
 <form method="post" action="/app/offers/preview" enctype="multipart/form-data" novalidate>
 <input type="hidden" name="id" value="${e(form.id)}"><input type="hidden" name="language" value="${form.language}">
 ${multi ? `<p class="lead">${e(o.writeIn(o.languages[form.language]))}</p>` : ""}
 <label for="offer-title">${e(o.offerTitle)}</label>
-<input id="offer-title" name="title" type="text" maxlength="${MAX_OFFER_TITLE}" required value="${e(form.title)}" aria-describedby="offer-title-hint${problem ? " offer-problem" : ""}"${titleProblem ? ' aria-invalid="true"' : ""}>
+<input id="offer-title" name="title" type="text" maxlength="${MAX_OFFER_TITLE}" required value="${e(form.title)}"${described("title", "offer-title-hint")}${invalid("title")}>
 <p class="hint" id="offer-title-hint">${e(o.offerTitleHint)}</p>
+${said("title")}
 <label for="offer-text">${e(o.offerText)}</label>
-<textarea id="offer-text" name="text" rows="4" maxlength="${MAX_OFFER_TEXT}" aria-describedby="offer-text-hint">${e(form.text)}</textarea>
+<textarea id="offer-text" name="text" rows="4" maxlength="${MAX_OFFER_TEXT}"${described("text", "offer-text-hint")}${invalid("text")}>${e(form.text)}</textarea>
 <p class="hint" id="offer-text-hint">${e(o.offerTextHint)}</p>
-<div class="times"><div><label for="offer-from">${e(o.from)}</label><input id="offer-from" name="from" type="date" value="${e(form.from)}"${dateProblem ? ' aria-invalid="true" aria-describedby="offer-problem"' : ""}></div><div><label for="offer-to">${e(o.to)}</label><input id="offer-to" name="to" type="date" value="${e(form.to)}"${dateProblem ? ' aria-invalid="true" aria-describedby="offer-problem"' : ""}></div></div>
+${said("text")}
+<div class="times"><div><label for="offer-from">${e(o.from)}</label><input id="offer-from" name="from" type="date" value="${e(form.from)}"${described("dates", "")}${invalid("dates")}></div><div><label for="offer-to">${e(o.to)}</label><input id="offer-to" name="to" type="date" value="${e(form.to)}"${described("dates", "")}${invalid("dates")}></div></div>
+${said("dates")}
 <fieldset${input.photoProblem ? ' aria-describedby="photo-problem"' : ""}>
 <legend>${e(o.photo)}</legend>
 ${form.photo ? `<input type="hidden" name="photo" value="${e(form.photo)}"><img class="photo" src="/app/photo/${e(form.photo)}" alt="${e(o.photoAlt(form.description))}">` : `<label for="offer-photo" class="sr">${e(o.photo)}</label><input id="offer-photo" name="file" type="file" accept="image/jpeg,image/png,image/webp" data-photo aria-describedby="offer-photo-hint">
 <p class="hint" id="offer-photo-hint">${e(o.photoHint)}</p>`}
 <label for="offer-description">${e(o.photoDescription)}</label>
-<input id="offer-description" name="description" type="text" maxlength="${MAX_PHOTO_DESCRIPTION}" value="${e(form.description)}" aria-describedby="offer-description-hint">
+<input id="offer-description" name="description" type="text" maxlength="${MAX_PHOTO_DESCRIPTION}" value="${e(form.description)}"${described("photo", "offer-description-hint")}${invalid("photo")}>
 <p class="hint" id="offer-description-hint">${e(o.photoDescriptionHint)}</p>
+${said("photo")}
 ${form.photo ? "" : `<label class="check"><input type="checkbox" name="consent" value="1"> ${e(o.photoConsent)}</label>`}
 ${input.photoProblem ? `<p class="problem" id="photo-problem" role="alert">${e(input.photoProblem)}</p>` : ""}
+${form.photo ? "" : `<p class="problem" id="photo-needs" role="alert" hidden data-description="${e(o.problems.alt_missing)}" data-consent="${e(o.needConsent)}"></p>`}
 </fieldset>
-${problem ? `<p class="problem" id="offer-problem" role="alert">${e(problem)}</p>` : ""}
+${said("form")}
 ${multi ? `<p class="hint">${e(o.aiNote)}</p>` : ""}
 <button${canPublish ? "" : " disabled"}>${e(multi ? o.preview : o.previewTitle)}</button>
-</form>`;
+</form>
+${form.photo ? "" : `<script nonce="${input.nonce}">${PHOTO_CHECK_SCRIPT}</script>`}`;
   }
 
-  const body = `${backLink(w.back)}
-<h1>${e(o.title)}</h1>
-<p class="lead">${e(o.lead)}</p>
+  // On the preview the way back is to the form, with everything typed; the link to Home would leave it behind.
+  const top = input.preview ? `<form method="post" action="/app/offers/edit" class="step-back">${hidden({ ...form, translations: {} })}<button class="back">${CHEVRON_LEFT}${e(o.edit)}</button></form>` : backLink(w.back);
+  const body = `${top}
+<h1>${e(input.preview ? o.previewTitle : o.title)}</h1>
+<p class="lead">${e(input.preview ? o.previewLead : o.lead)}</p>
 ${input.done ? `<div class="note good" role="status"><strong>${e(input.done === "removed" ? o.removed : o.published)}</strong></div>` : ""}
 ${googleNote}
 ${share}
@@ -246,5 +280,5 @@ ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.
 ${refused ? `<div class="note bad" role="alert"><strong>${e(refused)}</strong></div>` : ""}
 ${input.preview ? "" : `<h2 id="current">${e(o.current)}</h2>${list}`}
 ${step}`;
-  return shell({ locale, nonce: input.nonce, title: o.title, body, path: "/app/offers", signedIn: state.user.email });
+  return shell({ locale, nonce: input.nonce, title: input.preview ? o.previewTitle : o.title, body, path: "/app/offers", signedIn: state.user.email });
 }
