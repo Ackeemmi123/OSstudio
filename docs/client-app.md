@@ -859,6 +859,16 @@ browser gets), `redteam-part3.test.ts` (part 3 attacked by its builder), and
 clients kept apart, owner only, the limits, the log, anonymising, and the
 whole way through the request handler).
 
+### The app's look (3 December)
+
+The screens follow one design plan, made with the owner's frontend-design guide. Only the client app's own screens use it; Studio OS's interface is not changed.
+- **Who and what for:** a café or shop owner on the phone at the counter, making today's reality true on the site in under a minute.
+- **The one bold thing:** the door sign on Home. Today's state is large on a filled block, pine when open and ink when closed. It is never red, because a closed Monday is normal.
+- **Everything else is quiet:** white paper, hairlines between the menu rows instead of three heavy buttons, and one filled button (pine) per screen.
+- **Type:** the system's rounded face (`ui-rounded`, SF Pro Rounded on iPhone), with nothing downloaded, and tabular numbers.
+- **No template tells:** no metadata joined with a middle dot on Home, and a drawn chevron instead of an arrow in the back link.
+- **Left as it is:** the data lines in lunch, products and reviews keep their "·", which the tests read.
+
 ### What is left of part 3
 
 1. **Google has never been on the other end.** See the list above.

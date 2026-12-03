@@ -11,7 +11,7 @@
 import { datesText } from "@/lib/client-app/hours";
 import { MAX_OFFERS, MAX_OFFER_TEXT, MAX_OFFER_TITLE, MAX_PHOTO_DESCRIPTION, checkOffers, withoutEndedOffers, type ClientOffer, type ContentLocale, type ContentProblem, type OfferWords as OfferTexts } from "@/lib/client-app/offers";
 import type { ClientAppState } from "./contract";
-import { escapeHtml as e, refusal, shell } from "./pages";
+import { backLink, escapeHtml as e, refusal, shell } from "./pages";
 import type { GoogleStatus } from "./google";
 import { googleRefusal } from "./google-pages";
 import type { Translated } from "./translate";
@@ -236,7 +236,7 @@ ${multi ? `<p class="hint">${e(o.aiNote)}</p>` : ""}
 </form>`;
   }
 
-  const body = `<p><a class="tap" href="/app">← ${e(w.back)}</a></p>
+  const body = `${backLink(w.back)}
 <h1>${e(o.title)}</h1>
 <p class="lead">${e(o.lead)}</p>
 ${input.done ? `<div class="note good" role="status"><strong>${e(input.done === "removed" ? o.removed : o.published)}</strong></div>` : ""}

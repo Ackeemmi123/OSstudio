@@ -13,7 +13,7 @@ import { DIET_MARKS, DIET_MEANINGS, MAX_DISH_NAME, checkLunch, dishLine, dishNam
 import { isDate } from "@/lib/client-app/hours";
 import type { ContentLocale } from "@/lib/client-app/offers";
 import type { ClientAppState } from "./contract";
-import { escapeHtml as e, refusal, shell } from "./pages";
+import { backLink, escapeHtml as e, refusal, shell } from "./pages";
 import type { Translated } from "./translate";
 import { LUNCH_WORDS } from "./words-lunch";
 import { OFFER_WORDS } from "./words-offers";
@@ -264,7 +264,7 @@ ${others.length ? `<p class="hint">${e(l.aiNote)}</p>` : ""}
 </form>`;
   }
 
-  const body = `<p><a class="tap" href="/app">← ${e(w.back)}</a></p>
+  const body = `${backLink(w.back)}
 <h1>${e(l.title)}</h1>
 <p class="lead">${e(l.lead)}</p>
 ${input.done ? `<div class="note good" role="status"><strong>${e(input.done === "removed" ? l.removed : l.published)}</strong></div>` : ""}

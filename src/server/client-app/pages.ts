@@ -10,6 +10,7 @@
  * limits. Axivo's colours (docs/brand.md).
  */
 import { DAYS, drawnHours, hoursOn, rangeText, type ClientHours, type Day, type HoursProblem } from "@/lib/client-app/hours";
+import { lunchDayLabel } from "@/lib/client-app/lunch";
 import type { ClientAppState } from "./contract";
 import type { GoogleStatus } from "./google";
 import { googleHomeCard, googleRefusal } from "./google-pages";
@@ -71,19 +72,20 @@ export function hoursFromForm(form: HoursForm): unknown {
 }
 
 const STYLES = `
-:root{--cloud:#f7f9fc;--ice:#e9eef8;--soft:#c9d9f0;--ink:#151922;--muted:#454d5e;--line:#aebbd4;--good:#1c6b40;--bad:#a61e14;--white:#fff}
+/* The client app's own look (proof/out/kundapp-plan-2026-12-02/designplan-app.md): white paper, pine for the one action, ink for text, and the door sign on Home as the one bold thing. */
+:root{--paper:#fff;--stone:#ecefea;--pine:#1e5a44;--ink:#14302a;--muted:#4e5c56;--alert:#9e2a1e;--line:#c5cec8;--good:var(--pine);--bad:var(--alert);--white:#fff;--cloud:var(--paper);--ice:var(--stone);--soft:var(--line)}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--cloud);color:var(--ink);font:1.0625rem/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:1.0625rem/1.5 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:34rem;margin:0 auto;padding:1.25rem 1rem 4rem}
 header.top{max-width:34rem;margin:0 auto;padding:1rem 1rem 0;display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .mark{display:flex;align-items:center;gap:.6rem;font-weight:600;color:var(--ink);text-decoration:none;min-height:3rem}
 .mark svg{width:2rem;height:2rem;flex:none}
-h1{font-size:1.6rem;line-height:1.2;margin:1rem 0 .5rem;font-weight:650;letter-spacing:-.01em}
-h2{font-size:1.15rem;margin:2rem 0 .5rem;font-weight:650}
+h1{font-size:1.75rem;line-height:1.15;margin:1rem 0 .5rem;font-weight:700;letter-spacing:-.01em}
+h2{font-size:1.3rem;line-height:1.25;margin:2.25rem 0 .5rem;font-weight:700}
 p{margin:.5rem 0}
 .lead{color:var(--muted)}
-.card{background:var(--white);border:1px solid var(--soft);border-radius:1rem;padding:1rem;margin:1rem 0}
+.card{background:var(--stone);border-radius:.9rem;padding:1rem;margin:1rem 0}
 .status{display:flex;gap:.75rem;align-items:flex-start}
 .dot{width:.9rem;height:.9rem;border-radius:50%;background:var(--good);margin-top:.4rem;flex:none}
 .dot.off{background:var(--line)}
@@ -96,24 +98,24 @@ textarea{min-height:6rem;resize:vertical}
 img.photo{display:block;max-width:100%;height:auto;border-radius:.6rem;margin:.5rem 0}
 .buttons{display:grid;gap:.75rem;margin:1rem 0}.buttons .button{margin:0}
 input.code{font-size:1.6rem;letter-spacing:.3em;text-align:center}
-input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-button,.button{display:flex;align-items:center;justify-content:center;width:100%;min-height:3rem;padding:.6rem 1rem;font:inherit;font-weight:650;color:var(--cloud);background:var(--ink);border:2px solid var(--ink);border-radius:.75rem;text-decoration:none;cursor:pointer;margin:.75rem 0 0}
-button.quiet,.button.quiet{background:transparent;color:var(--ink);border-color:var(--line)}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--pine);outline-offset:3px}
+button,.button{display:flex;align-items:center;justify-content:center;width:100%;min-height:3.25rem;padding:.6rem 1rem;font:inherit;font-weight:700;color:var(--paper);background:var(--pine);border:2px solid var(--pine);border-radius:.75rem;text-decoration:none;cursor:pointer;margin:.75rem 0 0}
+button.quiet,.button.quiet{background:transparent;color:var(--ink);border-color:var(--line);font-weight:600}
 button.small{width:auto;min-height:2.75rem;min-width:2.75rem;margin:0}
 .button.main{min-height:4.5rem;font-size:1.25rem}
 button[disabled]{opacity:.6;cursor:progress}
 .hint{color:var(--muted);font-size:.95rem;margin:.25rem 0 0}
-.note{border-radius:.75rem;padding:.75rem 1rem;margin:1rem 0;border:2px solid var(--soft);background:var(--ice)}
-.note.good{border-color:var(--good);background:#eef7f1}
-.note.bad{border-color:var(--bad);background:#fdf1f0}
+.note{border-radius:.75rem;padding:.75rem 1rem;margin:1rem 0;border:0;border-left:.3rem solid var(--muted);background:var(--stone)}
+.note.good{border-left-color:var(--pine);background:#e6f0eb}
+.note.bad{border-left-color:var(--alert);background:#f8ebe9}
 .note strong{display:block}
 .problem{color:var(--bad);font-weight:600;margin:.4rem 0 0}
 .problem::before{content:"! ";font-weight:800}
-fieldset{border:1px solid var(--soft);border-radius:1rem;background:var(--white);padding:.75rem 1rem 1rem;margin:.75rem 0;min-width:0}
-legend{font-weight:650;padding:0 .4rem;font-size:1.05rem}
+fieldset{border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;padding:.75rem 0 1rem;margin:.75rem 0;min-width:0}
+legend{font-weight:700;padding:.75rem 0 0;font-size:1.1rem;float:left;width:100%}legend+*{clear:both}
 .check{display:flex;align-items:center;gap:.75rem;min-height:3rem;font-weight:500;margin:0}
-.check input{width:1.6rem;height:1.6rem;flex:none;accent-color:var(--ink)}
-.times{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.check input{width:1.6rem;height:1.6rem;flex:none;accent-color:var(--pine)}
+.times{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.75rem}.times>*{min-width:0}.times input{min-width:0}
 .times label{margin-top:.25rem}
 ul.plain{list-style:none;padding:0;margin:0}
 ul.plain li{padding:.75rem 0;border-top:1px solid var(--soft);display:flex;justify-content:space-between;align-items:center;gap:1rem}
@@ -129,10 +131,34 @@ footer.end form{display:inline}
 footer.end form.langs{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0}
 .langs button{width:auto;min-height:2.75rem;margin:0;padding:.4rem .9rem;font-weight:500}
 .row{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center}
+.back{display:inline-flex;align-items:center;gap:.35rem;min-height:2.75rem;font-weight:600;text-decoration:none}.back svg{width:1.1rem;height:1.1rem}
+.sign{border-radius:1rem;padding:1.1rem 1.25rem 1.25rem;margin:1rem 0 .75rem;color:var(--paper);background:var(--ink)}
+.sign.open{background:var(--pine)}
+.sign.unknown{background:var(--stone);color:var(--ink)}
+.sign h2{margin:0;font-size:1rem;font-weight:600;opacity:.92}
+.sign .now{margin:.15rem 0 0;font-size:2.5rem;line-height:1.05;font-weight:700;letter-spacing:-.015em}
+.week-card{background:var(--stone);border-radius:.9rem;padding:.75rem 1.25rem;margin:0 0 1.5rem}
+.week-card dl.week{margin:0}
+.site{display:flex;gap:.75rem;align-items:flex-start;margin:1.25rem 0 0}
+.site p{margin:0}
+nav.menu{margin:1.75rem 0 0;border-top:1px solid var(--line)}
+nav.menu a{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:3.5rem;padding:.5rem 0;border-bottom:1px solid var(--line);font-size:1.15rem;font-weight:700;text-decoration:none;color:var(--ink)}
+nav.menu a svg{width:1.25rem;height:1.25rem;flex:none;color:var(--muted)}
+nav.menu a:active{background:var(--stone)}
 [hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:no-preference){button,.button{transition:background-color .15s}}
 `;
+
+/** Chevrons for the back link and the menu rows: drawn, not typed, so no arrow sits in the words. */
+const CHEVRON = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+export const CHEVRON_LEFT = CHEVRON("M15 5l-7 7 7 7");
+export const CHEVRON_RIGHT = CHEVRON("M9 5l7 7-7 7");
+
+/** The link back to Home at the top of every screen. */
+export function backLink(back: string): string {
+  return `<p><a class="back" href="/app">${CHEVRON_LEFT}${escapeHtml(back)}</a></p>`;
+}
 
 const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="28" fill="#151922"/><g fill="none" stroke-width="13.6" stroke-linecap="round"><path d="M31.4 25.8a25.02 25.02 0 0 1 0 48.4" stroke="#F7F9FC"/><path d="M68.6 25.8a25.02 25.02 0 0 0 0 48.4" stroke="#879DC7"/></g></svg>`;
 
@@ -207,7 +233,7 @@ export function shell({ locale, nonce, title, body, path, signedIn }: Shell): st
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#f7f9fc">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${e(w.appName)}">
@@ -304,25 +330,24 @@ ${googleNote}
 ${input.done === "published" && !sendsToGoogle ? `<div class="note"><strong>${e(w.googleTitle)}</strong>${e(w.googleText)} <a class="tap" href="https://business.google.com/" rel="noopener noreferrer" target="_blank">${e(w.googleLink)}</a></div>` : ""}
 ${refused ? `<div class="note bad" role="alert"><strong>${e(refused)}</strong></div>` : ""}
 ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.publishingOff)}</strong></div>` : ""}
-<section class="card" aria-label="${e(state.client)}">
-<div class="status"><span class="dot${state.site ? "" : " off"}" aria-hidden="true"></span><div>
-<p class="big">${e(state.site ? w.siteUp : w.siteNotPublished)}</p>
-<p class="lead">${e(state.client)}${state.site ? ` · <a class="tap" href="${e(state.site.url)}" rel="noopener noreferrer" target="_blank">${e(w.openSite)}</a>` : ""}</p>
-</div></div>
+<section class="sign ${todays === undefined ? "unknown" : todays ? "open" : "closed"}" aria-labelledby="today">
+<h2 id="today"><span class="sr">${e(w.today)}: </span>${e(lunchDayLabel(today, locale))}</h2>
+${todays !== undefined ? `<p class="now">${e(todays ? w.openToday(rangeText(todays, locale)) : w.closedToday)}</p>` : `<p class="now">${e(w.today)}</p>`}
 </section>
-<section class="card" aria-labelledby="today">
-<h2 id="today" style="margin-top:0">${e(w.today)}</h2>
-${todays !== undefined ? `<p class="big">${e(todays ? w.openToday(rangeText(todays, locale)) : w.closedToday)}</p>` : ""}
+<div class="week-card">
 ${week ? `<dl class="week">${week.lines.map((line) => `<dt>${e(line.days)}</dt><dd>${e(line.time)}</dd>`).join("")}</dl>${week.notices.map((notice) => `<p>${e(notice)}</p>`).join("")}` : `${specHours ? `<p>${e(specHours).replace(/\n/g, "<br>")}</p>` : ""}<p class="hint">${e(w.hoursFromSite)}</p>`}
-</section>
-<nav class="buttons" aria-label="${e(state.client)}"><a class="button main" href="/app/hours">${e(w.hoursButton)}</a><a class="button main" href="/app/offers">${e(o.button)}</a>${state.site?.industry === "cafe_restaurant" || state.lunch ? `<a class="button main" href="/app/lunch">${e(LUNCH_WORDS[locale].button)}</a>` : ""}${state.site?.products?.length ? `<a class="button main" href="/app/products">${e(PRODUCT_WORDS[locale].button)}</a>` : ""}</nav>
+</div>
+<div class="site"><span class="dot${state.site ? "" : " off"}" aria-hidden="true"></span><div>
+<p class="big">${e(state.site ? w.siteUp : w.siteNotPublished)}</p>
+${state.site ? `<p><a class="tap" href="${e(state.site.url)}" rel="noopener noreferrer" target="_blank">${e(w.openSite)}</a></p>` : ""}
+</div></div>
+<nav class="menu" aria-label="${e(state.client)}"><a href="/app/hours">${e(w.hoursButton)}${CHEVRON_RIGHT}</a><a href="/app/offers">${e(o.button)}${CHEVRON_RIGHT}</a>${state.site?.industry === "cafe_restaurant" || state.lunch ? `<a href="/app/lunch">${e(LUNCH_WORDS[locale].button)}${CHEVRON_RIGHT}</a>` : ""}${state.site?.products?.length ? `<a href="/app/products">${e(PRODUCT_WORDS[locale].button)}${CHEVRON_RIGHT}</a>` : ""}${state.user.role === "owner" ? `<a href="/app/people">${e(w.people)}${CHEVRON_RIGHT}</a>` : ""}</nav>
 ${google ? googleHomeCard({ locale, status: google, role: state.user.role, hasHours: Boolean(state.hours) }) : ""}
 <h2 id="recent">${e(w.recent)}</h2>
 ${state.changes.length ? `<ul class="plain" aria-labelledby="recent">${state.changes
-    .map((change, i, all) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}${change.by ? ` · ${e(change.by)}` : ""}</span></span>${i === all.findIndex((entry) => entry.kind !== "refresh") && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)
+    .map((change, i, all) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}</span>${change.by ? `<span class="when">${e(change.by)}</span>` : ""}</span>${i === all.findIndex((entry) => entry.kind !== "refresh") && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)
     .join("")}</ul>` : `<p class="lead">${e(w.noChanges)}</p>`}
 <p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
-${state.user.role === "owner" ? `<a class="button quiet" href="/app/people">${e(w.people)}</a>` : ""}
 ${input.iPhone ? `<div class="note" id="home-screen"><strong>${e(w.homeScreenTitle)}</strong>${e(w.homeScreenText)}</div>` : ""}
 <p class="lead">${e(w.help(state.studio))}${state.studioEmail ? ` <a class="tap" href="mailto:${e(state.studioEmail)}">${e(state.studioEmail)}</a>` : ""}</p>`;
   return shell({ locale, nonce: input.nonce, title: state.client, body, path: "/app", signedIn: state.user.email });
@@ -368,7 +393,7 @@ ${problem ? `<p class="problem" id="${day}_problem" role="alert">${e(problem)}</
   }).join("");
   const rows = form.exceptions.map((row, i) => exceptionRow(w, i, row, problemText(w, problems, { exception: i }), w.exception(i + 1))).join("");
   const next = form.exceptions.length;
-  const body = `<p><a class="tap" href="/app">← ${e(w.back)}</a></p>
+  const body = `${backLink(w.back)}
 <h1>${e(w.hoursTitle)}</h1>
 <p class="lead">${e(w.hoursLead)}</p>
 ${input.unread ? `<div class="note" role="status">${e(w.hoursStart)}</div>` : ""}
@@ -398,7 +423,7 @@ export function peoplePage(input: { locale: AppLocale; nonce: string; state: Cli
   const { locale, state } = input;
   const w = WORDS[locale];
   const problem = input.problem === "email" ? w.notAnEmail : input.problem === "taken" ? w.emailTaken : input.problem === "limit" ? w.tooManyInvites : "";
-  const body = `<p><a class="tap" href="/app">← ${e(w.back)}</a></p>
+  const body = `${backLink(w.back)}
 <h1>${e(w.peopleTitle)}</h1>
 <p class="lead">${e(w.peopleLead)}</p>
 ${input.done === "invited" ? `<div class="note good" role="status"><strong>${e(w.invited(input.invited ?? state.staff?.email ?? ""))}</strong></div>` : ""}

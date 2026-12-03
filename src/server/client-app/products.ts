@@ -12,7 +12,7 @@ import { shopReadFrom, type ShopRead } from "@/lib/client-app/shopify";
 import { eurosText } from "@/lib/site-spec/shop";
 import type { ClientAppState } from "./contract";
 import { writingLanguage } from "./offers";
-import { escapeHtml as e, refusal, shell } from "./pages";
+import { backLink, escapeHtml as e, refusal, shell } from "./pages";
 import type { Translated } from "./translate";
 import { OFFER_WORDS } from "./words-offers";
 import { PRODUCT_WORDS } from "./words-products";
@@ -251,7 +251,7 @@ ${multi ? `<p class="hint">${e(o.aiNote)}</p>` : ""}
   const shopLine = site?.shop
     ? `<p class="hint">${e(p.fromShop)} ${usable ? e(p.readAt(READ_TIME[locale].format(new Date(usable.readAt)))) : e(p.notRead)}</p>`
     : "";
-  const body = `<p><a class="tap" href="/app">← ${e(w.back)}</a></p>
+  const body = `${backLink(w.back)}
 <h1>${e(p.title)}</h1>
 <p class="lead">${e(p.lead)}</p>
 ${done ? `<div class="note good" role="status"><strong>${e(done)}</strong></div>` : ""}

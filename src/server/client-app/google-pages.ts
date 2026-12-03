@@ -7,7 +7,7 @@
 import type { GoogleLocation, GoogleReviews } from "@/lib/client-app/google";
 import type { ClientAppState } from "./contract";
 import type { GoogleRefusal, GoogleStatus } from "./google";
-import { escapeHtml as e, shell } from "./pages";
+import { backLink, escapeHtml as e, shell } from "./pages";
 import { GOOGLE_WORDS, type GoogleWords } from "./words-google";
 import { WORDS, type AppLocale } from "./words";
 
@@ -97,7 +97,7 @@ export function googlePage(input: GooglePageInput): string {
     step = `<section class="card"><p class="big">${e(g.connectedTo(status.location.title))}</p><p class="lead">${e(g.connectedBy)}</p>${hoursStatus(locale, status, Boolean(state.hours))}<p><a class="tap" href="/app/reviews">${e(g.reviews)}</a></p></section>${disconnectForm}`;
   }
 
-  const body = `<p><a class="tap" href="/app">← ${e(w.back)}</a></p>
+  const body = `${backLink(w.back)}
 <h1>${e(g.title)}</h1>
 <p class="lead">${e(g.lead)}</p>
 ${done ? `<div class="note good" role="status"><strong>${e(done)}</strong></div>` : ""}
@@ -123,7 +123,7 @@ export function reviewsPage(input: { locale: AppLocale; nonce: string; state: Cl
           .join("")}</ul>`
       : `${summary}<p class="lead">${e(g.noReviews)}</p>`;
   }
-  const body = `<p><a class="tap" href="/app">← ${e(w.back)}</a></p>
+  const body = `${backLink(w.back)}
 <h1>${e(g.reviewsTitle)}</h1>
 <p class="lead">${e(g.reviewsLead)}</p>
 ${list}
