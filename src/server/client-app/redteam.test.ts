@@ -119,7 +119,7 @@ async function app(method: string, path: string, ask: Ask = {}): Promise<Respons
   });
 }
 const session = `${SESSION_COOKIE}=${TOKEN}`;
-const POSTS = ["language", "code", "sign-in", "sign-out", "hours", "hours/closed-today", "offers/edit", "offers/preview", "offers/publish", "offers/remove", "products/sold-out", "products/back", "products/preview", "products/publish", "undo", "people/invite", "people/remove"];
+const POSTS = ["language", "code", "sign-in", "sign-out", "hours", "hours/closed-today", "hours/open-today", "offers/edit", "offers/preview", "offers/publish", "offers/remove", "products/sold-out", "products/back", "products/preview", "products/publish", "undo", "people/invite", "people/remove"];
 const GETS = ["", "hours", "offers", "products", "people", `photo/${PHOTO}`, "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 /* -------------------------------------------------------------------------- */

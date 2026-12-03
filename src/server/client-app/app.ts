@@ -231,6 +231,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   };
   const start = startingHours(state, today);
   const canCloseToday = Boolean(state.site) && state.publishingEnabled && hoursOn(start.hours, today) !== null && !start.unread;
+  // Today closed by a one-day exception of the client's own: the door sign offers to open again.
+  const canOpenToday = Boolean(state.site) && state.publishingEnabled && Boolean(state.hours?.exceptions.some((exception) => exception.from === today && exception.to === today && exception.hours === null));
   const hoursScreen = (formValues: HoursForm, outcome?: Extract<ClientPublishOutcome, { ok: false }>, status = 200) =>
     html(hoursPage({ locale, nonce, state, form: formValues, problems: outcome?.problems, refused: outcome && outcome.reason !== "invalid" ? outcome.reason : undefined, checks: outcome?.checks, unread: start.unread, canCloseToday }), nonce, status);
 
@@ -282,7 +284,7 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   if (request.method === "GET") {
     if (path === "") {
       const done = url.searchParams.get("done");
-      return html(homePage({ locale, nonce, state, today, google: await googleStatus(), googleDone: google ? (url.searchParams.get("google") ?? undefined) : undefined, done: done === "published" || done === "undone" ? done : undefined, refused: url.searchParams.get("refused") ?? undefined, iPhone: /iPhone|iPad|iPod/.test(request.headers.get("user-agent") ?? "") }), nonce);
+      return html(homePage({ locale, nonce, state, today, google: await googleStatus(), googleDone: google ? (url.searchParams.get("google") ?? undefined) : undefined, done: done === "published" || done === "undone" ? done : undefined, refused: url.searchParams.get("refused") ?? undefined, iPhone: /iPhone|iPad|iPod/.test(request.headers.get("user-agent") ?? ""), canCloseToday, canOpenToday }), nonce);
     }
     if (path === "hours") return hoursScreen(formFromHours(start.hours));
     if (path === "offers") {
@@ -352,6 +354,17 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     const exceptions = [...start.hours.exceptions.filter((exception) => !(exception.from === today && exception.to === today)), { from: today, to: today, hours: null }];
     const hours = { week: start.hours.week, exceptions };
     // A longer exception that covers today is the person's to sort out on the hours screen.
+    const checked = checkHours(hours, today);
+    if (!checked.ok) return hoursScreen(formFromHours(hours), { ok: false, reason: "invalid", problems: checked.problems }, 422);
+    const outcome = await publish({ kind: "hours", hours }, startedAt);
+    if (outcome.ok) await hoursToGoogle();
+    if (outcome.ok) return goTo("/app?done=published");
+    if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
+    return hoursScreen(formFromHours(hours), outcome, 409);
+  }
+  if (path === "hours/open-today") {
+    // Today's one-day closing taken away: the week's own hours hold again. A longer exception is the hours screen's.
+    const hours = { week: start.hours.week, exceptions: start.hours.exceptions.filter((exception) => !(exception.from === today && exception.to === today && exception.hours === null)) };
     const checked = checkHours(hours, today);
     if (!checked.ok) return hoursScreen(formFromHours(hours), { ok: false, reason: "invalid", problems: checked.problems }, 422);
     const outcome = await publish({ kind: "hours", hours }, startedAt);
