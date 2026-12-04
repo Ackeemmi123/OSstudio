@@ -223,6 +223,55 @@ export function parseDish(line: string): ParsedDish | null {
   return { name, ...(diets?.length ? { diets } : {}), ...(price !== undefined ? { price } : {}) };
 }
 
+/** Known marks at the end of a name, in any case: what `parseDish` leaves in the name when they are not in capitals ("l, g"). */
+const LOOSE_MARKS_AT_END = /^(.*?\S)[\s,]+\(?((?:veg|ve|vl|l|g|m)(?:[\s,/]+(?:veg|ve|vl|l|g|m))*)\)?[\s,.]*$/iu;
+
+/**
+ * Diet marks a dish's name still ends with because they were not written in
+ * capitals ("Broileripasta l, g"): the site would show them as part of the
+ * name and explain nothing. Null when there are none. A letter after a number
+ * is a weight ("Pihvi 200 g"), as in `parseDish`.
+ */
+export function unreadMarks(name: string): { name: string; marks: string } | null {
+  const found = LOOSE_MARKS_AT_END.exec(name);
+  if (!found || /\d$/.test(found[1]) || !found[1].replace(/[\s,]+$/, "")) return null;
+  return { name: found[1].replace(/[\s,]+$/, ""), marks: found[2] };
+}
+
+/** A day's text with every dish whose marks were not read written again with the marks in capitals: the one-tap fix for `unreadMarks`. Other lines stay as typed. */
+export function withMarksRead(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const dish = parseDish(line);
+      const unread = dish ? unreadMarks(dish.name) : null;
+      if (!dish || !unread) return line;
+      const read = parseDish(`${unread.name} ${unread.marks.toUpperCase()}`);
+      if (!read?.diets) return line;
+      const diets = DIET_MARKS.filter((mark) => read.diets!.includes(mark) || dish.diets?.includes(mark));
+      return dishLine({ words: { fi: read.name }, diets, ...(dish.price !== undefined ? { price: dish.price } : {}) }, "fi");
+    })
+    .join("\n");
+}
+
+/**
+ * One day's dishes with another day's added after them ("Kopioi maanantain
+ * ruoat"): each line of `from` that `to` does not have yet, in its order.
+ * Nothing typed is taken away, so a copy never loses a dish.
+ */
+export function withDishesFrom(to: string, from: string): string {
+  const have = new Set(to.split("\n").map((line) => line.trim()).filter(Boolean));
+  const added: string[] = [];
+  for (const line of from.split("\n").map((entry) => entry.trim())) {
+    if (!line || have.has(line)) continue;
+    have.add(line);
+    added.push(line);
+  }
+  if (!added.length) return to;
+  const kept = to.replace(/\s+$/, "");
+  return kept ? `${kept}\n${added.join("\n")}` : added.join("\n");
+}
+
 /** A dish as the client would write it on a line, so a stored lunch comes back into the form as it was typed. */
 export function dishLine(dish: LunchDish, language: Locale): string {
   return [dish.words[language] ?? "", dish.diets?.join(", ") ?? "", dish.price !== undefined ? priceText(dish.price, "fi") : ""].filter(Boolean).join(" ");

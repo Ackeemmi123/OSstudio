@@ -12,7 +12,9 @@
 import { DAYS, drawnHours, exceptionText, hoursOn, isDate, rangeText, type ClientHours, type Day, type HoursProblem } from "@/lib/client-app/hours";
 import { lunchDayLabel } from "@/lib/client-app/lunch";
 import type { ClientAppState } from "./contract";
+import { CONTENT_STYLES } from "./content-styles";
 import type { GoogleStatus } from "./google";
+import { menuStates } from "./home-menu";
 import { googleHomeCard, googleRefusal } from "./google-pages";
 import { GOOGLE_WORDS } from "./words-google";
 import { HOURS_WORDS } from "./words-hours";
@@ -348,7 +350,7 @@ export function shell({ locale, nonce, title, body, path, signedIn }: Shell): st
 <link rel="icon" href="/app/icon-192.png">
 <link rel="apple-touch-icon" href="/app/icon-192.png">
 <title>${e(title)} · ${e(w.appName)}</title>
-<style>${STYLES}</style>
+<style>${STYLES}${CONTENT_STYLES}</style>
 </head>
 <body>
 <header class="top"><a class="mark" href="/app">${MARK}<span>${e(w.appName)}</span></a></header>
@@ -376,7 +378,7 @@ export function actionBar(input: { label: string; disabled?: boolean; working?: 
 
 export function signInPage(input: { locale: AppLocale; nonce: string; email?: string; problem?: "email" | "limited" }): string {
   const w = WORDS[input.locale];
-  const problem = input.problem === "email" ? w.notAnEmail : input.problem === "limited" ? w.tooManyCodes : "";
+  const problem = input.problem === "email" ? (input.email ? w.notAnEmail : w.emailMissing) : input.problem === "limited" ? w.tooManyCodes : "";
   const body = `<h1>${e(w.signInTitle)}</h1>
 <p class="lead">${e(w.signInLead)}</p>
 <form method="post" action="/app/code" novalidate>
@@ -438,6 +440,10 @@ export function homePage(input: { locale: AppLocale; nonce: string; state: Clien
     return what.length !== 1 ? o.changedSite : what[0] === "offers" ? o.changedOffers : what[0] === "products" ? o.changedProducts : what[0] === "lunch" ? LUNCH_WORDS[locale].changedLunch : w.changed;
   };
   const done = input.done === "undone" ? w.undone : w.published;
+  // Each menu row says what is in it now, on a line of its own. The link's name is its text, so a screen reader hears
+  // the line as part of it, after a comma that is clipped from view but stays inline ("Aukioloajat, 2 poikkeusta").
+  const now = menuStates(state, today, locale);
+  const menuRow = (href: string, name: string, line: string) => `<a href="${href}"><span>${e(name)}<span class="menu-comma">,</span><span class="menu-state">${e(line)}</span></span>${CHEVRON_RIGHT}</a>`;
   // With Google connected the app sends the hours itself, so the reminder to do it by hand is not shown.
   const google = input.google ?? null;
   const sendsToGoogle = google !== null && google !== "soon" && google.connected && google.location !== null;
@@ -462,7 +468,7 @@ ${week ? `<dl class="week">${week.lines.map((line) => `<dt>${e(line.days)}</dt><
 <p class="big">${e(state.site ? w.siteUp : w.siteNotPublished)}</p>
 ${state.site ? `<p><a class="tap" href="${e(state.site.url)}" rel="noopener noreferrer" target="_blank">${e(w.openSite)}</a></p>` : ""}
 </div></div>
-<nav class="menu" aria-label="${e(state.client)}"><a href="/app/hours">${e(w.hoursButton)}${CHEVRON_RIGHT}</a><a href="/app/offers">${e(o.button)}${CHEVRON_RIGHT}</a>${state.site?.industry === "cafe_restaurant" || state.lunch ? `<a href="/app/lunch">${e(LUNCH_WORDS[locale].button)}${CHEVRON_RIGHT}</a>` : ""}${state.site?.products?.length ? `<a href="/app/products">${e(PRODUCT_WORDS[locale].button)}${CHEVRON_RIGHT}</a>` : ""}${state.user.role === "owner" ? `<a href="/app/people">${e(w.people)}${CHEVRON_RIGHT}</a>` : ""}</nav>
+<nav class="menu" aria-label="${e(state.client)}">${menuRow("/app/hours", w.hoursButton, now.hours)}${menuRow("/app/offers", o.button, now.offers)}${state.site?.industry === "cafe_restaurant" || state.lunch ? menuRow("/app/lunch", LUNCH_WORDS[locale].button, now.lunch) : ""}${state.site?.products?.length ? menuRow("/app/products", PRODUCT_WORDS[locale].button, now.products) : ""}${state.user.role === "owner" ? menuRow("/app/people", w.people, now.people) : ""}</nav>
 ${google ? googleHomeCard({ locale, status: google, role: state.user.role, hasHours: Boolean(state.hours) }) : ""}
 <h2 id="recent">${e(w.recent)}</h2>
 ${state.changes.length ? `<ul class="plain" aria-labelledby="recent">${state.changes
@@ -601,10 +607,10 @@ ${actionBar({ label: count ? h.publishCount(count) : h.publishChanges, disabled:
   return shell({ locale, nonce: input.nonce, title: w.hoursTitle, body, path: "/app/hours", signedIn: state.user.email });
 }
 
-export function peoplePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; done?: "invited" | "removed"; invited?: string; problem?: "email" | "taken" | "limit" }): string {
+export function peoplePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; done?: "invited" | "removed"; invited?: string; problem?: "email" | "taken" | "limit"; /** The address as typed, kept in the field when the invitation was not sent. */ email?: string }): string {
   const { locale, state } = input;
   const w = WORDS[locale];
-  const problem = input.problem === "email" ? w.notAnEmail : input.problem === "taken" ? w.emailTaken : input.problem === "limit" ? w.tooManyInvites : "";
+  const problem = input.problem === "email" ? (input.email ? w.notAnEmail : w.emailMissing) : input.problem === "taken" ? w.emailTaken : input.problem === "limit" ? w.tooManyInvites : "";
   const body = `${backLink(w.back)}
 <h1>${e(w.peopleTitle)}</h1>
 <p class="lead">${e(w.peopleLead)}</p>
@@ -613,9 +619,9 @@ ${input.done === "removed" ? `<div class="note good" role="status"><strong>${e(w
 ${state.staff
     ? `<section class="card"><p class="big">${e(w.staffNow(state.staff.email))}</p><form method="post" action="/app/people/remove"><button class="quiet">${e(w.removeStaff)}</button></form></section>`
     : `<p>${e(w.noStaff)}</p>
-<form method="post" action="/app/people/invite" novalidate data-bar>
+<form method="post" action="/app/people/invite" novalidate data-bar${input.email ? " data-changed" : ""}>
 <label for="staff">${e(w.staffEmail)}</label>
-<input id="staff" name="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" required${problem ? ' aria-invalid="true" aria-describedby="staff-problem"' : ""}>
+<input id="staff" name="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" required value="${e(input.email ?? "")}"${problem ? ' aria-invalid="true" aria-describedby="staff-problem"' : ""}>
 ${problem ? `<p class="problem" id="staff-problem" role="alert">${e(problem)}</p>` : ""}
 ${actionBar({ label: w.invite })}
 </form>`}`;
