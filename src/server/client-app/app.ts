@@ -17,6 +17,7 @@ import { withoutEndedOffers, withoutOldSoldOut, type ContentLocale } from "@/lib
 import { checkOffers } from "@/lib/client-app/offers";
 import type { ClientGoogle, GoogleStatus } from "./google";
 import { googlePage, reviewsPage } from "./google-pages";
+import { applyFix, copyMonday, readHoursForm, wasRead } from "./hours-form";
 import { APP_ICONS } from "./icons";
 import { hasLunch, lunchFormFrom, lunchFormFromState, lunchFormProblems, lunchFromForm, lunchPage, lunchTextsToTranslate, withTranslations } from "./lunch";
 import { emptyOfferForm, offerFormFrom, offerFormProblems, offerFromForm, offersPage, textsToTranslate, translationsFrom, writingLanguage, type OfferForm } from "./offers";
@@ -262,8 +263,13 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   const canCloseToday = Boolean(state.site) && state.publishingEnabled && !state.publishing && hoursOn(start.hours, today) !== null && !start.unread;
   // Today closed by a one-day exception of the client's own: the door sign offers to open again.
   const canOpenToday = Boolean(state.site) && state.publishingEnabled && !state.publishing && Boolean(state.hours?.exceptions.some((exception) => exception.from === today && exception.to === today && exception.hours === null));
-  const hoursScreen = (formValues: HoursForm, outcome?: Extract<ClientPublishOutcome, { ok: false }>, status = 200) =>
-    html(hoursPage({ locale, nonce, state, form: formValues, problems: outcome?.problems, refused: outcome && outcome.reason !== "invalid" ? outcome.reason : undefined, checks: outcome?.checks, unread: start.unread, canCloseToday }), nonce, status);
+  const hoursScreen = (formValues: HoursForm, outcome?: Extract<ClientPublishOutcome, { ok: false }>, status = 200, note?: "copied" | "fixed") =>
+    html(hoursPage({ locale, nonce, state, form: formValues, live: formFromHours(start.hours), problems: outcome?.problems, refused: outcome && outcome.reason !== "invalid" ? outcome.reason : undefined, checks: outcome?.checks, unread: start.unread, canCloseToday, note }), nonce, status);
+  /** The form back on the page with what the checks say of it now, and nothing published. */
+  const hoursAgain = (formValues: HoursForm, note?: "copied" | "fixed") => {
+    const checked = checkHours(hoursFromForm(formValues), today);
+    return checked.ok ? hoursScreen(formValues, undefined, 200, note) : hoursScreen(formValues, { ok: false, reason: "invalid", problems: checked.problems }, 422, note);
+  };
 
   // Google: nothing of it unless its switch is on. "soon": on, but the server has no Google client yet.
   const google = deps.google ?? null;
@@ -383,7 +389,15 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
 
   const startedAt = deps.now().getTime();
   if (path === "hours") {
-    const formValues = formFromRequest(form);
+    // Without the page's script, a one-tap fix and "Tue–Fri same as Monday" post the form: it comes back changed, and nothing is published.
+    if (field("fix")) {
+      const fixed = applyFix(form, field("fix"));
+      return hoursAgain(readHoursForm(formFromRequest(form)), fixed ? "fixed" : undefined);
+    }
+    const formValues = readHoursForm(formFromRequest(form));
+    if (field("do") === "copy_monday") return hoursAgain(copyMonday(formValues), "copied");
+    // A time typed otherwise than "07:00" ("7", "7.30", "7-15") was read: the page shows how before anything is published.
+    if (wasRead(formValues)) return hoursAgain(formValues);
     const outcome = await begin({ kind: "hours", hours: hoursFromForm(formValues) }, startedAt, { from: "hours" }, hoursToGoogle);
     if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));

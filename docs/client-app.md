@@ -30,16 +30,60 @@ visit follows the phone's language):
 | ------ | ------------- |
 | Sign-in | The e-mail address, then the six-digit code that was e-mailed. |
 | Home | "Your site is up", today's hours and the week, a big **Opening hours** button, the latest changes with **Undo** on the newest published one, and for the owner a link to People. While a publish runs: its three steps, small, under the door sign. On an iPhone: how to add the app to the Home Screen. |
-| Opening hours | One row per day (closed, or opens and closes), a **Closed today** button, exceptions with dates (closed or other hours, with a note for the client's own use), and **Publish**. |
+| Opening hours | One row per day: the day, a **Closed** switch and two time fields in quarter hours. **Tue–Fri same as Monday** under Monday. A **Closed today** button. Exceptions as a list in date order, each with **Remove** and its fields under **Change**; **Add an exception** with a first and last day, closed or other hours, and a note for the client's own use. **Publish the changes** in the bottom bar. |
 | Publishing (`/app/publish`) | Where every publish answers: three steps (Tarkistetaan, Rakennetaan, Verkossa), "you can leave this page", then "Verkossa klo 14.32" with the site, Undo and, after an hours change, "Remember Google too". See [The publish journey](#the-publish-journey). |
 | People (owner only) | Invite or remove the one staff member. |
 
 Every screen is a plain HTML form, so it works without scripts. One small
 script adds comfort only: it hides the times of a closed day, adds another
 exception row, says the change is being checked while Publish is answered,
-follows a running publish and keeps a sent publish form on the phone until
-it is live (`publish-script.ts`). The app has a web manifest and icons, so it
-can be put on the home screen.
+keeps the bottom bar's button off until something changed, does "same as
+Monday" and the one-tap fixes at once, follows a running publish and keeps a
+sent publish form on the phone until it is live (`publish-script.ts`). The app
+has a web manifest and icons, so it can be put on the home screen.
+
+**The bottom bar.** Every edit screen (opening hours, offers and lunch, both
+steps; a product's preview; inviting a colleague) has its one main action in
+a bar pinned to the bottom of the screen, white with a hairline on top, with
+the iPhone's safe area under it (`env(safe-area-inset-bottom)`). It names what
+happens ("Julkaise muutokset"; on the hours it counts the days and exceptions
+changed, "Julkaise 2 muutosta"). The page keeps room for it, and a field
+reached with the keyboard is scrolled clear of it. The button waits until
+something on the form changed; a form that comes back with the person's own
+changes, and a preview, do not wait. Without the script it is always on. On
+a touch screen the bar steps aside while a field has the keyboard (iOS moves
+fixed things about under the keyboard), and on a short screen (a phone on its
+side) it is part of the page. The products list has no bar: each product has
+its own actions. While a publish form is sent, the bar says the change is
+being checked ("Tarkistetaan muutosta…"); the answer is the status screen (see
+[The publish journey](#the-publish-journey)). Code: `actionBar` in `pages.ts`.
+
+**Typing times.** The time fields are the phone's own (`type="time"`,
+`step="900"`), which send "07:30". Where a field is plain text (a browser
+without time fields) or a form is posted by hand, the server reads times as
+people write them (`readTime` in `src/lib/client-app/hours.ts`): "7", "7.30",
+"7:30", "7,30", "730", "klo 7", "7 pm", and a whole day in one field, "7-15".
+Nothing read is published at once: the form comes back with the times as read
+("Luimme: 7–15") and is published with the next press. What is not clear is
+not guessed: "7.3" stays as typed, with 7.30 offered. `checkHours` stays
+strict.
+
+**One-tap fixes.** Under a mistake the page offers the likely fix as a
+button: a closing time before the opening on the afternoon clock ("Tarkoititko
+klo 15.00?"), a time with one minute digit, and an exception's dates the wrong
+way round. The script applies it at once; without it the button posts the
+form back fixed (`fix=tue_close=15:00`, only the form's own time and date
+fields, only whole times and dates), and nothing is published.
+
+**Same as Monday** copies Monday to Tuesday–Friday, not to the weekend: those
+are the days that most often differ, so copying them would undo the rows most
+likely to be right. The script hides it while Monday is closed. Without the
+script the button posts the form back with the days filled.
+
+An exception on the page carries the live one it started from
+(`ex_was_N`), so a form that comes back can say what changed, keeps one marked
+for removal ticked, and says "choose a date" when a live exception's first day
+was cleared, instead of quietly removing it.
 
 Accessibility (WCAG 2.1 AA is the aim): controls are at least 44 px, sizes are
 in `rem` so enlarged text works, every field has a label, a mistake is
@@ -374,8 +418,11 @@ address, a code that is not e-mailed twice), `src/lib/client-app/translation-mea
 addresses are a shop's), and cases in `src/server/publish/publish.test.ts`
 (a studio publish that a client's change crosses).
 
-- Unit (`npx vitest run`): `src/lib/client-app/hours.test.ts` (checks and
-  wording), `src/server/site-builds/client-hours.test.ts` (both designs),
+- Unit (`npx vitest run`): `src/lib/client-app/hours.test.ts` (checks,
+  wording, and times as people type them, a table of cases),
+  `src/server/client-app/hours-editor.test.ts` (the day rows, same as Monday,
+  times read and said back, the one-tap fixes, exceptions in date order, the
+  change count, and the bottom bar on every edit screen), `src/server/site-builds/client-hours.test.ts` (both designs),
   `src/server/client-app/publish.test.ts` (the order of a publish, every
   refusal, the hosting put back, and that one place calls the database's
   publish functions).

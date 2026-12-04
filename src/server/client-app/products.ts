@@ -12,7 +12,7 @@ import { shopReadFrom, type ShopRead } from "@/lib/client-app/shopify";
 import { eurosText } from "@/lib/site-spec/shop";
 import type { ClientAppState } from "./contract";
 import { writingLanguage } from "./offers";
-import { backLink, escapeHtml as e, refusal, shell } from "./pages";
+import { actionBar, backLink, escapeHtml as e, refusal, shell } from "./pages";
 import type { Translated } from "./translate";
 import { OFFER_WORDS } from "./words-offers";
 import { PRODUCT_WORDS } from "./words-products";
@@ -194,9 +194,8 @@ ${others
   })
   .join("")}
 <form method="post" action="/app/products/publish" data-slow>${hidden(form)}
-<p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
-<button${canPublish ? "" : " disabled"}>${e(w.publish)}</button>
 <p class="hint">${e(w.publishHint)}</p>
+${actionBar({ label: w.publish, disabled: !canPublish, working: w.publishing })}
 </form>
 <p><a class="tap" href="/app/products">${e(p.cancel)}</a></p>`;
   } else {
