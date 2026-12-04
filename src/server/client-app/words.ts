@@ -24,6 +24,14 @@ export interface Words {
   codeHint: string;
   signIn: string;
   newCode: string;
+  /** The new-code button while the last code's e-mail is under a minute old; "#" is the seconds left. */
+  newCodeWait: string;
+  /** Under the new-code button: where a code that seems not to come may be. */
+  noCode: string;
+  /** Said when the phone loses its connection: nothing can be published until it is back. */
+  offline: string;
+  /** The same on an edit screen, where the person may have typed something. */
+  offlineKept: string;
   wrongCode: string;
   tooManyCodes: string;
   /** Nothing was typed in an e-mail field. */
@@ -124,6 +132,10 @@ export const WORDS: Record<AppLocale, Words> = {
     codeHint: "Kuusi numeroa",
     signIn: "Kirjaudu",
     newCode: "Lähetä uusi koodi",
+    newCodeWait: "Voit pyytää uuden koodin # s kuluttua",
+    noCode: "Eikö koodia kuulu? Katso myös roskapostikansio.",
+    offline: "Ei verkkoyhteyttä. Voit julkaista, kun yhteys palaa.",
+    offlineKept: "Ei verkkoyhteyttä. Muutoksesi pysyvät tällä sivulla. Julkaise ne, kun yhteys palaa.",
     wrongCode: "Koodi ei ollut oikea tai se on vanhentunut. Tarkista koodi tai pyydä uusi.",
     tooManyCodes: "Koodeja on pyydetty liian monta. Yritä uudelleen tunnin kuluttua.",
     emailMissing: "Sähköpostiosoite puuttuu. Kirjoita se, esimerkiksi nimi@yritys.fi.",
@@ -237,6 +249,10 @@ export const WORDS: Record<AppLocale, Words> = {
     codeHint: "Sex siffror",
     signIn: "Logga in",
     newCode: "Skicka en ny kod",
+    newCodeWait: "Du kan be om en ny kod om # s",
+    noCode: "Har koden inte kommit? Titta också i skräpposten.",
+    offline: "Ingen nätanslutning. Du kan publicera när anslutningen är tillbaka.",
+    offlineKept: "Ingen nätanslutning. Dina ändringar finns kvar på sidan. Publicera dem när anslutningen är tillbaka.",
     wrongCode: "Koden var inte rätt, eller så är den för gammal. Kontrollera koden eller be om en ny.",
     tooManyCodes: "För många koder har begärts. Försök igen om en timme.",
     emailMissing: "E-postadressen saknas. Skriv den, till exempel namn@foretag.fi.",
@@ -350,6 +366,10 @@ export const WORDS: Record<AppLocale, Words> = {
     codeHint: "Six digits",
     signIn: "Sign in",
     newCode: "Send a new code",
+    newCodeWait: "You can ask for a new code in # s",
+    noCode: "No code yet? Check your spam folder too.",
+    offline: "No connection. You can publish when it is back.",
+    offlineKept: "No connection. Your changes stay on this page. Publish them when the connection is back.",
     wrongCode: "The code was not right, or it is too old. Check the code or ask for a new one.",
     tooManyCodes: "Too many codes have been asked for. Try again in an hour.",
     emailMissing: "The e-mail address is missing. Enter it, for example name@company.fi.",
