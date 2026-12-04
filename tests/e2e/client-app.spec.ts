@@ -107,8 +107,10 @@ test("a client changes Tuesday's hours on her phone, the site shows them in both
   await app.getByRole("link", { name: "Opening hours" }).click();
   await expect(app.locator("#tue_open")).toHaveValue("08:00");
   await expect(app.locator('input[name="sat_closed"]')).toBeChecked();
+  // The bottom bar waits for a change, then says how many there are (the page's script, in Chromium and in WebKit).
+  await expect(app.getByRole("button", { name: "Publish the changes" })).toBeDisabled();
   await app.locator("#tue_open").fill("09:00");
-  await app.getByRole("button", { name: "Publish", exact: true }).click();
+  await app.getByRole("button", { name: "Publish 1 change" }).click();
   await expect(app).toHaveURL(/\/app\?done=published$/, { timeout: 90_000 });
   await expect(app.getByText("Published. Your site shows the new opening hours.")).toBeVisible();
   await expect(app.getByText("Remember Google too")).toBeVisible();

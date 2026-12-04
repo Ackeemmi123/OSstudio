@@ -9,12 +9,14 @@
  * rem so enlarged text works, errors in words beside the field, no time
  * limits. Axivo's colours (docs/brand.md).
  */
-import { DAYS, drawnHours, hoursOn, rangeText, type ClientHours, type Day, type HoursProblem } from "@/lib/client-app/hours";
+import { DAYS, drawnHours, exceptionText, hoursOn, isDate, rangeText, type ClientHours, type Day, type HoursProblem } from "@/lib/client-app/hours";
 import { lunchDayLabel } from "@/lib/client-app/lunch";
 import type { ClientAppState } from "./contract";
 import type { GoogleStatus } from "./google";
 import { googleHomeCard, googleRefusal } from "./google-pages";
 import { GOOGLE_WORDS } from "./words-google";
+import { HOURS_WORDS } from "./words-hours";
+import { changeCount, exceptionChanged, exceptionProblem, fixText, rowFix, wasRead, type HoursFix } from "./hours-form";
 import { LUNCH_WORDS } from "./words-lunch";
 import { OFFER_WORDS } from "./words-offers";
 import { PRODUCT_WORDS } from "./words-products";
@@ -25,18 +27,25 @@ export function escapeHtml(value: string): string {
 }
 const e = escapeHtml;
 
-/** The opening-hours form as the person filled it in, kept as typed so a form with a mistake comes back unchanged. */
+/**
+ * The opening-hours form as the person filled it in, kept as typed so a form with a mistake comes back unchanged.
+ * `read`: a time typed otherwise than "07:00" was read (hours-form.ts). An exception's `was` names the live one it
+ * started from ("2026-12-24|2026-12-26"), so a form that comes back can say what changed; `remove` keeps one marked
+ * for removal on the page, ticked, until it is published.
+ */
 export interface HoursForm {
-  week: Record<Day, { closed: boolean; open: string; close: string }>;
-  exceptions: { from: string; to: string; kind: "closed" | "open"; open: string; close: string; note: string }[];
+  week: Record<Day, { closed: boolean; open: string; close: string; read?: boolean }>;
+  exceptions: { from: string; to: string; kind: "closed" | "open"; open: string; close: string; note: string; was?: string; remove?: boolean; read?: boolean }[];
 }
 
 export function formFromHours(hours: ClientHours): HoursForm {
   return {
     week: Object.fromEntries(DAYS.map((day) => [day, { closed: hours.week[day] === null, open: hours.week[day]?.open ?? "", close: hours.week[day]?.close ?? "" }])) as HoursForm["week"],
-    exceptions: hours.exceptions.map((exception) => ({ from: exception.from, to: exception.to === exception.from ? "" : exception.to, kind: exception.hours ? "open" : "closed", open: exception.hours?.open ?? "", close: exception.hours?.close ?? "", note: exception.note ?? "" })),
+    exceptions: hours.exceptions.map((exception) => ({ from: exception.from, to: exception.to === exception.from ? "" : exception.to, kind: exception.hours ? "open" : "closed", open: exception.hours?.open ?? "", close: exception.hours?.close ?? "", note: exception.note ?? "", was: `${exception.from}|${exception.to}` })),
   };
 }
+
+const WAS = /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}$/;
 
 /** How many exception rows a form may carry (the checks allow 20; a few more are read so the 21st is refused in words). */
 export const MAX_FORM_EXCEPTIONS = 24;
@@ -48,9 +57,13 @@ export function formFromRequest(form: FormData): HoursForm {
   };
   const exceptions: HoursForm["exceptions"] = [];
   for (let i = 0; i < MAX_FORM_EXCEPTIONS; i++) {
-    // A row without a first day is an empty row; a row marked for removal is left out.
-    if (!value(`ex_from_${i}`) || value(`ex_remove_${i}`)) continue;
-    exceptions.push({ from: value(`ex_from_${i}`), to: value(`ex_to_${i}`), kind: value(`ex_kind_${i}`) === "open" ? "open" : "closed", open: value(`ex_open_${i}`), close: value(`ex_close_${i}`), note: value(`ex_note_${i}`) });
+    const was = WAS.test(value(`ex_was_${i}`)) ? value(`ex_was_${i}`) : undefined;
+    const remove = Boolean(value(`ex_remove_${i}`));
+    // A new row without a first day is an empty row, and a new row marked for removal is left out. A live one is
+    // kept either way: marked for removal it stays ticked, and with its first day cleared the checks say so.
+    if (!was && (!value(`ex_from_${i}`) || remove)) continue;
+    // A last day that is the first day is a one-day exception, written as the page writes it: no last day.
+    exceptions.push({ from: value(`ex_from_${i}`), to: value(`ex_to_${i}`) === value(`ex_from_${i}`) ? "" : value(`ex_to_${i}`), kind: value(`ex_kind_${i}`) === "open" ? "open" : "closed", open: value(`ex_open_${i}`), close: value(`ex_close_${i}`), note: value(`ex_note_${i}`), ...(was ? { was } : {}), ...(remove ? { remove } : {}) });
   }
   return {
     week: Object.fromEntries(DAYS.map((day) => [day, { closed: Boolean(value(`${day}_closed`)), open: value(`${day}_open`), close: value(`${day}_close`) }])) as HoursForm["week"],
@@ -58,11 +71,11 @@ export function formFromRequest(form: FormData): HoursForm {
   };
 }
 
-/** The form as the checks read it. An exception without a last day is for one day. */
+/** The form as the checks read it. An exception without a last day is for one day; one marked for removal is left out. */
 export function hoursFromForm(form: HoursForm): unknown {
   return {
     week: Object.fromEntries(DAYS.map((day) => [day, form.week[day].closed ? null : { open: form.week[day].open, close: form.week[day].close }])),
-    exceptions: form.exceptions.map((exception) => ({
+    exceptions: form.exceptions.filter((exception) => !exception.remove).map((exception) => ({
       from: exception.from,
       to: exception.to || exception.from,
       hours: exception.kind === "open" ? { open: exception.open, close: exception.close } : null,
@@ -149,8 +162,45 @@ nav.menu a{display:flex;align-items:center;justify-content:space-between;gap:1re
 nav.menu a svg{width:1.25rem;height:1.25rem;flex:none;color:var(--muted)}
 nav.menu a:active{background:var(--stone)}
 [hidden]{display:none!important}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (prefers-reduced-motion:no-preference){button,.button{transition:background-color .15s}}
+.sr{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* The bottom bar (designplan-app-v2.md, item 3): the screen's one action where the thumb is, white with a hairline on top, above the iPhone's home indicator. The page keeps room for it, and scrolling to a field keeps the field above it. While a field has the keyboard on a touch screen the bar steps aside (the script), and on a short screen (a phone on its side) it is part of the page. */
+.bar{position:fixed;z-index:5;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:.75rem max(1rem,env(safe-area-inset-right)) calc(.75rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left))}
+.bar>*{max-width:32rem;margin-left:auto;margin-right:auto}
+.bar .go{margin:0 auto}
+.bar .note{margin:0 auto .6rem}
+.bar .go:disabled{background:var(--stone);border-color:var(--line);color:var(--muted);opacity:1;cursor:not-allowed}
+.sending .bar .go:disabled{background:var(--pine);border-color:var(--pine);color:var(--paper);opacity:.6;cursor:progress}
+html.has-bar{scroll-padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
+html.has-bar body{padding-bottom:calc(4.85rem + env(safe-area-inset-bottom))}
+.typing .bar{visibility:hidden}
+@media (max-height:30rem){.bar{position:static;padding:1rem 0 0;border:0;background:none}html.has-bar body{padding-bottom:0}html.has-bar{scroll-padding-bottom:0}}
+/* Opening hours: a day is one row, its name and the Closed switch, then the two times. */
+.cols{color:var(--muted);font-size:.95rem;font-weight:600;margin:.25rem 0 .1rem}
+.cols .to{visibility:hidden}
+.day{border-top:1px solid var(--line);padding:.25rem 0 .75rem}
+.day-head{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.day-name{font-weight:700;font-size:1.1rem}
+.hrs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.5rem}
+.hrs>div{min-width:0}
+.hrs .to{color:var(--muted);font-weight:600}
+.switch{display:flex;align-items:center;gap:.6rem;min-height:2.75rem;margin:0;font-weight:500;cursor:pointer}
+.switch input{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:3.25rem;height:2rem;margin:0;border:2px solid var(--muted);border-radius:1rem;background:var(--paper);cursor:pointer}
+.switch input::before{content:"";position:absolute;top:.2rem;left:.2rem;width:1.35rem;height:1.35rem;border-radius:50%;background:var(--muted)}
+.switch input:checked{background:var(--ink);border-color:var(--ink)}
+.switch input:checked::before{left:calc(100% - 1.55rem);background:var(--paper)}
+.copy{margin:.1rem 0 .5rem}
+.fix{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:.4rem 0 0;font-weight:600}
+.ex-list{list-style:none;padding:0;margin:.5rem 0 0}
+.ex{border-top:1px solid var(--line);padding:.4rem 0 .5rem}
+.ex-line{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.ex-line p{margin:0}
+.ex .remove{flex:none;min-height:2.75rem}
+.ex:has(input[name^=ex_remove_]:checked) .ex-line strong{text-decoration:line-through}
+.ex details{margin:0}
+details.add{margin:1rem 0 0}
+details.add>summary{justify-content:center;min-height:3.25rem;border:2px solid var(--line);border-radius:.75rem;text-decoration:none}
+details.add[open]>summary{margin-bottom:.25rem}
+@media (prefers-reduced-motion:no-preference){button,.button{transition:background-color .15s}.switch input::before{transition:left .15s}}
 `;
 
 /** Chevrons for the back link and the menu rows: drawn, not typed, so no arrow sits in the words. */
@@ -168,9 +218,10 @@ const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" he
 /** The page's one script: comfort only. Everything it touches works without it. */
 const SCRIPT = `
 (function(){
-  function sync(box){var times=box.closest('fieldset').querySelector('.times');if(times)times.hidden=box.checked;}
+  function times(row){return row?row.querySelector('[data-times]'):null;}
+  function sync(box){var t=times(box.closest('[data-row]'));if(t)t.hidden=box.checked;if(box.name==='mon_closed'){var copy=document.getElementById('copy');if(copy)copy.hidden=box.checked;}}
   document.querySelectorAll('input[data-closes]').forEach(function(box){sync(box);box.addEventListener('change',function(){sync(box);});});
-  function kind(select){var times=select.closest('fieldset').querySelector('.times');if(times)times.hidden=select.value!=='open';}
+  function kind(select){var t=times(select.closest('[data-row]'));if(t)t.hidden=select.value!=='open';}
   function wire(root){root.querySelectorAll('select[data-kind]').forEach(function(select){kind(select);select.addEventListener('change',function(){kind(select);});});}
   wire(document);
   var add=document.getElementById('add-exception'),template=document.getElementById('exception-template'),list=document.getElementById('exceptions');
@@ -181,9 +232,60 @@ const SCRIPT = `
     var first=row.querySelector('input');if(first)first.focus();
   });}
   document.querySelectorAll('form[data-slow]').forEach(function(form){form.addEventListener('submit',function(){
-    var note=document.getElementById('working');if(note)note.hidden=false;
+    var note=form.querySelector('[data-working]')||document.getElementById('working')||document.querySelector('[data-working]');if(note)note.hidden=false;
+    form.classList.add('sending');
     form.querySelectorAll('button').forEach(function(button){button.disabled=true;});
   });});
+  // The bottom bar: its button waits until something on the form changed, and on the hours it counts the days and exceptions changed (as hours-form.ts changeCount does).
+  function differs(el){
+    if(!el.name||el.disabled||/^(hidden|submit|button|reset)$/.test(el.type)||el.closest('[hidden]'))return false;
+    var live=el.getAttribute('data-live');
+    if(el.type==='checkbox'||el.type==='radio')return el.checked!==(live===null?el.defaultChecked:live==='1');
+    if(el.tagName==='SELECT'){var first=null,chosen=null;for(var i=0;i<el.options.length;i++){if(first===null)first=el.options[i].value;if(el.options[i].defaultSelected)chosen=el.options[i].value;}return el.value!==(live===null?(chosen===null?first:chosen):live);}
+    return el.value!==(live===null?el.defaultValue:live);
+  }
+  function changes(form){
+    var rows=form.querySelectorAll('[data-row]'),n=0;
+    if(!rows.length)return Array.prototype.some.call(form.elements,differs)?1:0;
+    rows.forEach(function(row){
+      if(row.getAttribute('data-row')==='new'){var from=row.querySelector('input[type=date]'),gone=row.querySelector('input[name^=ex_remove_]');if(from&&from.value&&!(gone&&gone.checked))n++;return;}
+      if(Array.prototype.some.call(row.querySelectorAll('input,select,textarea'),differs))n++;
+    });
+    return n;
+  }
+  document.querySelectorAll('form[data-bar]').forEach(function(form){
+    var go=form.querySelector('.bar .go');if(!go||go.disabled||form.hasAttribute('data-changed'))return;
+    var spare=form.querySelector('button[data-default]');
+    function update(){
+      var n=changes(form),one=go.getAttribute('data-one');go.disabled=n===0;if(spare)spare.disabled=n===0;
+      if(one)go.textContent=n===0?go.getAttribute('data-none'):n===1?one:go.getAttribute('data-many').replace('#',String(n));
+    }
+    form.addEventListener('input',update);form.addEventListener('change',update);update();
+  });
+  // "Tue–Fri same as Monday" and the one-tap fixes, at once. Without this script the same buttons post the form, and the server does it.
+  var copy=document.querySelector('button[data-copy]');
+  if(copy)copy.addEventListener('click',function(event){
+    event.preventDefault();var f=copy.form;
+    ['tue','wed','thu','fri'].forEach(function(day){
+      f.elements[day+'_open'].value=f.elements.mon_open.value;f.elements[day+'_close'].value=f.elements.mon_close.value;
+      var row=f.elements[day+'_closed'].closest('[data-row]');row.querySelectorAll('.problem,.fix').forEach(function(old){old.hidden=true;});
+      f.elements[day+'_closed'].checked=f.elements.mon_closed.checked;f.elements[day+'_closed'].dispatchEvent(new Event('change',{bubbles:true}));
+    });
+    var said=document.getElementById('copied');if(said){said.innerHTML='';var p=document.createElement('p');p.className='note good';p.textContent=said.getAttribute('data-text');said.appendChild(p);}
+  });
+  document.querySelectorAll('button[data-set]').forEach(function(button){button.addEventListener('click',function(event){
+    event.preventDefault();var f=button.form,line=button.parentNode,row=button.closest('[data-row]'),problem=row&&row.querySelector('.problem');
+    button.getAttribute('data-set').split(' ').forEach(function(pair){var at=pair.indexOf('='),field=f.elements[pair.slice(0,at)];if(field)field.value=pair.slice(at+1);});
+    if(problem)problem.hidden=true;
+    line.textContent=button.getAttribute('data-done');line.setAttribute('tabindex','-1');line.focus();
+    f.dispatchEvent(new Event('change'));
+  });});
+  // On a touch screen the keyboard or the time wheel covers the bottom of the screen, and iOS moves fixed things about under it: the bar steps aside while a field has it.
+  if(document.querySelector('.bar')&&window.matchMedia&&window.matchMedia('(pointer: coarse)').matches){
+    var root=document.documentElement;
+    document.addEventListener('focusin',function(event){var t=event.target;if(t&&t.matches&&t.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]),select,textarea'))root.classList.add('typing');});
+    document.addEventListener('focusout',function(){root.classList.remove('typing');});
+  }
   var share=document.getElementById('share');
   if(share){
     var text=share.getAttribute('data-text')||'',url=share.getAttribute('data-url')||'',photo=share.getAttribute('data-photo'),file=null;
@@ -230,8 +332,10 @@ export function shell({ locale, nonce, title, body, path, signedIn }: Shell): st
   const languages = APP_LOCALES.filter((other) => other !== locale)
     .map((other) => `<button class="quiet" name="lang" value="${other}" lang="${other}">${e(WORDS[other].language)}</button>`)
     .join("");
+  // A screen with the bottom bar keeps room for it at the end of the page.
+  const bar = body.includes('<div class="bar">');
   return `<!doctype html>
-<html lang="${locale}">
+<html lang="${locale}"${bar ? ' class="has-bar"' : ""}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -256,6 +360,18 @@ ${signedIn ? `<p>${e(w.signedInAs(signedIn))}</p><form method="post" action="/ap
 <script nonce="${nonce}">${SCRIPT}</script>
 </body>
 </html>`;
+}
+
+/**
+ * An edit screen's one main action, in the bar pinned to the bottom (STYLES). Put inside its form, as the form's last
+ * thing. With `data-bar` on the form the page's script keeps the button off until something changed (a form that
+ * comes back with the person's own changes says `data-changed`); without the script it is always on. `count`: the
+ * button's words for none, one and many ("#") changes, which the script switches between. `working`: what is said
+ * while a slow publish runs.
+ */
+export function actionBar(input: { label: string; disabled?: boolean; working?: string; count?: { none: string; one: string; many: string } }): string {
+  const count = input.count ? ` data-none="${e(input.count.none)}" data-one="${e(input.count.one)}" data-many="${e(input.count.many)}"` : "";
+  return `<div class="bar">${input.working ? `<p class="note" data-working role="status" hidden>${e(input.working)}</p>` : ""}<button class="go"${input.disabled ? " disabled" : ""}${count}>${e(input.label)}</button></div>`;
 }
 
 export function signInPage(input: { locale: AppLocale; nonce: string; email?: string; problem?: "email" | "limited" }): string {
@@ -357,46 +473,102 @@ ${input.iPhone ? `<div class="note" id="home-screen"><strong>${e(w.homeScreenTit
   return shell({ locale, nonce: input.nonce, title: state.client, body, path: "/app", signedIn: state.user.email });
 }
 
-function problemText(w: Words, problems: HoursProblem[], where: { day?: Day; exception?: number }): string {
-  const found = problems.find((problem) => (where.day ? problem.day === where.day : problem.exception === where.exception));
-  return found ? w.problems[found.code] : "";
-}
+type ExceptionRow = HoursForm["exceptions"][number];
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** ` data-live="…"` when a field shows something else than the live hours, so the page's script counts it as a change. */
+const liveAttribute = (now: string, live: string | undefined) => (live !== undefined && now !== live ? ` data-live="${e(live)}"` : "");
 
-function exceptionRow(w: Words, n: number | "__N__", row: HoursForm["exceptions"][number] | null, problem: string, label: string): string {
+/** An exception's fields: its dates, closed or open, its times and the note. `live`: the exception it started from. */
+function exceptionFields(w: Words, n: number | "__N__", row: ExceptionRow | null, live: ExceptionRow | undefined): string {
   const id = `ex_${n}`;
-  return `<fieldset${problem ? ` aria-describedby="${id}_problem"` : ""}>
-<legend>${e(label)}</legend>
-<label for="${id}_from">${e(w.from)}</label><input id="${id}_from" name="ex_from_${n}" type="date" value="${e(row?.from ?? "")}">
-<label for="${id}_to">${e(w.to)}</label><input id="${id}_to" name="ex_to_${n}" type="date" value="${e(row?.to ?? "")}" aria-describedby="${id}_to_hint">
+  const was = (field: "from" | "to" | "kind" | "open" | "close" | "note") => liveAttribute(row?.[field] ?? "", live?.[field]);
+  return `<div class="times"><div><label for="${id}_from">${e(w.from)}</label><input id="${id}_from" name="ex_from_${n}" type="date" value="${e(row?.from ?? "")}"${was("from")}></div><div><label for="${id}_to">${e(w.to)}</label><input id="${id}_to" name="ex_to_${n}" type="date" value="${e(row?.to ?? "")}" aria-describedby="${id}_to_hint"${was("to")}></div></div>
 <p class="hint" id="${id}_to_hint">${e(w.toHint)}</p>
 <label for="${id}_kind">${e(w.thoseDays)}</label>
-<select id="${id}_kind" name="ex_kind_${n}" data-kind><option value="closed"${row?.kind !== "open" ? " selected" : ""}>${e(w.closedThen)}</option><option value="open"${row?.kind === "open" ? " selected" : ""}>${e(w.openThen)}</option></select>
-<div class="times"><div><label for="${id}_open">${e(w.opens)}</label><input id="${id}_open" name="ex_open_${n}" type="time" value="${e(row?.open ?? "")}"></div><div><label for="${id}_close">${e(w.closes)}</label><input id="${id}_close" name="ex_close_${n}" type="time" value="${e(row?.close ?? "")}"></div></div>
-<label for="${id}_note">${e(w.note)}</label><input id="${id}_note" name="ex_note_${n}" type="text" maxlength="60" value="${e(row?.note ?? "")}" aria-describedby="${id}_note_hint">
-<p class="hint" id="${id}_note_hint">${e(w.noteHint)}</p>
+<select id="${id}_kind" name="ex_kind_${n}" data-kind${was("kind")}><option value="closed"${row?.kind !== "open" ? " selected" : ""}>${e(w.closedThen)}</option><option value="open"${row?.kind === "open" ? " selected" : ""}>${e(w.openThen)}</option></select>
+<div class="times" data-times><div><label for="${id}_open">${e(w.opens)}</label><input id="${id}_open" name="ex_open_${n}" type="time" value="${e(row?.open ?? "")}" step="900"${was("open")}></div><div><label for="${id}_close">${e(w.closes)}</label><input id="${id}_close" name="ex_close_${n}" type="time" value="${e(row?.close ?? "")}" step="900"${was("close")}></div></div>
+<label for="${id}_note">${e(w.note)}</label><input id="${id}_note" name="ex_note_${n}" type="text" maxlength="60" value="${e(row?.note ?? "")}" aria-describedby="${id}_note_hint"${was("note")}>
+<p class="hint" id="${id}_note_hint">${e(w.noteHint)}</p>`;
+}
+
+/** A new exception: a row of the "Add an exception" part, or the template the page's script copies. */
+function exceptionRow(w: Words, n: number | "__N__", row: ExceptionRow | null, problem: string, more = ""): string {
+  const id = `ex_${n}`;
+  return `<fieldset data-row="new"${problem ? ` aria-describedby="${id}_problem"` : ""}>
+<legend>${e(w.newException)}</legend>
+${exceptionFields(w, n, row, undefined)}
 ${row ? `<label class="check"><input type="checkbox" name="ex_remove_${n}" value="1"> ${e(w.remove)}</label>` : ""}
-${problem ? `<p class="problem" id="${id}_problem" role="alert">${e(problem)}</p>` : ""}
+${problem ? `<p class="problem" id="${id}_problem" role="alert">${e(problem)}</p>` : ""}${more}
 </fieldset>`;
 }
 
-export function hoursPage(input: { locale: AppLocale; nonce: string; state: ClientAppState; form: HoursForm; problems?: HoursProblem[]; refused?: string; checks?: string[]; unread?: boolean; canCloseToday: boolean }): string {
+export function hoursPage(input: { locale: AppLocale; nonce: string; state: ClientAppState; form: HoursForm; /** What is live now: the page says what the form changes against it. Left out: the form itself. */ live?: HoursForm; problems?: HoursProblem[]; refused?: string; checks?: string[]; unread?: boolean; canCloseToday: boolean; /** What was just done to the form without the page's script. */ note?: "copied" | "fixed" }): string {
   const { locale, state, form } = input;
+  const live = input.live ?? form;
   const w = WORDS[locale];
+  const h = HOURS_WORDS[locale];
   const problems = input.problems ?? [];
   const general = problems.find((problem) => problem.day === undefined && problem.exception === undefined);
   const refused = refusal(w, input.refused);
-  const days = DAYS.map((day) => {
+  const canPublish = state.publishingEnabled && Boolean(state.site);
+
+  // A one-tap fix under a row: the question, and a button that sets the fields (the script does it at once; without it the form is posted with fix=…).
+  const fixLine = (fix: HoursFix | null, where: string) => {
+    if (!fix) return "";
+    const text = fixText(fix, h.clock, locale);
+    const set = fix.set.map(([name, value]) => `${name}=${value}`).join(" ");
+    return `<p class="fix"><span>${e(h.didYouMean(text))}</span> <button type="submit" name="fix" value="${e(set)}" class="quiet small" data-set="${e(set)}" data-done="${e(h.changedTo(text))}">${e(h.yes(text))}<span class="sr"> (${e(where)})</span></button></p>`;
+  };
+  const readLine = (row: { open: string; close: string; read?: boolean }, problem: unknown) => (row.read && !problem && TIME.test(row.open) && TIME.test(row.close) ? `<p class="hint">${e(h.readAs(rangeText(row, locale)))}</p>` : "");
+
+  const dayRow = (day: Day) => {
     const row = form.week[day];
-    const problem = problemText(w, problems, { day });
-    return `<fieldset${problem ? ` aria-describedby="${day}_problem"` : ""}>
-<legend>${e(w.days[day])}</legend>
-<label class="check"><input type="checkbox" name="${day}_closed" value="1" data-closes${row.closed ? " checked" : ""}> ${e(w.closed)}</label>
-<div class="times"><div><label for="${day}_open">${e(w.opens)}</label><input id="${day}_open" name="${day}_open" type="time" value="${e(row.open)}"></div><div><label for="${day}_close">${e(w.closes)}</label><input id="${day}_close" name="${day}_close" type="time" value="${e(row.close)}"></div></div>
-${problem ? `<p class="problem" id="${day}_problem" role="alert">${e(problem)}</p>` : ""}
-</fieldset>`;
+    const was = live.week[day];
+    const problem = problems.find((entry) => entry.day === day);
+    const fix = problem ? rowFix(problem.code, row, { open: `${day}_open`, close: `${day}_close` }) : null;
+    const name = w.days[day];
+    return `<div class="day" role="group" aria-labelledby="${day}_name" data-row${problem ? ` aria-describedby="${day}_problem"` : ""}>
+<div class="day-head"><span class="day-name" id="${day}_name">${e(name)}</span><label class="switch"><span id="${day}_closed_text">${e(w.closed)}</span><input type="checkbox" id="${day}_closed" aria-labelledby="${day}_name ${day}_closed_text" name="${day}_closed" value="1" data-closes${row.closed ? " checked" : ""}${row.closed !== was.closed ? ` data-live="${was.closed ? "1" : ""}"` : ""}></label></div>
+<div class="hrs" data-times><div><label for="${day}_open" class="sr">${e(name)}: ${e(w.opens.toLowerCase())}</label><input id="${day}_open" name="${day}_open" type="time" value="${e(row.open)}" step="900"${liveAttribute(row.open, was.open)}></div><span class="to" aria-hidden="true">–</span><div><label for="${day}_close" class="sr">${e(name)}: ${e(w.closes.toLowerCase())}</label><input id="${day}_close" name="${day}_close" type="time" value="${e(row.close)}" step="900"${liveAttribute(row.close, was.close)}></div></div>
+${problem ? `<p class="problem" id="${day}_problem" role="alert">${e(w.problems[problem.code])}</p>` : ""}${fixLine(fix, `${name}: ${(fix?.set[0][0].endsWith("_open") ? w.opens : w.closes).toLowerCase()}`)}${readLine(row, problem)}
+</div>`;
+  };
+  // Monday, then "Tue–Fri same as Monday" (hours-form.ts says why not the weekend), then the rest of the week.
+  const days = DAYS.map((day) => dayRow(day) + (day === "mon" ? `<p class="copy" id="copy"><button type="submit" name="do" value="copy_monday" class="quiet small" data-copy>${e(h.copyMonday)}</button></p><div id="copied" role="status" data-text="${e(h.copied)}">${input.note === "copied" ? `<p class="note good">${e(h.copied)}</p>` : ""}</div>` : "")).join("");
+
+  // Exceptions: the live ones as a list in date order, each with Remove and its fields under Change; new ones under "Add an exception".
+  const liveRows = new Map(live.exceptions.filter((row) => row.was).map((row) => [row.was!, row]));
+  const rows = form.exceptions.map((row, i) => ({ row, problem: exceptionProblem(form, problems, i), was: row.was ? liveRows.get(row.was) : undefined }));
+  const listed = rows.filter((entry) => entry.row.was).sort((a, b) => a.row.from.localeCompare(b.row.from) || a.row.to.localeCompare(b.row.to));
+  const added = rows.filter((entry) => !entry.row.was);
+  const summaryOf = (row: ExceptionRow | undefined): string | null => {
+    if (!row || !isDate(row.from) || (row.to && !isDate(row.to)) || (row.to || row.from) < row.from) return null;
+    if (row.kind === "open" && !(TIME.test(row.open) && TIME.test(row.close) && row.close > row.open)) return null;
+    return exceptionText({ from: row.from, to: row.to || row.from, hours: row.kind === "open" ? { open: row.open, close: row.close } : null }, locale);
+  };
+  const exceptionFix = (entry: (typeof rows)[number], n: number, where: string) => (entry.problem ? fixLine(rowFix(entry.problem.code, entry.row, { open: `ex_open_${n}`, close: `ex_close_${n}`, from: `ex_from_${n}`, to: `ex_to_${n}` }), where) : "");
+  const listItem = (entry: (typeof rows)[number], n: number) => {
+    const { row, problem, was } = entry;
+    const summary = summaryOf(row) ?? summaryOf(was) ?? w.exception(n + 1);
+    const changed = !was || exceptionChanged(row, was);
+    return `<li class="ex" data-row${was ? "" : '="new"'}>
+<div class="ex-line"><p><strong>${e(summary)}</strong>${row.note ? `<span class="when">${e(row.note)}</span>` : ""}</p><label class="check remove"><input type="checkbox" name="ex_remove_${n}" value="1"${row.remove ? ' checked data-live=""' : ""}> ${e(h.remove)}<span class="sr">: ${e(summary)}</span></label></div>
+<input type="hidden" name="ex_was_${n}" value="${e(row.was ?? "")}">
+<details${problem || (changed && !row.remove) ? " open" : ""}><summary>${e(h.edit)}<span class="sr">: ${e(summary)}</span></summary>
+<fieldset${problem ? ` aria-describedby="ex_${n}_problem"` : ""}><legend class="sr">${e(summary)}</legend>
+${exceptionFields(w, n, row, was)}
+</fieldset></details>
+${problem ? `<p class="problem" id="ex_${n}_problem" role="alert">${e(w.problems[problem.code])}</p>` : ""}${exceptionFix(entry, n, summary)}${readLine(row, problem)}
+</li>`;
+  };
+  const list = listed.map((entry, n) => listItem(entry, n)).join("");
+  const news = added.map((entry, i) => {
+    const n = listed.length + i;
+    return exceptionRow(w, n, entry.row, entry.problem ? w.problems[entry.problem.code] : "", exceptionFix(entry, n, w.newException) + readLine(entry.row, entry.problem));
   }).join("");
-  const rows = form.exceptions.map((row, i) => exceptionRow(w, i, row, problemText(w, problems, { exception: i }), w.exception(i + 1))).join("");
   const next = form.exceptions.length;
+  const count = changeCount(form, live);
+
   const body = `${backLink(w.back)}
 <h1>${e(w.hoursTitle)}</h1>
 <p class="lead">${e(w.hoursLead)}</p>
@@ -404,22 +576,28 @@ ${input.unread ? `<div class="note" role="status">${e(w.hoursStart)}</div>` : ""
 ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.publishingOff)}</strong></div>` : ""}
 ${refused ? `<div class="note bad" role="alert"><strong>${e(refused)}</strong>${(input.checks ?? []).map((check) => `<br>${e(check)}`).join("")}</div>` : ""}
 ${problems.length ? `<div class="note bad" role="alert"><strong>${e(w.fixThese)}</strong>${general ? e(w.problems[general.code]) : ""}</div>` : ""}
+${wasRead(form) ? `<div class="note" role="status"><strong>${e(h.understood)}</strong></div>` : ""}
+${input.note === "fixed" ? `<div class="note good" role="status"><strong>${e(h.fixed)}</strong></div>` : ""}
 ${input.canCloseToday ? `<form method="post" action="/app/hours/closed-today" data-slow><button class="quiet">${e(w.closeTodayButton)}</button></form>` : ""}
-<form method="post" action="/app/hours" data-slow novalidate>
+<form method="post" action="/app/hours" data-slow data-bar novalidate>
+<button class="sr" tabindex="-1" aria-hidden="true" data-default${canPublish ? "" : " disabled"}>${e(h.publishChanges)}</button>
 <h2>${e(w.week)}</h2>
+<div class="cols hrs" aria-hidden="true"><span>${e(w.opens)}</span><span class="to">–</span><span>${e(w.closes)}</span></div>
 ${days}
-<h2>${e(w.exceptions)}</h2>
+<h2 id="exceptions-title">${e(w.exceptions)}</h2>
 <p class="lead">${e(w.exceptionsLead)}</p>
+${list ? `<ul class="ex-list" aria-labelledby="exceptions-title">${list}</ul>` : `<p class="hint">${e(h.noExceptions)}</p>`}
+<details class="add"${news ? " open" : ""}><summary>${e(h.addException)}</summary>
 <div id="exceptions" data-next="${next + 1}">
-${rows}
-${next < MAX_FORM_EXCEPTIONS ? exceptionRow(w, next, null, "", w.newException) : ""}
+${news}
+${next < MAX_FORM_EXCEPTIONS ? exceptionRow(w, next, null, "") : ""}
 </div>
 <button type="button" class="quiet" id="add-exception" hidden>${e(w.addException)}</button>
-<p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
-<button${state.publishingEnabled && state.site ? "" : " disabled"}>${e(w.publish)}</button>
+</details>
 <p class="hint">${e(w.publishHint)}</p>
+${actionBar({ label: count ? h.publishCount(count) : h.publishChanges, disabled: !canPublish, working: w.publishing, count: { none: h.publishChanges, one: h.publishCount(1), many: h.publishCount("#") } })}
 </form>
-<template id="exception-template">${exceptionRow(w, "__N__", null, "", w.newException)}</template>`;
+<template id="exception-template">${exceptionRow(w, "__N__", null, "")}</template>`;
   return shell({ locale, nonce: input.nonce, title: w.hoursTitle, body, path: "/app/hours", signedIn: state.user.email });
 }
 
@@ -435,11 +613,11 @@ ${input.done === "removed" ? `<div class="note good" role="status"><strong>${e(w
 ${state.staff
     ? `<section class="card"><p class="big">${e(w.staffNow(state.staff.email))}</p><form method="post" action="/app/people/remove"><button class="quiet">${e(w.removeStaff)}</button></form></section>`
     : `<p>${e(w.noStaff)}</p>
-<form method="post" action="/app/people/invite" novalidate>
+<form method="post" action="/app/people/invite" novalidate data-bar>
 <label for="staff">${e(w.staffEmail)}</label>
 <input id="staff" name="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" required${problem ? ' aria-invalid="true" aria-describedby="staff-problem"' : ""}>
 ${problem ? `<p class="problem" id="staff-problem" role="alert">${e(problem)}</p>` : ""}
-<button>${e(w.invite)}</button>
+${actionBar({ label: w.invite })}
 </form>`}`;
   return shell({ locale, nonce: input.nonce, title: w.peopleTitle, body, path: "/app/people", signedIn: state.user.email });
 }
