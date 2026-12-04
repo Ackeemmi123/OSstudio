@@ -11,7 +11,7 @@
 import { datesText } from "@/lib/client-app/hours";
 import { MAX_OFFERS, MAX_OFFER_TEXT, MAX_OFFER_TITLE, MAX_PHOTO_DESCRIPTION, checkOffers, withoutEndedOffers, type ClientOffer, type ContentLocale, type ContentProblem, type OfferWords as OfferTexts } from "@/lib/client-app/offers";
 import type { ClientAppState } from "./contract";
-import { CHEVRON_LEFT, backLink, escapeHtml as e, refusal, shell } from "./pages";
+import { CHEVRON_LEFT, actionBar, backLink, escapeHtml as e, refusal, shell } from "./pages";
 import type { GoogleStatus } from "./google";
 import { googleRefusal } from "./google-pages";
 import type { Translated } from "./translate";
@@ -218,9 +218,8 @@ ${others
   .join("")}
 <form method="post" action="/app/offers/publish" data-slow>${hidden(form)}
 ${google ? `<label class="check"><input type="checkbox" name="google" value="1"> ${e(g.postTick)}</label><p class="hint">${e(g.postHint)}</p>` : ""}
-<p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
 <p class="hint">${e(w.publishHint)}</p>
-<button${canPublish ? "" : " disabled"}>${e(o.looksGood)}</button>
+${actionBar({ label: o.looksGood, disabled: !canPublish, working: w.publishing })}
 </form>`;
   } else if (current.length >= MAX_OFFERS) {
     step = `<h2>${e(o.newOffer)}</h2><div class="note" role="status">${e(o.full)}</div>`;
@@ -236,7 +235,7 @@ ${google ? `<label class="check"><input type="checkbox" name="google" value="1">
       return ids ? ` aria-describedby="${ids}"` : "";
     };
     step = `<h2>${e(o.newOffer)}</h2>
-<form method="post" action="/app/offers/preview" enctype="multipart/form-data" novalidate>
+<form method="post" action="/app/offers/preview" enctype="multipart/form-data" novalidate data-bar${form.title ? " data-changed" : ""}>
 <input type="hidden" name="id" value="${e(form.id)}"><input type="hidden" name="language" value="${form.language}">
 ${multi ? `<p class="lead">${e(o.writeIn(o.languages[form.language]))}</p>` : ""}
 <label for="offer-title">${e(o.offerTitle)}</label>
@@ -263,7 +262,7 @@ ${form.photo ? "" : `<p class="problem" id="photo-needs" role="alert" hidden dat
 </fieldset>
 ${said("form")}
 ${multi ? `<p class="hint">${e(o.aiNote)}</p>` : ""}
-<button${canPublish ? "" : " disabled"}>${e(multi ? o.preview : o.previewTitle)}</button>
+${actionBar({ label: multi ? o.preview : o.previewTitle, disabled: !canPublish })}
 </form>
 ${form.photo ? "" : `<script nonce="${input.nonce}">${PHOTO_CHECK_SCRIPT}</script>`}`;
   }

@@ -339,12 +339,15 @@ describe("the preview as its own step", () => {
     expect(main).toMatch(/<button class="back">[\s\S]*Muuta listaa<\/button>/);
     const buttons = [...main.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
     expect(buttons.at(-1)).toBe("Näyttää hyvältä, julkaise");
+    // The one action is the bottom bar's, with the note said while the publish runs, and the form's last thing.
+    expect(main).toMatch(/<div class="bar"><p class="note" data-working role="status" hidden>[^<]+<\/p><button class="go">Näyttää hyvältä, julkaise<\/button><\/div>\s*<\/form>\s*$/);
+    expect(main.match(/<div class="bar">/g)).toHaveLength(1);
   });
 
   it("says what publishing an empty list does", async () => {
     const body = await (await ask("POST", "lunch/preview", store(state({ lunch: stored })).store, { language: "fi", "day_2026-12-07": "" })).text();
     expect(body).toContain("Lista on tyhjä. Kun julkaiset, lounaslista poistuu sivustolta.");
-    expect(body).toContain(">Poista lounaslista sivustolta</button>");
+    expect(body).toContain('<button class="go">Poista lounaslista sivustolta</button></div>');
     expect(body).not.toContain("Näyttää hyvältä, julkaise");
   });
 });

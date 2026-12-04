@@ -13,7 +13,7 @@ import { DIET_MARKS, DIET_MEANINGS, MAX_DISH_NAME, checkLunch, dishLine, dishNam
 import { dayOf, isDate } from "@/lib/client-app/hours";
 import type { ContentLocale } from "@/lib/client-app/offers";
 import type { ClientAppState } from "./contract";
-import { CHEVRON_LEFT, backLink, escapeHtml as e, refusal, shell } from "./pages";
+import { CHEVRON_LEFT, actionBar, backLink, escapeHtml as e, refusal, shell } from "./pages";
 import type { Translated } from "./translate";
 import { LUNCH_WORDS } from "./words-lunch";
 import { OFFER_WORDS } from "./words-offers";
@@ -296,9 +296,8 @@ ${others
       : `<div class="note" role="status">${e(l.emptyNow)}</div>`;
     // The one action is the last thing on the page.
     step += `<form method="post" action="/app/lunch/publish" data-slow>${carried(form)}
-<p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
 <p class="hint">${e(w.publishHint)}</p>
-<button${canPublish ? "" : " disabled"}>${e(described.days.length ? o.looksGood : l.removeAction)}</button>
+${actionBar({ label: described.days.length ? o.looksGood : l.removeAction, disabled: !canPublish, working: w.publishing })}
 </form>`;
   } else {
     const marks = DIET_MARKS.map((mark) => `${mark} ${DIET_MEANINGS[locale][mark]}`).join(", ");
@@ -311,12 +310,14 @@ ${others
         // Each day after the first can take the day before's dishes: the form posts to /app/lunch/copy, or the script does it at once.
         const before = index > 0 ? dates[index - 1] : null;
         const copy = before ? `<button type="submit" class="quiet" formaction="/app/lunch/copy" name="copy" value="${date}" data-copy-from="day_${before}" data-copy-to="day_${date}">${e(l.copyFrom(dayOf(before)))}<span class="sr"> ${e(l.copyTo(dayOf(date)))}</span></button>` : "";
-        return `<div class="day-head"><label for="day_${date}">${e(lunchDayLabel(date, locale))}</label>${copy}</div>
+        return `<div class="lunch-day"><label for="day_${date}">${e(lunchDayLabel(date, locale))}</label>${copy}</div>
 <textarea id="day_${date}" name="day_${date}" rows="4" maxlength="${MAX_DAY_TEXT}" autocapitalize="sentences" lang="${form.language}"${input.focus === date ? " autofocus" : ""}${problem ? ` aria-invalid="true" aria-describedby="day_${date}_problem"` : ""}>${e(form.days[date])}</textarea>
 ${problem ? `<p class="problem" id="day_${date}_problem" role="alert">${e(said)}</p>` : ""}`;
       })
       .join("");
-    step = `<form method="post" action="/app/lunch/preview" novalidate>
+    // The bar waits for a change, unless the form already differs from the lunch on the site (it came back from a check or from the preview).
+    const changed = JSON.stringify(form.days) !== JSON.stringify(lunchFormFromState(state.lunch, form.language, today).days);
+    step = `<form method="post" action="/app/lunch/preview" novalidate data-bar${changed ? " data-changed" : ""}>
 <input type="hidden" name="language" value="${form.language}"><input type="hidden" name="lunch" value="${e(JSON.stringify({ translations: form.translations }))}">
 <p class="hint">${e(l.how)}</p>
 <p class="hint">${e(l.marks(marks))}</p>
@@ -324,7 +325,7 @@ ${others.length ? `<p class="lead">${e(l.writeIn(o.languages[form.language]))}</
 ${days}
 ${general ? `<p class="problem" role="alert">${e(l.problems[general.code])}</p>` : ""}
 ${others.length ? `<p class="hint">${e(l.aiNote)}</p>` : ""}
-<button${canPublish ? "" : " disabled"}>${e(others.length ? l.preview : l.previewTitle)}</button>
+${actionBar({ label: others.length ? l.preview : l.previewTitle, disabled: !canPublish })}
 </form>
 <script nonce="${input.nonce}">${COPY_SCRIPT}</script>`;
   }

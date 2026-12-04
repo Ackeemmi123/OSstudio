@@ -30,13 +30,56 @@ visit follows the phone's language):
 | ------ | ------------- |
 | Sign-in | The e-mail address, then the six-digit code that was e-mailed. |
 | Home | "Your site is up", today's hours and the week, a big **Opening hours** button, the latest changes with **Undo** on the newest, and for the owner a link to People. After a publish: "Remember Google too", with a link. On an iPhone: how to add the app to the Home Screen. |
-| Opening hours | One row per day (closed, or opens and closes), a **Closed today** button, exceptions with dates (closed or other hours, with a note for the client's own use), and **Publish**. |
+| Opening hours | One row per day: the day, a **Closed** switch and two time fields in quarter hours. **Tue–Fri same as Monday** under Monday. A **Closed today** button. Exceptions as a list in date order, each with **Remove** and its fields under **Change**; **Add an exception** with a first and last day, closed or other hours, and a note for the client's own use. **Publish the changes** in the bottom bar. |
 | People (owner only) | Invite or remove the one staff member. |
 
 Every screen is a plain HTML form, so it works without scripts. One small
 script adds comfort only: it hides the times of a closed day, adds another
-exception row and says that publishing takes about a minute. The app has a
-web manifest and icons, so it can be put on the home screen.
+exception row, says that publishing takes about a minute, keeps the bottom
+bar's button off until something changed, and does "same as Monday" and the
+one-tap fixes at once. The app has a web manifest and icons, so it can be put
+on the home screen.
+
+**The bottom bar.** Every edit screen (opening hours, offers and lunch, both
+steps; a product's preview; inviting a colleague) has its one main action in
+a bar pinned to the bottom of the screen, white with a hairline on top, with
+the iPhone's safe area under it (`env(safe-area-inset-bottom)`). It names what
+happens ("Julkaise muutokset"; on the hours it counts the days and exceptions
+changed, "Julkaise 2 muutosta"). The page keeps room for it, and a field
+reached with the keyboard is scrolled clear of it. The button waits until
+something on the form changed; a form that comes back with the person's own
+changes, and a preview, do not wait. Without the script it is always on. On
+a touch screen the bar steps aside while a field has the keyboard (iOS moves
+fixed things about under the keyboard), and on a short screen (a phone on its
+side) it is part of the page. The products list has no bar: each product has
+its own actions. Code: `actionBar` in `pages.ts`.
+
+**Typing times.** The time fields are the phone's own (`type="time"`,
+`step="900"`), which send "07:30". Where a field is plain text (a browser
+without time fields) or a form is posted by hand, the server reads times as
+people write them (`readTime` in `src/lib/client-app/hours.ts`): "7", "7.30",
+"7:30", "7,30", "730", "klo 7", "7 pm", and a whole day in one field, "7-15".
+Nothing read is published at once: the form comes back with the times as read
+("Luimme: 7–15") and is published with the next press. What is not clear is
+not guessed: "7.3" stays as typed, with 7.30 offered. `checkHours` stays
+strict.
+
+**One-tap fixes.** Under a mistake the page offers the likely fix as a
+button: a closing time before the opening on the afternoon clock ("Tarkoititko
+klo 15.00?"), a time with one minute digit, and an exception's dates the wrong
+way round. The script applies it at once; without it the button posts the
+form back fixed (`fix=tue_close=15:00`, only the form's own time and date
+fields, only whole times and dates), and nothing is published.
+
+**Same as Monday** copies Monday to Tuesday–Friday, not to the weekend: those
+are the days that most often differ, so copying them would undo the rows most
+likely to be right. The script hides it while Monday is closed. Without the
+script the button posts the form back with the days filled.
+
+An exception on the page carries the live one it started from
+(`ex_was_N`), so a form that comes back can say what changed, keeps one marked
+for removal ticked, and says "choose a date" when a live exception's first day
+was cleared, instead of quietly removing it.
 
 Accessibility (WCAG 2.1 AA is the aim): controls are at least 44 px, sizes are
 in `rem` so enlarged text works, every field has a label, a mistake is
@@ -327,8 +370,11 @@ address, a code that is not e-mailed twice), `src/lib/client-app/translation-mea
 addresses are a shop's), and cases in `src/server/publish/publish.test.ts`
 (a studio publish that a client's change crosses).
 
-- Unit (`npx vitest run`): `src/lib/client-app/hours.test.ts` (checks and
-  wording), `src/server/site-builds/client-hours.test.ts` (both designs),
+- Unit (`npx vitest run`): `src/lib/client-app/hours.test.ts` (checks,
+  wording, and times as people type them, a table of cases),
+  `src/server/client-app/hours-editor.test.ts` (the day rows, same as Monday,
+  times read and said back, the one-tap fixes, exceptions in date order, the
+  change count, and the bottom bar on every edit screen), `src/server/site-builds/client-hours.test.ts` (both designs),
   `src/server/client-app/publish.test.ts` (the order of a publish, every
   refusal, the hosting put back, and that one place calls the database's
   publish functions).
@@ -885,7 +931,7 @@ From design plan v2 (`proof/out/kundapp-plan-2026-12-02/designplan-app-v2.md`): 
 
   The opening-hours row counts exceptions instead of repeating the week or today: the door sign and the week card show both just above the menu.
 - **Unfinished drafts are not shown on Home.** Nothing keeps a draft: the offers and lunch previews carry what was typed in the page's hidden fields, and the database keeps only published versions. Showing one would need storage this work did not add.
-- **The offers and lunch previews are their own step.** The heading names it ("Tarkista ennen julkaisua"), the way back to the form with everything typed ("Muuta tekstiä", "Muuta listaa") sits where the back link is, and the one action, "Näyttää hyvältä, julkaise", is the last thing on the page. An empty lunch list says what publishing does ("Poista lounaslista sivustolta"). An offer's first day is today and its fields come in the order title, text, dates, photo (as before). Share shows only for an offer that is in what the site shows.
+- **The offers and lunch previews are their own step.** The heading names it ("Tarkista ennen julkaisua"), the way back to the form with everything typed ("Muuta tekstiä", "Muuta listaa") sits where the back link is, and the one action, "Näyttää hyvältä, julkaise", is the last thing on the page: the bottom bar's button, with "publishing takes about a minute" said in the bar while it runs. The edit step's action ("Käännä ja esikatsele", or "Tarkista ennen julkaisua" on a site in one language) is its bar's. An empty lunch list says what publishing does ("Poista lounaslista sivustolta"). An offer's first day is today and its fields come in the order title, text, dates, photo (as before). Share shows only for an offer that is in what the site shows.
 - **Lunch: "Kopioi maanantain ruoat".** Each day after the first has a button that adds the day before's dishes. It never removes what is typed and adds each dish once. A small script does it at once and shows the button only while the day before has dishes; without the script the button posts the form to `/app/lunch/copy`, which does the same and focuses that day. Today's field has no such button: yesterday's lunch is usually gone from the content by the time the café writes today's (the nightly rebuild drops past days).
 - **Lunch preview: the diet marks are chips** that say what each mark means in the app's language ("L laktoositon"), on the client's own list. Marks written in small letters, which `parseDish` leaves in the name ("Broileripasta l, g"), are named under the dish, with a one-tap fix ("Korjaa merkinnät isoiksi kirjaimiksi") that writes them in capitals and shows the preview again.
 - **Mistakes say what happened and what to do**, never "invalid" and never "reload the page", next to the field they are about, and every screen keeps what was typed: the offer form (each mistake beside its field), a dish's mistake by its line ("Rivi 3: …"), a photo that was not saved (and why, so the person knows to pick it again), and the e-mail field on sign-in and People. Before an offer with a photo is sent, a missing description or confirmation is said with the photo still picked; without scripts the server's refusal says it. The opening hours' own mistakes are left to the hours editor's rework.

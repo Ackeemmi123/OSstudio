@@ -106,12 +106,15 @@ describe("the preview", () => {
     expect(page).toMatch(/<button class="back">[\s\S]*Muuta tekstiä<\/button>/);
     const buttons = [...page.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
     expect(buttons.at(-1)).toBe("Näyttää hyvältä, julkaise");
+    // The one action is the bottom bar's, with the note said while the publish runs, and the form's last thing.
+    expect(page).toMatch(/<div class="bar"><p class="note" data-working role="status" hidden>[^<]+<\/p><button class="go">Näyttää hyvältä, julkaise<\/button><\/div>\s*<\/form>\s*$/);
+    expect(page.match(/<div class="bar">/g)).toHaveLength(1);
     expect(page).toContain("Joulupöytä (TEST) på svenska");
   });
 
   it("names the action in every language", () => {
     const form = { ...emptyOfferForm("fi", today, ID), title: "Joulupöytä (TEST)", translations: { sv: { title: "Julbord (TEST)" } } };
-    expect(APP_LOCALES.map((locale) => /<button>([^<]*)<\/button>\s*<\/form>/.exec(offersPage({ locale, nonce: "n", state: state(), today, form, preview: { languages: {} } }))?.[1])).toEqual(["Näyttää hyvältä, julkaise", "Ser bra ut, publicera", "Looks good, publish"]);
+    expect(APP_LOCALES.map((locale) => /<div class="bar">(?:<p [^>]*>[^<]*<\/p>)?<button class="go">([^<]*)<\/button><\/div>\s*<\/form>/.exec(offersPage({ locale, nonce: "n", state: state(), today, form, preview: { languages: {} } }))?.[1])).toEqual(["Näyttää hyvältä, julkaise", "Ser bra ut, publicera", "Looks good, publish"]);
   });
 
   it("goes back to the form with everything typed", async () => {
