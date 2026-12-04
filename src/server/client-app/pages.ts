@@ -261,7 +261,7 @@ const SCRIPT = `
     var go=form.querySelector('.bar .go');if(!go||go.disabled||form.hasAttribute('data-changed'))return;
     var spare=form.querySelector('button[data-default]');
     function update(){
-      var n=changes(form),one=go.getAttribute('data-one');go.disabled=n===0;if(spare)spare.disabled=n===0;
+      var n=changes(form),one=go.getAttribute('data-one'),off=navigator.onLine===false;go.disabled=n===0||off;if(spare)spare.disabled=n===0||off;
       if(one)go.textContent=n===0?go.getAttribute('data-none'):n===1?one:go.getAttribute('data-many').replace('#',String(n));
     }
     form.addEventListener('input',update);form.addEventListener('change',update);update();
@@ -319,6 +319,36 @@ const SCRIPT = `
   });});
   var hint=document.getElementById('home-screen');
   if(hint&&(window.navigator.standalone||window.matchMedia('(display-mode: standalone)').matches))hint.hidden=true;
+  // The code: six digits sign in at once, as when iOS fills them in from the e-mail. Without the script the button does it.
+  var code=document.getElementById('code');
+  if(code&&code.form){var signing=false;code.addEventListener('input',function(){
+    var digits=code.value.replace(/\\D/g,'');
+    if(digits.length!==6||signing||navigator.onLine===false)return;
+    signing=true;code.value=digits;code.form.submit();
+  });}
+  // A new code: the button wakes when the last e-mail is a minute old (NEW_CODE_WAIT). Counted by the clock, since a phone that is away in Mail stops timers.
+  var again=document.querySelector('button[data-wait]');
+  if(again){var until=Date.now()+Number(again.getAttribute('data-wait'))*1000;(function tick(){
+    var left=Math.ceil((until-Date.now())/1000);
+    if(left<=0){again.disabled=false;again.textContent=again.getAttribute('data-ready');return;}
+    again.disabled=true;again.textContent=again.getAttribute('data-waiting').replace('#',String(left));setTimeout(tick,1000);
+  })();}
+  // No connection: whatever would post waits, and the page says so (by the bar on an edit screen). What was typed stays where it is.
+  var offline=document.getElementById('offline'),bottom=document.querySelector('.bar');
+  if(offline&&bottom)bottom.insertBefore(offline,bottom.firstChild);
+  function net(){
+    var off=navigator.onLine===false;
+    document.querySelectorAll('form[method=post] button:not([type=button]):not([data-copy]):not([data-set])').forEach(function(b){
+      if(off){if(!b.disabled){b.disabled=true;b.setAttribute('data-off','');}}
+      else if(b.hasAttribute('data-off')){b.removeAttribute('data-off');b.disabled=false;}
+    });
+    if(offline){
+      if(off&&!offline.firstChild){var p=document.createElement('p');p.className='note bad';p.textContent=offline.getAttribute('data-text');offline.appendChild(p);}
+      if(!off)offline.textContent='';
+    }
+    if(!off)document.querySelectorAll('form[data-bar]').forEach(function(form){form.dispatchEvent(new Event('change'));});
+  }
+  window.addEventListener('offline',net);window.addEventListener('online',net);net();
 })();`;
 
 interface Shell {
@@ -356,7 +386,7 @@ export function shell({ locale, nonce, title, body, path, signedIn }: Shell): st
 </head>
 <body>
 <header class="top"><a class="mark" href="/app">${MARK}<span>${e(w.appName)}</span></a></header>
-<main id="main">${body}</main>
+<main id="main"><div id="offline" role="status" data-text="${e(bar ? w.offlineKept : w.offline)}"></div>${body}</main>
 <footer class="end">
 ${signedIn ? `<p>${e(w.signedInAs(signedIn))}</p><form method="post" action="/app/sign-out"><button class="quiet">${e(w.signOut)}</button></form>` : ""}
 <form method="post" action="/app/language" class="langs"><input type="hidden" name="back" value="${e(path)}">${languages}</form>
@@ -392,6 +422,12 @@ ${problem ? `<p class="problem" id="email-problem" role="alert">${e(problem)}</p
   return shell({ locale: input.locale, nonce: input.nonce, title: w.signInTitle, body, path: "/app" });
 }
 
+/**
+ * Seconds before the new-code button wakes. The database e-mails the same good code again only when its last e-mail
+ * is a minute old (request_client_login_code), so a press before that would send nothing.
+ */
+export const NEW_CODE_WAIT = 60;
+
 export function codePage(input: { locale: AppLocale; nonce: string; email: string; wrong?: boolean }): string {
   const w = WORDS[input.locale];
   const body = `<h1>${e(w.codeTitle)}</h1>
@@ -404,7 +440,8 @@ export function codePage(input: { locale: AppLocale; nonce: string; email: strin
 ${input.wrong ? `<p class="problem" id="code-problem" role="alert">${e(w.wrongCode)}</p>` : ""}
 <button>${e(w.signIn)}</button>
 </form>
-<form method="post" action="/app/code"><input type="hidden" name="email" value="${e(input.email)}"><button class="quiet">${e(w.newCode)}</button></form>`;
+<form method="post" action="/app/code"><input type="hidden" name="email" value="${e(input.email)}"><button class="quiet" data-wait="${NEW_CODE_WAIT}" data-ready="${e(w.newCode)}" data-waiting="${e(w.newCodeWait)}" aria-describedby="no-code">${e(w.newCode)}</button></form>
+<p class="hint" id="no-code">${e(w.noCode)}</p>`;
   return shell({ locale: input.locale, nonce: input.nonce, title: w.codeTitle, body, path: "/app" });
 }
 

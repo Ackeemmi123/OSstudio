@@ -94,10 +94,13 @@ test("a client changes Tuesday's hours on her phone, the site shows them in both
   await app.getByLabel("E-mail").fill(email);
   await app.getByRole("button", { name: "Send the code" }).click();
   await expect(app.getByRole("heading", { name: "Enter the code" })).toBeVisible();
-  // Asking again while the invitation's code is good gives that same code, and no second e-mail within the minute.
+  // Asking again while the invitation's code is good gives that same code, and no second e-mail within the minute:
+  // so the new-code button sleeps for that minute and says how long.
+  await expect(app.getByRole("button", { name: /^You can ask for a new code in \d+ s$/ })).toBeDisabled();
+  await expect(app.getByText("No code yet? Check your spam folder too.")).toBeVisible();
   const code = lastMail(email)!.text.match(/\b\d{6}\b/)![0];
+  // Six digits sign in by themselves, as when the phone fills the code in from the e-mail.
   await app.getByLabel("Code").fill(code);
-  await app.getByRole("button", { name: "Sign in" }).click();
 
   // Home: the site is up, with the hours its own text gives.
   await expect(app.getByText("Your site is up")).toBeVisible();
@@ -110,6 +113,12 @@ test("a client changes Tuesday's hours on her phone, the site shows them in both
   // The bottom bar waits for a change, then says how many there are (the page's script, in Chromium and in WebKit).
   await expect(app.getByRole("button", { name: "Publish the changes" })).toBeDisabled();
   await app.locator("#tue_open").fill("09:00");
+  // No connection: the bar's button waits, and the page says the change stays here. Back online, it wakes again.
+  await phone.setOffline(true);
+  await expect(app.getByText("No connection. Your changes stay on this page. Publish them when the connection is back.")).toBeVisible();
+  await expect(app.getByRole("button", { name: "Publish 1 change" })).toBeDisabled();
+  await phone.setOffline(false);
+  await expect(app.getByText(/^No connection/)).toHaveCount(0);
   await app.getByRole("button", { name: "Publish 1 change" }).click();
   // Answered at once with the status screen, which follows the publish by itself to its end.
   await expect(app).toHaveURL(/\/app\/publish\?from=hours&t=\d+&after=\d+$/);
@@ -161,7 +170,6 @@ test("a client adds an offer with a photo, sees the translation, publishes, shar
   await app.getByRole("button", { name: "Send the code" }).click();
   await expect.poll(() => lastMail(email)?.text ?? "").toMatch(/\b\d{6}\b/);
   await app.getByLabel("Code").fill(lastMail(email)!.text.match(/\b\d{6}\b/)![0]);
-  await app.getByRole("button", { name: "Sign in" }).click();
   await expect(app.getByText("Your site is up")).toBeVisible();
 
   // Offers: the site is in Swedish and Finnish and the app in English, so she writes in the site's main language.
@@ -259,7 +267,6 @@ test("a café writes today's lunch, sees the translation, publishes it in both l
   await app.getByRole("button", { name: "Send the code" }).click();
   await expect.poll(() => lastMail(email)?.text ?? "").toMatch(/\b\d{6}\b/);
   await app.getByLabel("Code").fill(lastMail(email)!.text.match(/\b\d{6}\b/)![0]);
-  await app.getByRole("button", { name: "Sign in" }).click();
   await expect(app.getByText("Your site is up")).toBeVisible();
 
   // The lunch menu is there for a café. She writes today's dishes in the site's main language, one per line.
@@ -312,7 +319,6 @@ test("the client app says the same to an address it does not know, and nothing w
   await page.getByRole("button", { name: "Send the code" }).click();
   await expect(page.getByRole("heading", { name: "Enter the code" })).toBeVisible();
   await page.getByLabel("Code").fill("123456");
-  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("alert")).toContainText("The code was not right");
   await page.goto("/app/hours");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
