@@ -114,7 +114,7 @@ test("a client changes Tuesday's hours on her phone, the site shows them in both
   // Answered at once with the status screen, which follows the publish by itself to its end.
   await expect(app).toHaveURL(/\/app\/publish\?from=hours&t=\d+&after=\d+$/);
   await expect(app.getByRole("heading", { name: /^Live at \d{2}:\d{2}$/ })).toBeVisible({ timeout: 90_000 });
-  await expect(app.getByText("Your site shows the change now.")).toBeVisible();
+  await expect(app.getByText("Your site shows the change now.", { exact: true })).toBeVisible();
   await expect(app.getByRole("link", { name: "View the site" })).toBeVisible();
   await expect(app.getByText("Remember Google too")).toBeVisible();
 
@@ -129,7 +129,7 @@ test("a client changes Tuesday's hours on her phone, the site shows them in both
   await app.getByRole("button", { name: "Undo" }).click();
   await expect(app).toHaveURL(/\/app\/publish\?from=undo&t=\d+&after=\d+$/);
   await expect(app.getByRole("heading", { name: /^Live at \d{2}:\d{2}$/ })).toBeVisible({ timeout: 90_000 });
-  await expect(app.getByText("Your site shows the earlier version again.")).toBeVisible();
+  await expect(app.getByText("Your site shows the earlier version again.", { exact: true })).toBeVisible();
   await expect(app.getByRole("button", { name: "Undo" })).toHaveCount(0);
   expect(publishedPage(bakery.hostingProject, "kontakt/index.html")).toContain("<dt>Mån–fre</dt><dd>8–16</dd>");
   expect(publishedPage(bakery.hostingProject, "kontakt/index.html")).not.toContain("9–16");
