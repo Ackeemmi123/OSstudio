@@ -147,7 +147,8 @@ describe("who may read or start a publish", () => {
   });
   it("every publish route refuses a cross-site post before anything is read", async () => {
     for (const path of ["hours", "hours/closed-today", "hours/open-today", "undo", "offers/publish", "offers/remove", "products/sold-out", "products/back", "products/publish", "lunch/publish"]) {
-      for (const headers of [{ origin: "https://evil.example.test" }, { origin: "null" }, { origin: "null", "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "cross-site" }]) {
+      const attacks: Record<string, string>[] = [{ origin: "https://evil.example.test" }, { origin: "null" }, { origin: "null", "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "cross-site" }];
+      for (const headers of attacks) {
         expect((await call(path, { method: "POST", headers })).status, `${path} ${JSON.stringify(headers)}`).toBe(403);
       }
     }
