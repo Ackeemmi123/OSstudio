@@ -19,7 +19,7 @@ import type { ClientGoogle, GoogleStatus } from "./google";
 import { googlePage, reviewsPage } from "./google-pages";
 import { applyFix, copyMonday, readHoursForm, wasRead } from "./hours-form";
 import { APP_ICONS } from "./icons";
-import { hasLunch, lunchFormFrom, lunchFormFromState, lunchFormProblems, lunchFromForm, lunchPage, lunchTextsToTranslate, withTranslations } from "./lunch";
+import { hasLunch, lunchFormFrom, lunchFormFromState, lunchFormProblems, lunchFromForm, lunchPage, lunchTextsToTranslate, withDayCopied, withMarksFixed, withTranslations } from "./lunch";
 import { emptyOfferForm, offerFormFrom, offerFormProblems, offerFromForm, offersPage, textsToTranslate, translationsFrom, writingLanguage, type OfferForm } from "./offers";
 import { codePage, formFromHours, formFromRequest, homePage, hoursFromForm, hoursPage, messagePage, peoplePage, signInPage, type HoursForm } from "./pages";
 import { noteFromForm, productFormFrom, productFormProblems, productTextsToTranslate, productTranslationsFrom, productsPage, shopProducts, withNote } from "./products";
@@ -523,10 +523,17 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (outcome.reason === "invalid") return screen({ problems: outcome.contentProblems ?? [{ code: "shape" }] }, 422);
     return goTo(`/app/products?refused=${outcome.reason}`);
   }
-  if (lunchOn && (path === "lunch/edit" || path === "lunch/preview" || path === "lunch/publish")) {
+  if (lunchOn && (path === "lunch/edit" || path === "lunch/copy" || path === "lunch/preview" || path === "lunch/publish")) {
     let formValues = lunchFormFrom(form, written, today, state.lunch);
     if (path === "lunch/edit") return lunchScreen({ form: formValues });
+    // "Kopioi maanantain ruoat" without the page's script: the form comes back with the dishes added, and that day's field focused.
+    if (path === "lunch/copy") {
+      const copied = withDayCopied(formValues, field("copy"));
+      return lunchScreen({ form: copied, ...(copied !== formValues ? { focus: field("copy") } : {}) });
+    }
     if (path === "lunch/preview") {
+      // The preview's one-tap fix: marks written in small letters, written again in capitals.
+      if (field("fix") === "marks") formValues = withMarksFixed(formValues);
       const problems = lunchFormProblems(formValues, siteLocales, today, state.lunch);
       if (problems.length) return lunchScreen({ form: formValues, problems }, 422);
       // Only the dishes that are new: one that was on the list before keeps its translation.
@@ -573,11 +580,12 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
   }
   if (path === "people/invite" && state.user.role === "owner") {
     const email = field("email").toLowerCase();
-    if (email.length > 254 || !EMAIL.test(email)) return html(peoplePage({ locale, nonce, state, problem: "email" }), nonce, 400);
+    // On every refusal the address comes back in the field as it was typed, to be corrected rather than typed again.
+    if (email.length > 254 || !EMAIL.test(email)) return html(peoplePage({ locale, nonce, state, problem: "email", email: email.slice(0, 254) }), nonce, 400);
     const invited = await store.inviteStaff(token, email);
     if (!invited.ok) {
       if (invited.refused === "signed_out") return goTo("/app");
-      return html(peoplePage({ locale, nonce, state, problem: invited.refused }), nonce, 400);
+      return html(peoplePage({ locale, nonce, state, problem: invited.refused, email }), nonce, 400);
     }
     // The invitation is the staff member's first sign-in code. The answer below is the same whether or not one is sent.
     const asked = invited.mail === false ? { limited: true as const } : await store.requestCode(email);

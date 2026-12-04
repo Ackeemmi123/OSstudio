@@ -226,6 +226,58 @@ describe("a publish answers at once", () => {
   });
 });
 
+describe("the preview steps of offers and lunch, and the bottom bar", () => {
+  const unescape = (value: string) => value.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  /** The hidden fields of the form that posts to an address, as a browser sends them back. */
+  const fieldsOf = (page: string, action: string): Record<string, string> => {
+    const start = page.indexOf(`<form method="post" action="${action}"`);
+    const form = page.slice(start, page.indexOf("</form>", start));
+    return Object.fromEntries([...form.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(([, name, value]) => [name, unescape(value)]));
+  };
+  /** The preview's one action: the bar's button, saying while the checks run that the change is being checked, as the form's last thing. */
+  const bar = (action: string) => new RegExp(`<form method="post" action="${action.replace(/\//g, "\\/")}" data-slow>(?:(?!</form>)[\\s\\S])*<div class="bar"><p class="note" data-working role="status" hidden>Tarkistetaan muutosta…</p><button class="go">Näyttää hyvältä, julkaise</button></div>\\s*</form>`);
+
+  it("end in “Näyttää hyvältä, julkaise” in the bar, and that publish goes through the journey to its end", async () => {
+    const app = world();
+    const offer = await (await app.ask("POST", "offers/preview", OWNER, { id: OFFER, language: "fi", title: "Joulupullat (TEST)", text: "Tuoreita.", from: "2026-12-07", to: "2026-12-13", description: "" })).text();
+    expect(offer).toMatch(bar("/app/offers/publish"));
+    expect(offer.match(/<div class="bar">/g)).toHaveLength(1);
+    // The way back to the form is at the top, not a second action at the bottom.
+    expect(offer.indexOf('action="/app/offers/edit"')).toBeLessThan(offer.indexOf("<h1>"));
+    const sent = await app.ask("POST", "offers/publish", OWNER, fieldsOf(offer, "/app/offers/publish"));
+    expect(location(sent)).toMatch(new RegExp(`^/app/publish\\?from=offers%2Fpublish&t=\\d+&after=\\d+&id=${OFFER}&share=1$`));
+    expect(app.calls).toEqual(["start"]);
+    await app.runLater();
+    expect(app.state().offers?.map((entry) => entry.words.fi?.title)).toEqual(["Joulupullat (TEST)"]);
+    const live = await (await app.ask("GET", location(sent).slice("/app/".length))).text();
+    expect(live).toContain('data-journey="live"');
+    expect(live).toContain(`href="/app/offers?done=published&amp;share=${OFFER}"`);
+
+    const lunch = await (await app.ask("POST", "lunch/preview", OWNER, { language: "fi", "day_2026-12-07": "Lohikeitto L, G 12,90" })).text();
+    expect(lunch).toMatch(bar("/app/lunch/publish"));
+    expect(lunch.match(/<div class="bar">/g)).toHaveLength(1);
+    expect(lunch.indexOf('action="/app/lunch/edit"')).toBeLessThan(lunch.indexOf("<h1>"));
+    const served = await app.ask("POST", "lunch/publish", OWNER, fieldsOf(lunch, "/app/lunch/publish"));
+    expect(location(served)).toMatch(/^\/app\/publish\?from=lunch%2Fpublish&t=\d+&after=\d+&share=1$/);
+    await app.runLater();
+    expect(app.state().lunch?.days.map((entry) => entry.date)).toEqual(["2026-12-07"]);
+    expect(await (await app.ask("GET", location(served).slice("/app/".length))).text()).toContain('href="/app/lunch?done=published"');
+  });
+
+  it("keep everything typed when the publish is refused, on the same step", async () => {
+    const app = world();
+    app.setPublishing(true);
+    const offer = { id: OFFER, title: "Joulupullat (TEST)", text: "Tuoreita.", from: "2026-12-07", to: "2026-12-13", language: "fi", photo: "", description: "", translations: "{}" };
+    const busy = await app.ask("POST", "offers/publish", OWNER, offer);
+    expect(busy.status).toBe(409);
+    const page = await busy.text();
+    expect(page).toContain("Edellistä muutosta julkaistaan vielä");
+    expect(page).toMatch(bar("/app/offers/publish"));
+    expect(fieldsOf(page, "/app/offers/publish")).toMatchObject({ title: "Joulupullat (TEST)", text: "Tuoreita.", from: "2026-12-07", to: "2026-12-13" });
+    expect(app.calls).toEqual(["start"]);
+  });
+});
+
 describe("the status screen", () => {
   it("while it runs: three named steps, the current one in words, and that the client may leave", async () => {
     const app = world();

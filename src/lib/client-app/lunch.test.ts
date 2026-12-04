@@ -3,7 +3,7 @@
  * that drop off, and how a site writes it in each language.
  */
 import { describe, expect, it } from "vitest";
-import { checkLunch, dishLine, drawnLunch, hasPastLunch, lunchDayLabel, lunchFormDays, parseDish, priceText, withoutPastLunch, type ClientLunch } from "./lunch";
+import { checkLunch, dishLine, drawnLunch, hasPastLunch, lunchDayLabel, lunchFormDays, parseDish, priceText, unreadMarks, withDishesFrom, withMarksRead, withoutPastLunch, type ClientLunch } from "./lunch";
 import { safeLunch } from "./translation-check";
 
 // Monday 7 December 2026.
@@ -154,5 +154,44 @@ describe("a translated dish name", () => {
     expect(left).toEqual([{ language: "sv", reason: expect.stringContaining("24") }]);
     expect(drawnLunch(safe, "sv", MON)!.days[0].dishes[0].name).toBe("Lohikeitto");
     expect(safeLunch(lunch())).toEqual({ lunch: lunch(), left: [] });
+  });
+});
+
+describe("marks written in small letters", () => {
+  it("finds known marks a name still ends with, in any case and any of the usual ways of writing them", () => {
+    expect(unreadMarks("Broileripasta l, g")).toEqual({ name: "Broileripasta", marks: "l, g" });
+    expect(unreadMarks("Kana VL, g")).toEqual({ name: "Kana", marks: "VL, g" });
+    expect(unreadMarks("Kasviskeitto (ve)")).toEqual({ name: "Kasviskeitto", marks: "ve" });
+    expect(unreadMarks("Lax med dill l/g")).toEqual({ name: "Lax med dill", marks: "l/g" });
+  });
+
+  it("leaves alone a weight, a name with no marks, marks that were read, and a line that is only a mark", () => {
+    expect(unreadMarks("Pihvi 200 g")).toBeNull();
+    expect(unreadMarks("Lohikeitto")).toBeNull();
+    expect(unreadMarks("Veggie burger")).toBeNull();
+    expect(unreadMarks(parseDish("Lohikeitto L, G 12,90")!.name)).toBeNull();
+    expect(unreadMarks("l")).toBeNull();
+  });
+
+  it("writes such a line again with its marks in capitals, keeping its price and the marks that were read, and every other line as typed", () => {
+    expect(withMarksRead("Broileripasta l, g 11,50\nLohikeitto L, G 12,90\n\nPihvi 200 g")).toBe("Broileripasta L, G 11,50 €\nLohikeitto L, G 12,90\n\nPihvi 200 g");
+    expect(parseDish(withMarksRead("Broileripasta l, g 11,50"))).toEqual({ name: "Broileripasta", diets: ["L", "G"], price: 1150 });
+    // "Kana l G": G was read, l stayed in the name. Both are marks after the fix.
+    expect(parseDish(withMarksRead("Kana l G"))).toEqual({ name: "Kana", diets: ["L", "G"] });
+  });
+});
+
+describe("copying a day's dishes to the next", () => {
+  it("fills an empty day with the day before's dishes", () => {
+    expect(withDishesFrom("", "Lohikeitto L, G 12,90\nKasvislasagne VEG")).toBe("Lohikeitto L, G 12,90\nKasvislasagne VEG");
+  });
+
+  it("never takes away what is typed: it adds only the dishes the day does not have yet, once each, in their order", () => {
+    expect(withDishesFrom("Lihakeitto\nKasvislasagne VEG\n", "Lohikeitto\nKasvislasagne VEG\n\n  Salaattipöytä  \nLohikeitto")).toBe("Lihakeitto\nKasvislasagne VEG\nLohikeitto\nSalaattipöytä");
+  });
+
+  it("changes nothing when the day before is empty or has nothing new", () => {
+    expect(withDishesFrom("Lihakeitto", "")).toBe("Lihakeitto");
+    expect(withDishesFrom("Lihakeitto", " Lihakeitto ")).toBe("Lihakeitto");
   });
 });

@@ -349,9 +349,10 @@ describe("the bottom bar", () => {
   const expected: Record<keyof typeof screens, { label: string; action: string; slow: boolean; waits: boolean }> = {
     hours: { label: "Julkaise muutokset", action: "/app/hours", slow: true, waits: true },
     offers: { label: "Käännä ja esikatsele", action: "/app/offers/preview", slow: false, waits: true },
-    offersPreview: { label: "Julkaise", action: "/app/offers/publish", slow: true, waits: false },
+    // The preview steps (their own step since round 3) end in "Looks good, publish", in the bar.
+    offersPreview: { label: "Näyttää hyvältä, julkaise", action: "/app/offers/publish", slow: true, waits: false },
     lunch: { label: "Käännä ja esikatsele", action: "/app/lunch/preview", slow: false, waits: true },
-    lunchPreview: { label: "Julkaise", action: "/app/lunch/publish", slow: true, waits: false },
+    lunchPreview: { label: "Näyttää hyvältä, julkaise", action: "/app/lunch/publish", slow: true, waits: false },
     productsPreview: { label: "Julkaise", action: "/app/products/publish", slow: true, waits: false },
     people: { label: "Kutsu", action: "/app/people/invite", slow: false, waits: true },
   };
@@ -403,5 +404,10 @@ describe("the bottom bar", () => {
     expect(back).toMatch(/<form method="post" action="\/app\/offers\/preview" enctype="multipart\/form-data" novalidate data-bar data-changed>/);
     const lunch = lunchPage({ locale: "fi", nonce: "n", state: s, today: TODAY, form: { ...lunchFormFromState(null, "fi", TODAY), days: { ...lunchFormFromState(null, "fi", TODAY).days, [TODAY]: "Lohikeitto" } } });
     expect(lunch).toContain('action="/app/lunch/preview" novalidate data-bar data-changed>');
+    // An invitation refused comes back with the address as typed (to be corrected), and the bar is on for it.
+    const people = peoplePage({ locale: "fi", nonce: "n", state: s, problem: "taken", email: "apulainen@leipomo.example.test" });
+    expect(people).toContain('action="/app/people/invite" novalidate data-bar data-changed>');
+    expect(people).toContain('value="apulainen@leipomo.example.test"');
+    expect(peoplePage({ locale: "fi", nonce: "n", state: s })).toContain('action="/app/people/invite" novalidate data-bar>');
   });
 });

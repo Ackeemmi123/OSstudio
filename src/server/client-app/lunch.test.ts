@@ -138,7 +138,7 @@ describe("the lunch form", () => {
     expect(many.status).toBe(422);
     const body = await many.text();
     expect(body).toContain('aria-describedby="day_2026-12-08_problem"');
-    expect(body).toContain("Yhdelle päivälle mahtuu enintään 8 ruokaa.");
+    expect(body).toContain("Tälle päivälle on kirjoitettu yli 8 ruokaa. Poista ylimääräiset tai siirrä ne toiselle päivälle.");
     // What was typed comes back.
     expect(body).toContain("Keitto 9 L");
     expect(cafe.made.translated).toEqual([]);
@@ -164,7 +164,8 @@ describe("the preview", () => {
     expect(Object.values(cafe.made.translated[0].texts).map((entry) => entry.text)).toEqual(["Kasvislasagne", "Lihapullat"]);
     expect(cafe.made.translated[0].each).toBe(true);
     expect(body).toContain("Maanantai 7.12.");
-    expect(body).toContain('Lohikeitto<span class="when" lang="fi">L, G · 12,90 €</span>');
+    // In the client's own language each mark is a chip that says what it means; the price stands apart.
+    expect(body).toContain('Lohikeitto<span class="chips" lang="fi"><span class="chip"><b>L</b> laktoositon</span><span class="chip"><b>G</b> gluteeniton</span></span></span><span class="price">12,90 €</span>');
     expect(body).toContain("Måndag 7.12");
     expect(body).toContain("Laxsoppa");
     expect(body).toContain("Kasvislasagne på svenska");
@@ -268,5 +269,139 @@ describe("the Lunch screen as HTML", () => {
     expect(form).toContain('data-text="Lounaslista – Maanantai 7.12.\nLohikeitto L, G 12,90 €"');
     expect(form).toContain('data-url="https://kahvila.example.test"');
     expect(home).toContain("Lounaslistaa muutettiin");
+  });
+});
+
+/** A textarea's text as the page holds it. */
+const fieldText = (page: string, date: string) => {
+  const found = new RegExp(`<textarea id="day_${date}"[^>]*>([^<]*)</textarea>`).exec(page)?.[1] ?? "";
+  return found.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+};
+
+describe("copying the day before's dishes", () => {
+  it("offers each day after the first a button that names the day it copies, and says to a screen reader where to", async () => {
+    const body = await (await ask("GET", "lunch", store(state({ lunch: stored })).store)).text();
+    // Monday: seven days, so six buttons; today's field has none.
+    expect(body.match(/formaction="\/app\/lunch\/copy"/g)).toHaveLength(6);
+    expect(body).toContain('<button type="submit" class="quiet" formaction="/app/lunch/copy" name="copy" value="2026-12-08" data-copy-from="day_2026-12-07" data-copy-to="day_2026-12-08">Kopioi maanantain ruoat<span class="sr"> tiistaille</span></button>');
+    expect(body).toContain("Kopioi lauantain ruoat<span class=\"sr\"> sunnuntaille</span>");
+    expect(body).not.toContain('value="2026-12-07" data-copy-from');
+    for (const [locale, words] of [["sv", "Kopiera måndagens rätter<span class=\"sr\"> till tisdag</span>"], ["en", "Copy Monday's dishes<span class=\"sr\"> to Tuesday</span>"]] as const) {
+      expect(lunchPage({ locale, nonce: "n", state: state({ lunch: stored }), today: "2026-12-07", form: lunchFormFromState(stored, "fi", "2026-12-07") }), locale).toContain(words.replace("'", "&#39;"));
+    }
+  });
+
+  it("copies without the page's script: every day comes back as typed, the day gets the dishes it did not have, and its field the focus", async () => {
+    const cafe = store(state());
+    const typed = { language: "fi", lunch: JSON.stringify({ translations: { Lohikeitto: { sv: "Laxsoppa" } } }), "day_2026-12-07": "Lohikeitto L, G 12,90\nKasvislasagne VEG", "day_2026-12-08": "Kasvislasagne VEG\nLihakeitto", "day_2026-12-09": "Kalakeitto <b>" };
+    const page = await ask("POST", "lunch/copy", cafe.store, { ...typed, copy: "2026-12-08" });
+    expect(page.status).toBe(200);
+    const body = await page.text();
+    expect(fieldText(body, "2026-12-07")).toBe("Lohikeitto L, G 12,90\nKasvislasagne VEG");
+    expect(fieldText(body, "2026-12-08")).toBe("Kasvislasagne VEG\nLihakeitto\nLohikeitto L, G 12,90");
+    expect(fieldText(body, "2026-12-09")).toBe("Kalakeitto <b>");
+    expect(body).toMatch(/<textarea id="day_2026-12-08"[^>]* autofocus/);
+    expect(body.match(/ autofocus/g)).toHaveLength(1);
+    // The translations carried so far come back too, and nothing was translated or published.
+    expect(body).toContain("Laxsoppa");
+    expect(cafe.made.translated).toEqual([]);
+    expect(cafe.made.started).toEqual([]);
+  });
+
+  it("changes nothing for the first day, or a day the form does not offer", async () => {
+    const cafe = store(state());
+    const typed = { language: "fi", "day_2026-12-07": "Lohikeitto", "day_2026-12-08": "" };
+    for (const copy of ["2026-12-07", "2026-12-06", "2027-01-01", "constructor"]) {
+      const body = await (await ask("POST", "lunch/copy", cafe.store, { ...typed, copy })).text();
+      expect(fieldText(body, "2026-12-07"), copy).toBe("Lohikeitto");
+      expect(fieldText(body, "2026-12-08"), copy).toBe("");
+      expect(body, copy).not.toContain(" autofocus");
+    }
+  });
+
+  it("has a script of its own that parses, and the copy works without it", () => {
+    const page = lunchPage({ locale: "fi", nonce: "n", state: state({ lunch: stored }), today: "2026-12-07", form: lunchFormFromState(stored, "fi", "2026-12-07") });
+    const scripts = [...page.matchAll(/<script nonce="n">([\s\S]*?)<\/script>/g)].map((match) => match[1]);
+    expect(scripts).toHaveLength(2);
+    for (const script of scripts) expect(() => new Function(script)).not.toThrow();
+    expect(scripts[0]).toContain("data-copy-from");
+  });
+});
+
+describe("the preview as its own step", () => {
+  it("names the step, puts the way back to the form at the top, and ends with its one action", async () => {
+    const body = await (await ask("POST", "lunch/preview", store(state()).store, { language: "fi", "day_2026-12-07": "Lohikeitto L, G 12,90" })).text();
+    const main = /<main id="main">([\s\S]*)<\/main>/.exec(body)![1];
+    expect(main.match(/<h1>[^<]*<\/h1>/g)).toEqual(["<h1>Tarkista ennen julkaisua</h1>"]);
+    // The way back is the form with everything typed, not the link to Home.
+    expect(main).not.toContain('href="/app"');
+    expect(main.indexOf('action="/app/lunch/edit"')).toBeLessThan(main.indexOf("<h1>"));
+    expect(main).toMatch(/<button class="back">[\s\S]*Muuta listaa<\/button>/);
+    const buttons = [...main.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
+    expect(buttons.at(-1)).toBe("Näyttää hyvältä, julkaise");
+    // The one action is the bottom bar's, with the note said while the publish runs, and the form's last thing.
+    expect(main).toMatch(/<div class="bar"><p class="note" data-working role="status" hidden>[^<]+<\/p><button class="go">Näyttää hyvältä, julkaise<\/button><\/div>\s*<\/form>\s*$/);
+    expect(main.match(/<div class="bar">/g)).toHaveLength(1);
+  });
+
+  it("says what publishing an empty list does", async () => {
+    const body = await (await ask("POST", "lunch/preview", store(state({ lunch: stored })).store, { language: "fi", "day_2026-12-07": "" })).text();
+    expect(body).toContain("Lista on tyhjä. Kun julkaiset, lounaslista poistuu sivustolta.");
+    expect(body).toContain('<button class="go">Poista lounaslista sivustolta</button></div>');
+    expect(body).not.toContain("Näyttää hyvältä, julkaise");
+  });
+});
+
+describe("the diet marks in the preview", () => {
+  it("shows each mark as a chip that says what it means, in the app's language, on the client's own list only", async () => {
+    const page = (locale: "fi" | "sv" | "en") => lunchPage({ locale, nonce: "n", state: state(), today: "2026-12-07", form: { language: "fi", days: { "2026-12-07": "Lohikeitto L, G 12,90\nKasvislasagne VEG\nLeipä" }, translations: { Lohikeitto: { sv: "Laxsoppa" } } }, preview: true });
+    expect(page("fi")).toContain('<span class="chips" lang="fi"><span class="chip"><b>L</b> laktoositon</span><span class="chip"><b>G</b> gluteeniton</span></span>');
+    expect(page("fi")).toContain('<span class="chip"><b>VEG</b> kasvisruoka</span>');
+    expect(page("sv")).toContain('<span class="chips" lang="sv"><span class="chip"><b>L</b> laktosfri</span><span class="chip"><b>G</b> glutenfri</span></span>');
+    expect(page("en")).toContain('<span class="chip"><b>VEG</b> vegetarian</span>');
+    // Three chips in all: the Swedish card shows the marks as the site writes them, and a dish without marks has none.
+    expect(page("fi").match(/class="chip"/g)).toHaveLength(3);
+    expect(page("fi")).toContain('Laxsoppa<span class="when">L, G</span>');
+    // No fact is run together with a middle dot.
+    expect(/<main[\s\S]*<\/main>/.exec(page("fi"))![0]).not.toContain(" · ");
+  });
+
+  it("names marks written in small letters, which would be part of the name, and fixes them with one tap", async () => {
+    const cafe = store(state({}, { locales: ["fi"] }));
+    const typed = { language: "fi", "day_2026-12-07": "Broileripasta l, g 11,50\nLohikeitto L, G", "day_2026-12-08": "Pihvi 200 g" };
+    const body = await (await ask("POST", "lunch/preview", cafe.store, typed)).text();
+    expect(body).toContain('<span class="problem" lang="fi">”l, g” jää osaksi ruoan nimeä, koska merkinnät luetaan vain isoilla kirjaimilla.</span>');
+    // A weight is not a mark.
+    expect(body.match(/class="problem"/g)).toHaveLength(1);
+    const fix = /<form method="post" action="\/app\/lunch\/preview">([\s\S]*?)<\/form>/.exec(body)![1];
+    expect(fix).toContain('<input type="hidden" name="fix" value="marks">');
+    expect(fix).toContain(">Korjaa merkinnät isoiksi kirjaimiksi</button>");
+    // The tap: the same list again, the marks read, the other lines as typed.
+    const fixed = await (await ask("POST", "lunch/preview", cafe.store, { language: "fi", lunch: carriedFrom(fix), fix: "marks" })).text();
+    expect(JSON.parse(carriedFrom(fixed)).days).toMatchObject({ "2026-12-07": "Broileripasta L, G 11,50 €\nLohikeitto L, G", "2026-12-08": "Pihvi 200 g" });
+    expect(fixed).toContain('Broileripasta<span class="chips" lang="fi"><span class="chip"><b>L</b> laktoositon</span><span class="chip"><b>G</b> gluteeniton</span></span></span><span class="price">11,50 €</span>');
+    expect(fixed).not.toContain('class="problem"');
+    expect(fixed).not.toContain('name="fix"');
+  });
+});
+
+describe("a mistake in the lunch form", () => {
+  it("names the line a dish is on, counting only lines that are dishes, and keeps everything typed", async () => {
+    const cafe = store(state());
+    const long = "Lohikeitto, jossa on lohta, perunaa, porkkanaa, purjoa, tilliä ja kermaa, sekä ruisleipää";
+    const body = await (await ask("POST", "lunch/preview", cafe.store, { language: "fi", "day_2026-12-07": `Kasvislasagne VEG\n\n${long}`, "day_2026-12-08": "Lihakeitto" })).text();
+    expect(body).toContain('<p class="problem" id="day_2026-12-07_problem" role="alert">Rivi 3: Ruoan nimessä on yli 80 merkkiä. Lyhennä sitä.</p>');
+    expect(fieldText(body, "2026-12-07")).toBe(`Kasvislasagne VEG\n\n${long}`);
+    expect(fieldText(body, "2026-12-08")).toBe("Lihakeitto");
+    expect(cafe.made.translated).toEqual([]);
+  });
+
+  it("names a character the site cannot show, in each language, and keeps it typed as text", async () => {
+    for (const [locale, said] of [["fi", "Rivi 1: Ruoan nimessä on merkki &lt; tai &gt;. Poista se."], ["sv", "Rad 1: Rättens namn har tecknet &lt; eller &gt;. Ta bort det."], ["en", "Line 1: The dish&#39;s name has the character &lt; or &gt;. Remove it."]] as const) {
+      const form = { language: "fi" as const, days: { "2026-12-07": "Keitto <b>", "2026-12-08": "" }, translations: {} };
+      const page = lunchPage({ locale, nonce: "n", state: state(), today: "2026-12-07", form, problems: [{ code: "characters", day: "2026-12-07", dish: 0 }] });
+      expect(page, locale).toContain(said);
+      expect(fieldText(page, "2026-12-07"), locale).toBe("Keitto <b>");
+    }
   });
 });

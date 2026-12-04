@@ -273,7 +273,9 @@ describe("a week's lunch, through the app's own request handler", () => {
     const preview = await app("POST", "lunch/preview", { cookie, form: { language: "fi", [`day_${today}`]: "Lohikeitto L, G 12,90\nKasvislasagne VEG", [`day_${day(1)}`]: "Keitto FIXTURE_INVENT 9,50 €" } });
     expect(preview.status).toBe(200);
     const page = await preview.text();
-    expect(page).toContain("L, G · 12,90 €");
+    // Each mark is a chip that says what it means; the price stands apart.
+    expect(page).toContain('<span class="chip"><b>L</b> laktoositon</span><span class="chip"><b>G</b> gluteeniton</span>');
+    expect(page).toContain('<span class="price">12,90 €</span>');
     // The test provider's translation of one dish adds a name and a number: that dish keeps the client's own words.
     expect(page).toContain("Yhdelle ruoalle emme saaneet varmaa käännöstä kielelle ruotsi.");
     expect(page).not.toContain("Saarinen");

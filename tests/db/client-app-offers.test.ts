@@ -371,7 +371,7 @@ describe("an offer with a photo, through the app's own request handler", () => {
     expect(await noDescription.text()).toContain("Kerro lyhyesti, mitä kuvassa on");
     const backwards = await app("POST", "offers/preview", { cookie, form: offerForm({ from: day(3), to: day(1) }) });
     expect(backwards.status).toBe(422);
-    expect(await backwards.text()).toContain("Viimeisen päivän pitää olla ensimmäisen päivän jälkeen.");
+    expect(await backwards.text()).toContain("Viimeinen päivä on ennen ensimmäistä.");
     const markup = await app("POST", "offers/preview", { cookie, form: offerForm({ title: "<script>alert(1)</script>" }) });
     expect(markup.status).toBe(422);
     expect(await markup.text()).not.toContain("<script>alert(1)");

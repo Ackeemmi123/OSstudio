@@ -180,7 +180,9 @@ test("a client adds an offer with a photo, sees the translation, publishes, shar
   await expect(app.getByText("Translation: Finnish")).toBeVisible();
   await expect(app.getByText("Finnish: Lussekatter hela veckan")).toBeVisible();
   expect(publishedPageOrEmpty(bakery.hostingProject, "index.html")).not.toContain("Lussekatter");
-  await app.getByRole("button", { name: "Publish", exact: true }).click();
+  // The preview is its own step: the way back to the form is at the top, and the one action is at the bottom.
+  await expect(app.getByRole("button", { name: "Change the text" })).toBeVisible();
+  await app.getByRole("button", { name: "Looks good, publish", exact: true }).click();
   await expect(app).toHaveURL(/\/app\/publish\?from=offers%2Fpublish&t=\d+&after=\d+&id=[0-9a-f-]{36}&share=1$/);
   await expect(app.getByRole("heading", { name: /^Live at \d{2}:\d{2}$/ })).toBeVisible({ timeout: 90_000 });
   // Share comes once the offer is live.
@@ -271,7 +273,9 @@ test("a café writes today's lunch, sees the translation, publishes it in both l
   await expect(app.getByRole("heading", { name: "Check before publishing" })).toBeVisible();
   await expect(app.getByText(/Finnish: Laxsoppa/).first()).toBeVisible();
   expect(publishedPages(cafe.hostingProject, "")).not.toContain("Laxsoppa");
-  await app.getByRole("button", { name: "Publish", exact: true }).click();
+  // The diet marks are chips that say what each means, in the app's language.
+  await expect(app.locator(".chip").first()).toHaveText("L lactose-free");
+  await app.getByRole("button", { name: "Looks good, publish", exact: true }).click();
   await expect(app).toHaveURL(/\/app\/publish\?from=lunch%2Fpublish&t=\d+&after=\d+&share=1$/);
   await expect(app.getByRole("heading", { name: /^Live at \d{2}:\d{2}$/ })).toBeVisible({ timeout: 90_000 });
   await app.getByRole("link", { name: "Share it on social media too" }).click();

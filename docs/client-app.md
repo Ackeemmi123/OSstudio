@@ -966,7 +966,29 @@ The screens follow one design plan, made with the owner's frontend-design guide.
 - **Everything else is quiet:** white paper, hairlines between the menu rows instead of three heavy buttons, and one filled button (pine) per screen.
 - **Type:** the system's rounded face (`ui-rounded`, SF Pro Rounded on iPhone), with nothing downloaded, and tabular numbers.
 - **No template tells:** no metadata joined with a middle dot on Home, and a drawn chevron instead of an arrow in the back link.
-- **Left as it is:** the data lines in lunch, products and reviews keep their "·", which the tests read.
+- **Left as it is:** the data lines in products and reviews keep their "·", which the tests read. (The lunch preview and the offers list no longer have one; see below.)
+
+### Design v2: Home's state lines, offers, lunch and mistakes
+
+From design plan v2 (`proof/out/kundapp-plan-2026-12-02/designplan-app-v2.md`): High item 5 and the medium items for offers, lunch and errors. Code: `home-menu.ts`, `words-home.ts`, `content-styles.ts` (its own style block beside the base styles), and changes in `offers.ts`, `lunch.ts`, `app.ts` and the words.
+
+- **Home's menu rows say what is in them now**, on a quieter line under the name, read from the app's state only (`menuStates`). The link's name is the row's name and the line after a comma ("Aukioloajat, 2 poikkeusta").
+
+  | Row | Nought | One | More |
+  | --- | ------ | --- | ---- |
+  | Opening hours: exceptions not over | Ei poikkeuksia | 1 poikkeus | 2 poikkeusta |
+  | Offers and news: not ended, coming ones too, as the site shows them | Ei tarjouksia nyt | 1 näkyy nyt | 2 näkyy nyt |
+  | Lunch menu: days from today on | Lista on tyhjä | 1 päivä listalla | 3 päivää listalla |
+  | Products: marked sold out today; else none of its sizes can be bought in the shop's last read | Kaikki saatavilla (while the shop has not been read: Mitään ei ole merkitty loppuneeksi) | 1 loppu tänään (or 1 loppu Shopifyssa) | 2 loppu tänään |
+  | People (owner only) | Vain sinä | Sinä ja 1 työntekijä | (one member of staff at most) |
+
+  The opening-hours row counts exceptions instead of repeating the week or today: the door sign and the week card show both just above the menu.
+- **Unfinished drafts are not shown on Home.** Nothing keeps a draft: the offers and lunch previews carry what was typed in the page's hidden fields, and the database keeps only published versions. Showing one would need storage this work did not add.
+- **The offers and lunch previews are their own step.** The heading names it ("Tarkista ennen julkaisua"), the way back to the form with everything typed ("Muuta tekstiä", "Muuta listaa") sits where the back link is, and the one action, "Näyttää hyvältä, julkaise", is the last thing on the page: the bottom bar's button, with "Tarkistetaan muutosta…" said in the bar while the checks run; the answer is the status screen, like every publish (see [The publish journey](#the-publish-journey)). The edit step's action ("Käännä ja esikatsele", or "Tarkista ennen julkaisua" on a site in one language) is its bar's. An empty lunch list says what publishing does ("Poista lounaslista sivustolta"). An offer's first day is today and its fields come in the order title, text, dates, photo (as before). Share shows only for an offer that is in what the site shows.
+- **Lunch: "Kopioi maanantain ruoat".** Each day after the first has a button that adds the day before's dishes. It never removes what is typed and adds each dish once. A small script does it at once and shows the button only while the day before has dishes; without the script the button posts the form to `/app/lunch/copy`, which does the same and focuses that day. Today's field has no such button: yesterday's lunch is usually gone from the content by the time the café writes today's (the nightly rebuild drops past days).
+- **Lunch preview: the diet marks are chips** that say what each mark means in the app's language ("L laktoositon"), on the client's own list. Marks written in small letters, which `parseDish` leaves in the name ("Broileripasta l, g"), are named under the dish, with a one-tap fix ("Korjaa merkinnät isoiksi kirjaimiksi") that writes them in capitals and shows the preview again.
+- **Mistakes say what happened and what to do**, never "invalid" and never "reload the page", next to the field they are about, and every screen keeps what was typed: the offer form (each mistake beside its field), a dish's mistake by its line ("Rivi 3: …"), a photo that was not saved (and why, so the person knows to pick it again), and the e-mail field on sign-in and People. Before an offer with a photo is sent, a missing description or confirmation is said with the photo still picked; without scripts the server's refusal says it. The opening hours' own mistakes are left to the hours editor's rework.
+- **Tests:** `home-menu.test.ts`, `offers-step.test.ts`, `error-words.test.ts`, and new cases in `lunch.test.ts` and `src/lib/client-app/lunch.test.ts`.
 
 ### What is left of part 3
 
