@@ -13,10 +13,10 @@ nav.menu .menu-comma{clip-path:inset(50%)}
 /* A preview step: its way back to the form sits where the back link is, so the bottom is the one action. */
 button.back{display:inline-flex;width:auto;min-height:2.75rem;margin:0;padding:0;justify-content:flex-start;background:none;border:0;color:var(--ink);font-weight:600}
 form.step-back{margin:0}
-/* Lunch: a day's label with its copy button, the dishes as read, and their diet marks as chips. (Not .day-head: that is an opening-hours row's head in the base styles.) */
-.lunch-day{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .75rem;margin:.75rem 0 .25rem}
-.lunch-day label{margin:0}
-.lunch-day button{width:auto;min-height:2.75rem;margin:0;padding:.35rem .8rem;font-size:.95rem}
+/* Lunch: a day's label with its copy button, the dishes as read, and their diet marks as chips. (Not .day-head, an opening-hours row's head in the base styles, nor .lunch-day, the built site's own.) */
+.lunch-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .75rem;margin:.75rem 0 .25rem}
+.lunch-head label{margin:0}
+.lunch-head button{width:auto;min-height:2.75rem;margin:0;padding:.35rem .8rem;font-size:.95rem}
 ul.dishes li{align-items:flex-start}
 ul.dishes li>span:first-child{min-width:0}
 ul.dishes .price{white-space:nowrap;font-weight:600}

@@ -310,7 +310,7 @@ ${actionBar({ label: described.days.length ? o.looksGood : l.removeAction, disab
         // Each day after the first can take the day before's dishes: the form posts to /app/lunch/copy, or the script does it at once.
         const before = index > 0 ? dates[index - 1] : null;
         const copy = before ? `<button type="submit" class="quiet" formaction="/app/lunch/copy" name="copy" value="${date}" data-copy-from="day_${before}" data-copy-to="day_${date}">${e(l.copyFrom(dayOf(before)))}<span class="sr"> ${e(l.copyTo(dayOf(date)))}</span></button>` : "";
-        return `<div class="lunch-day"><label for="day_${date}">${e(lunchDayLabel(date, locale))}</label>${copy}</div>
+        return `<div class="lunch-head"><label for="day_${date}">${e(lunchDayLabel(date, locale))}</label>${copy}</div>
 <textarea id="day_${date}" name="day_${date}" rows="4" maxlength="${MAX_DAY_TEXT}" autocapitalize="sentences" lang="${form.language}"${input.focus === date ? " autofocus" : ""}${problem ? ` aria-invalid="true" aria-describedby="day_${date}_problem"` : ""}>${e(form.days[date])}</textarea>
 ${problem ? `<p class="problem" id="day_${date}_problem" role="alert">${e(said)}</p>` : ""}`;
       })
