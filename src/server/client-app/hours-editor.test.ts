@@ -72,16 +72,22 @@ function world(current: ClientAppState = state()) {
     now: () => Date.parse(NOW),
   };
   const store = { state: async (token: string) => (token === TOKEN ? current : null), publishing: () => publishing } as unknown as ClientAppStore;
+  // Work after the answer (the publish's build and hosting) runs before the test looks, as it would on the server.
+  const pending: Promise<unknown>[] = [];
   async function ask(method: "GET" | "POST", path: string, form: Record<string, string> = {}, locale = "fi"): Promise<{ status: number; location: string | null; page: string }> {
     const headers: Record<string, string> = { host: "studio.example.test", "accept-language": locale, cookie: `${SESSION_COOKIE}=${TOKEN}` };
     if (method === "POST") Object.assign(headers, { origin: "https://studio.example.test", "content-type": "application/x-www-form-urlencoded" });
     const request = new Request(`https://studio.example.test/app/${path}`, { method, headers, body: method === "POST" ? new URLSearchParams(form).toString() : undefined });
-    const deps: ClientAppDeps = { enabled: true, store, now: () => new Date(NOW), nonce: "n", later: () => undefined, origin: "https://studio.example.test" };
+    const deps: ClientAppDeps = { enabled: true, store, now: () => new Date(NOW), nonce: "n", later: (work) => void pending.push(work()), origin: "https://studio.example.test" };
     const response = await handleClientApp(request, path.split("/").filter(Boolean), deps);
+    await Promise.all(pending.splice(0));
     return { status: response.status, location: response.headers.get("location"), page: await response.text() };
   }
   return { ask, published };
 }
+
+/** The status screen a publish answers with (the publish journey), for one started from the hours form. */
+const JOURNEY = /^\/app\/publish\?from=hours&t=\d+&after=\d+$/;
 
 /** The hours form as a browser posts the page it was given: every day, and each live exception with where it came from. */
 function posted(h: ClientHours = hours, extra: Record<string, string> = {}): Record<string, string> {
@@ -187,7 +193,7 @@ describe("times typed otherwise than 07:00", () => {
 
     // The page posts what it now shows: that is published.
     const again = await app.ask("POST", "hours", posted({ ...hours, week: { ...hours.week, mon: { open: "08:00", close: "16:30" }, tue: { open: "07:30", close: "15:00" }, thu: { open: "06:45", close: "14:15" } } }));
-    expect(again.location).toBe("/app?done=published");
+    expect(again.location).toMatch(JOURNEY);
     expect(app.published).toHaveLength(1);
     expect(app.published[0].hours?.week).toMatchObject({ mon: { open: "08:00", close: "16:30" }, tue: { open: "07:30", close: "15:00" }, wed: seven, thu: { open: "06:45", close: "14:15" } });
   });
@@ -283,7 +289,7 @@ describe("exceptions", () => {
     expect(barOf(back.page)?.label).toBe("Julkaise 3 muutosta");
 
     const done = await app.ask("POST", "hours", posted(hours, { ex_remove_0: "1", ex_from_2: "2027-01-06", ex_kind_2: "closed" }));
-    expect(done.location).toBe("/app?done=published");
+    expect(done.location).toMatch(JOURNEY);
     expect(app.published[0].hours?.exceptions).toEqual([{ from: "2026-12-31", to: "2026-12-31", hours: { open: "08:00", close: "12:00" } }, { from: "2027-01-06", to: "2027-01-06", hours: null }]);
   });
 

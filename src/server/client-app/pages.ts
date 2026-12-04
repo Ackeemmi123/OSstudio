@@ -2,8 +2,9 @@
  * The client app's screens: sign-in, home, opening hours and people. Plain
  * server-rendered HTML forms, so every screen works without scripts; one
  * small script (under a nonce) only adds comfort: it hides the times of a
- * closed day, adds another exception row and says that publishing takes a
- * minute. Every text a person typed is escaped before it is written.
+ * closed day, adds another exception row, says that the change is being
+ * checked, and follows a publish (publish-script.ts). Every text a person
+ * typed is escaped before it is written.
  *
  * Built for a phone held in one hand: one column, 48 px controls, sizes in
  * rem so enlarged text works, errors in words beside the field, no time
@@ -22,6 +23,7 @@ import { changeCount, exceptionChanged, exceptionProblem, fixText, rowFix, wasRe
 import { LUNCH_WORDS } from "./words-lunch";
 import { OFFER_WORDS } from "./words-offers";
 import { PRODUCT_WORDS } from "./words-products";
+import { JOURNEY_SCRIPT, JOURNEY_STYLES } from "./publish-script";
 import { APP_LOCALES, WORDS, type AppLocale, type Words } from "./words";
 
 export function escapeHtml(value: string): string {
@@ -350,7 +352,7 @@ export function shell({ locale, nonce, title, body, path, signedIn }: Shell): st
 <link rel="icon" href="/app/icon-192.png">
 <link rel="apple-touch-icon" href="/app/icon-192.png">
 <title>${e(title)} · ${e(w.appName)}</title>
-<style>${STYLES}${CONTENT_STYLES}</style>
+<style>${STYLES}${CONTENT_STYLES}${JOURNEY_STYLES}</style>
 </head>
 <body>
 <header class="top"><a class="mark" href="/app">${MARK}<span>${e(w.appName)}</span></a></header>
@@ -359,7 +361,7 @@ export function shell({ locale, nonce, title, body, path, signedIn }: Shell): st
 ${signedIn ? `<p>${e(w.signedInAs(signedIn))}</p><form method="post" action="/app/sign-out"><button class="quiet">${e(w.signOut)}</button></form>` : ""}
 <form method="post" action="/app/language" class="langs"><input type="hidden" name="back" value="${e(path)}">${languages}</form>
 </footer>
-<script nonce="${nonce}">${SCRIPT}</script>
+<script nonce="${nonce}">${SCRIPT}${JOURNEY_SCRIPT}</script>
 </body>
 </html>`;
 }
@@ -423,7 +425,7 @@ export function refusal(w: Words, reason: string | undefined): string {
   return typeof sentence === "string" ? sentence : "";
 }
 
-export function homePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; today: string; done?: "published" | "undone"; refused?: string; iPhone: boolean; /** The door sign's one action: close today, or open again after a one-day closing. */ canCloseToday?: boolean; canOpenToday?: boolean; /** The Google connection; null or left out while its switch is off. */ google?: GoogleStatus | "soon" | null; /** How a sending to Google just went ("sent", or why not). May come from a link. */ googleDone?: string }): string {
+export function homePage(input: { locale: AppLocale; nonce: string; state: ClientAppState; today: string; done?: "published" | "undone"; refused?: string; iPhone: boolean; /** The door sign's one action: close today, or open again after a one-day closing. */ canCloseToday?: boolean; canOpenToday?: boolean; /** The Google connection; null or left out while its switch is off. */ google?: GoogleStatus | "soon" | null; /** How a sending to Google just went ("sent", or why not). May come from a link. */ googleDone?: string; /** A publish that is running, or how the one followed ended (publish-status.ts homeJourney). */ journey?: string }): string {
   const { locale, state, today } = input;
   const w = WORDS[locale];
   const todays = state.hours ? hoursOn(state.hours, today) : undefined;
@@ -461,6 +463,7 @@ ${todays !== undefined ? `<p class="now">${e(todays ? w.openToday(rangeText(toda
 ${input.canOpenToday ? `<form method="post" action="/app/hours/open-today" data-slow><button class="sign-action">${e(w.openTodayButton)}</button></form>` : input.canCloseToday ? `<form method="post" action="/app/hours/closed-today" data-slow><button class="sign-action">${e(w.closeTodayButton)}</button></form>` : ""}
 </section>
 <p class="note" id="working" role="status" hidden>${e(w.publishing)}</p>
+${input.journey ?? ""}
 <div class="week-card">
 ${week ? `<dl class="week">${week.lines.map((line) => `<dt>${e(line.days)}</dt><dd>${e(line.time)}</dd>`).join("")}</dl>${week.notices.map((notice) => `<p>${e(notice)}</p>`).join("")}` : `${specHours ? `<p>${e(specHours).replace(/\n/g, "<br>")}</p>` : ""}<p class="hint">${e(w.hoursFromSite)}</p>`}
 </div>
@@ -472,7 +475,7 @@ ${state.site ? `<p><a class="tap" href="${e(state.site.url)}" rel="noopener nore
 ${google ? googleHomeCard({ locale, status: google, role: state.user.role, hasHours: Boolean(state.hours) }) : ""}
 <h2 id="recent">${e(w.recent)}</h2>
 ${state.changes.length ? `<ul class="plain" aria-labelledby="recent">${state.changes
-    .map((change, i, all) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}</span>${change.by ? `<span class="when">${e(change.by)}</span>` : ""}</span>${i === all.findIndex((entry) => entry.kind !== "refresh") && state.canUndo && state.publishingEnabled ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)
+    .map((change, i, all) => `<li><span>${e(changeText(change))}<span class="when">${e(DATE_TIME[locale].format(new Date(change.at)))}</span>${change.by ? `<span class="when">${e(change.by)}</span>` : ""}</span>${i === all.findIndex((entry) => entry.kind !== "refresh" && entry.status === "published") && state.canUndo && state.publishingEnabled && !state.publishing ? `<form method="post" action="/app/undo" data-slow><button class="quiet small">${e(w.undo)}</button></form>` : ""}</li>`)
     .join("")}</ul>` : `<p class="lead">${e(w.noChanges)}</p>`}
 ${input.iPhone ? `<div class="note" id="home-screen"><strong>${e(w.homeScreenTitle)}</strong>${e(w.homeScreenText)}</div>` : ""}
 <p class="lead">${e(w.help(state.studio))}${state.studioEmail ? ` <a class="tap" href="mailto:${e(state.studioEmail)}">${e(state.studioEmail)}</a>` : ""}</p>`;

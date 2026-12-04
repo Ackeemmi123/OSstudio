@@ -29,16 +29,18 @@ visit follows the phone's language):
 | Screen | What is on it |
 | ------ | ------------- |
 | Sign-in | The e-mail address, then the six-digit code that was e-mailed. |
-| Home | "Your site is up", today's hours and the week, a big **Opening hours** button, the latest changes with **Undo** on the newest, and for the owner a link to People. After a publish: "Remember Google too", with a link. On an iPhone: how to add the app to the Home Screen. |
+| Home | "Your site is up", today's hours and the week, a big **Opening hours** button, the latest changes with **Undo** on the newest published one, and for the owner a link to People. While a publish runs: its three steps, small, under the door sign. On an iPhone: how to add the app to the Home Screen. |
 | Opening hours | One row per day: the day, a **Closed** switch and two time fields in quarter hours. **Tue–Fri same as Monday** under Monday. A **Closed today** button. Exceptions as a list in date order, each with **Remove** and its fields under **Change**; **Add an exception** with a first and last day, closed or other hours, and a note for the client's own use. **Publish the changes** in the bottom bar. |
+| Publishing (`/app/publish`) | Where every publish answers: three steps (Tarkistetaan, Rakennetaan, Verkossa), "you can leave this page", then "Verkossa klo 14.32" with the site, Undo and, after an hours change, "Remember Google too". See [The publish journey](#the-publish-journey). |
 | People (owner only) | Invite or remove the one staff member. |
 
 Every screen is a plain HTML form, so it works without scripts. One small
 script adds comfort only: it hides the times of a closed day, adds another
-exception row, says that publishing takes about a minute, keeps the bottom
-bar's button off until something changed, and does "same as Monday" and the
-one-tap fixes at once. The app has a web manifest and icons, so it can be put
-on the home screen.
+exception row, says the change is being checked while Publish is answered,
+keeps the bottom bar's button off until something changed, does "same as
+Monday" and the one-tap fixes at once, follows a running publish and keeps a
+sent publish form on the phone until it is live (`publish-script.ts`). The app
+has a web manifest and icons, so it can be put on the home screen.
 
 **The bottom bar.** Every edit screen (opening hours, offers and lunch, both
 steps; a product's preview; inviting a colleague) has its one main action in
@@ -52,7 +54,9 @@ changes, and a preview, do not wait. Without the script it is always on. On
 a touch screen the bar steps aside while a field has the keyboard (iOS moves
 fixed things about under the keyboard), and on a short screen (a phone on its
 side) it is part of the page. The products list has no bar: each product has
-its own actions. Code: `actionBar` in `pages.ts`.
+its own actions. While a publish form is sent, the bar says the change is
+being checked ("Tarkistetaan muutosta…"); the answer is the status screen (see
+[The publish journey](#the-publish-journey)). Code: `actionBar` in `pages.ts`.
 
 **Typing times.** The time fields are the phone's own (`type="time"`,
 `step="900"`), which send "07:30". Where a field is plain text (a browser
@@ -233,6 +237,50 @@ If anything fails, the publish is closed with the reason
 (`fail_client_publish`), the client is told in plain words, and the content
 the app shows does not change. If the failure came after the deployment, the
 server points the hosting back at the publication the database says is live.
+
+### The publish journey
+
+Step 1 (the checks, and the database opening the publish) runs in the
+request, so every refusal (a mistake, "unchanged", "busy", the day's limit,
+publishing off) still comes back at once as the same screen with everything
+typed. Steps 2 and 3 run after the answer: `publishClientContent` takes
+`input.rest`, and the request handler (`begin` in `app.ts`) hands the rest of
+the same publish to `deps.later`, which is Next's `after()` in the route. It is
+the same function and the same steps; there is no other way in. Google (the
+hours, an offer's post) runs after that, only when the site is live.
+
+The answer is a redirect to `/app/publish?from=…&t=…&after=…` (`publish-status.ts`):
+
+- `from` says which request it was (where **Try again** sends it), `t` when
+  Publish was pressed, and `after` the newest entry of the client's list once
+  this publish was opened. At most one publish is open for a client, so the
+  first of the client's own entries to finish after `after` is this one.
+  Nothing in the link names a publish or a client: the screen reads only the
+  signed-in user's own `client_app_state`, so a link shows its holder only
+  their own publishes. Each value is checked; a bad one is ignored.
+- While `publishing` is true: the steps, the current one in words
+  ("käynnissä") as well as by its mark, "Voit poistua sivulta – julkaisu
+  jatkuu", and a small script that asks `/app/publish/status` (JSON, only
+  while the page is in view) every 2–3 seconds and swaps the block in place;
+  a `role="status"` line says the change to a screen reader. Without the
+  script the screen is right whenever it is opened.
+- Live: "Verkossa klo 14.32" (with the date on another day), **Katso
+  sivusto**, **Undo** when it is the latest change, Share's link for an offer,
+  a product note or a lunch, and "Remember Google too" after an hours change
+  when the app does not send the hours to Google itself.
+- Failed: "Ei julkaistu", "Sivustollasi näkyy yhä aiempi versio", what to do,
+  and **Try again**. A one-tap publish (closed today, Undo, sold out) sends the
+  same again without a script. A typed one (hours, an offer, a product note,
+  a lunch) is sent again from what the phone kept: the script keeps each sent
+  publish form in `localStorage` until the change is live (or a day, or
+  signing out). Without the script, the screen leads back to the form.
+- Stopped: still open after 330 seconds (the route allows 300), or no longer
+  open and never finished: "Julkaisu ei valmistunut", with no claim either
+  way about the site.
+
+Home shows a running publish under the door sign (the sign offers no action
+and Undo is hidden meanwhile, as either would be refused as busy). When it
+ends, Home opens again with `?after=` and says how it ended.
 
 **Undo** goes back to the version that was live before the latest change, by
 the same three steps. Both `client_apps.live_version_id` and the new
@@ -792,8 +840,13 @@ published on the site as always and then created as a Google post
 (`localPosts`, topic type `EVENT`): the title, the text (or the title again),
 the first day from 00:00 to the last day at 23:59, the language, and a
 "Learn more" button to the site. In the client's own words, never a
-translation. **The photo is not sent.** The Offers screen says "Sent to
-Google ✓" or that the offer is on the site but did not reach Google.
+translation. **The photo is not sent.** The post is made after the answer,
+once the site is live (see [The publish journey](#the-publish-journey)), so
+its result is no longer a note on the page: the offer's row on the Offers
+screen says "myös Googlessa" when the post was made, and says nothing when it
+was not (the failure is in the log as `google.post_failed`). Telling the client
+that a post did not go needs the database to hand the last post's result to
+the app; that is not built.
 Removing the offer from the site deletes the post the app made
 (`google.post_removed`).
 
@@ -931,7 +984,7 @@ From design plan v2 (`proof/out/kundapp-plan-2026-12-02/designplan-app-v2.md`): 
 
   The opening-hours row counts exceptions instead of repeating the week or today: the door sign and the week card show both just above the menu.
 - **Unfinished drafts are not shown on Home.** Nothing keeps a draft: the offers and lunch previews carry what was typed in the page's hidden fields, and the database keeps only published versions. Showing one would need storage this work did not add.
-- **The offers and lunch previews are their own step.** The heading names it ("Tarkista ennen julkaisua"), the way back to the form with everything typed ("Muuta tekstiä", "Muuta listaa") sits where the back link is, and the one action, "Näyttää hyvältä, julkaise", is the last thing on the page: the bottom bar's button, with "publishing takes about a minute" said in the bar while it runs. The edit step's action ("Käännä ja esikatsele", or "Tarkista ennen julkaisua" on a site in one language) is its bar's. An empty lunch list says what publishing does ("Poista lounaslista sivustolta"). An offer's first day is today and its fields come in the order title, text, dates, photo (as before). Share shows only for an offer that is in what the site shows.
+- **The offers and lunch previews are their own step.** The heading names it ("Tarkista ennen julkaisua"), the way back to the form with everything typed ("Muuta tekstiä", "Muuta listaa") sits where the back link is, and the one action, "Näyttää hyvältä, julkaise", is the last thing on the page: the bottom bar's button, with "Tarkistetaan muutosta…" said in the bar while the checks run; the answer is the status screen, like every publish (see [The publish journey](#the-publish-journey)). The edit step's action ("Käännä ja esikatsele", or "Tarkista ennen julkaisua" on a site in one language) is its bar's. An empty lunch list says what publishing does ("Poista lounaslista sivustolta"). An offer's first day is today and its fields come in the order title, text, dates, photo (as before). Share shows only for an offer that is in what the site shows.
 - **Lunch: "Kopioi maanantain ruoat".** Each day after the first has a button that adds the day before's dishes. It never removes what is typed and adds each dish once. A small script does it at once and shows the button only while the day before has dishes; without the script the button posts the form to `/app/lunch/copy`, which does the same and focuses that day. Today's field has no such button: yesterday's lunch is usually gone from the content by the time the café writes today's (the nightly rebuild drops past days).
 - **Lunch preview: the diet marks are chips** that say what each mark means in the app's language ("L laktoositon"), on the client's own list. Marks written in small letters, which `parseDish` leaves in the name ("Broileripasta l, g"), are named under the dish, with a one-tap fix ("Korjaa merkinnät isoiksi kirjaimiksi") that writes them in capitals and shows the preview again.
 - **Mistakes say what happened and what to do**, never "invalid" and never "reload the page", next to the field they are about, and every screen keeps what was typed: the offer form (each mistake beside its field), a dish's mistake by its line ("Rivi 3: …"), a photo that was not saved (and why, so the person knows to pick it again), and the e-mail field on sign-in and People. Before an offer with a photo is sent, a missing description or confirmation is said with the photo still picked; without scripts the server's refusal says it. The opening hours' own mistakes are left to the hours editor's rework.
@@ -1070,8 +1123,9 @@ owner was chosen:
   good:** they stop working at once and work again if it is turned back on
   within their 60 days. Removing a user ends that user's sessions for good.
 - **A publish left open for ten minutes is treated as cut off** and closed,
-  so a crashed request cannot block the client. A request may run for five
-  minutes at most.
+  so a crashed request cannot block the client. A request, with the work
+  after its answer, may run for five minutes at most (`maxDuration`); the
+  status screen calls a publish still open after 330 seconds stopped.
 - **The app's language is kept in a cookie** on the device, not in the
   database. Before a person has chosen, the code e-mail follows the language
   of the page they asked from; an invitation from Studio OS follows the main

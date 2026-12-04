@@ -111,8 +111,11 @@ test("a client changes Tuesday's hours on her phone, the site shows them in both
   await expect(app.getByRole("button", { name: "Publish the changes" })).toBeDisabled();
   await app.locator("#tue_open").fill("09:00");
   await app.getByRole("button", { name: "Publish 1 change" }).click();
-  await expect(app).toHaveURL(/\/app\?done=published$/, { timeout: 90_000 });
-  await expect(app.getByText("Published. Your site shows the new opening hours.")).toBeVisible();
+  // Answered at once with the status screen, which follows the publish by itself to its end.
+  await expect(app).toHaveURL(/\/app\/publish\?from=hours&t=\d+&after=\d+$/);
+  await expect(app.getByRole("heading", { name: /^Live at \d{2}:\d{2}$/ })).toBeVisible({ timeout: 90_000 });
+  await expect(app.getByText("Your site shows the change now.", { exact: true })).toBeVisible();
+  await expect(app.getByRole("link", { name: "View the site" })).toBeVisible();
   await expect(app.getByText("Remember Google too")).toBeVisible();
 
   // The built site shows the new hours in Swedish and in Finnish, and no longer the old text.
@@ -122,10 +125,11 @@ test("a client changes Tuesday's hours on her phone, the site shows them in both
   expect(publishedPage(bakery.hostingProject, "fi/yhteystiedot/index.html")).toContain("<dt>La–Su</dt><dd>suljettu</dd>");
   expect(publishedPage(bakery.hostingProject, "index.html")).toContain("Tis 9–16");
 
-  // Undo: the old hours are back, built from the spec's own text again.
+  // Undo, right at the end of the publish: the old hours are back, built from the spec's own text again.
   await app.getByRole("button", { name: "Undo" }).click();
-  await expect(app).toHaveURL(/\/app\?done=undone$/, { timeout: 90_000 });
-  await expect(app.getByText("Undone. Your site shows the earlier opening hours again.")).toBeVisible();
+  await expect(app).toHaveURL(/\/app\/publish\?from=undo&t=\d+&after=\d+$/);
+  await expect(app.getByRole("heading", { name: /^Live at \d{2}:\d{2}$/ })).toBeVisible({ timeout: 90_000 });
+  await expect(app.getByText("Your site shows the earlier version again.", { exact: true })).toBeVisible();
   await expect(app.getByRole("button", { name: "Undo" })).toHaveCount(0);
   expect(publishedPage(bakery.hostingProject, "kontakt/index.html")).toContain("<dt>Mån–fre</dt><dd>8–16</dd>");
   expect(publishedPage(bakery.hostingProject, "kontakt/index.html")).not.toContain("9–16");
@@ -179,7 +183,11 @@ test("a client adds an offer with a photo, sees the translation, publishes, shar
   // The preview is its own step: the way back to the form is at the top, and the one action is at the bottom.
   await expect(app.getByRole("button", { name: "Change the text" })).toBeVisible();
   await app.getByRole("button", { name: "Looks good, publish", exact: true }).click();
-  await expect(app).toHaveURL(/\/app\/offers\?done=published&share=[0-9a-f-]{36}$/, { timeout: 90_000 });
+  await expect(app).toHaveURL(/\/app\/publish\?from=offers%2Fpublish&t=\d+&after=\d+&id=[0-9a-f-]{36}&share=1$/);
+  await expect(app.getByRole("heading", { name: /^Live at \d{2}:\d{2}$/ })).toBeVisible({ timeout: 90_000 });
+  // Share comes once the offer is live.
+  await app.getByRole("link", { name: "Share it on social media too" }).click();
+  await expect(app).toHaveURL(/\/app\/offers\?done=published&share=[0-9a-f-]{36}$/);
   await expect(app.getByText("Published. It now shows on your site's home page.")).toBeVisible();
 
   // The built site shows it in Swedish and in Finnish, with the photo and its description.
@@ -217,7 +225,8 @@ test("a client adds an offer with a photo, sees the translation, publishes, shar
   await app.goto("/app");
   await expect(app.getByText("The offers were changed")).toBeVisible();
   await app.getByRole("button", { name: "Undo" }).click();
-  await expect(app).toHaveURL(/\/app\?done=undone$/, { timeout: 90_000 });
+  await expect(app).toHaveURL(/\/app\/publish\?from=undo&t=\d+&after=\d+$/);
+  await expect(app.getByRole("heading", { name: /^Live at \d{2}:\d{2}$/ })).toBeVisible({ timeout: 90_000 });
   expect(publishedPage(bakery.hostingProject, "index.html")).not.toContain("Lussekatter");
   expect(publishedPage(bakery.hostingProject, "fi/index.html")).not.toContain("Lussekatter");
   await phone.close();
@@ -267,7 +276,9 @@ test("a café writes today's lunch, sees the translation, publishes it in both l
   // The diet marks are chips that say what each means, in the app's language.
   await expect(app.locator(".chip").first()).toHaveText("L lactose-free");
   await app.getByRole("button", { name: "Looks good, publish", exact: true }).click();
-  await expect(app).toHaveURL(/\/app\/lunch\?done=published$/, { timeout: 90_000 });
+  await expect(app).toHaveURL(/\/app\/publish\?from=lunch%2Fpublish&t=\d+&after=\d+&share=1$/);
+  await expect(app.getByRole("heading", { name: /^Live at \d{2}:\d{2}$/ })).toBeVisible({ timeout: 90_000 });
+  await app.getByRole("link", { name: "Share it on social media too" }).click();
   await expect(app.getByText("Published. The lunch menu is now on your site.")).toBeVisible();
 
   // The built site shows the lunch in Swedish and in Finnish.
@@ -279,7 +290,8 @@ test("a café writes today's lunch, sees the translation, publishes it in both l
   await app.goto("/app");
   await expect(app.getByText("The lunch menu was changed")).toBeVisible();
   await app.getByRole("button", { name: "Undo" }).click();
-  await expect(app).toHaveURL(/\/app\?done=undone$/, { timeout: 90_000 });
+  await expect(app).toHaveURL(/\/app\/publish\?from=undo&t=\d+&after=\d+$/);
+  await expect(app.getByRole("heading", { name: /^Live at \d{2}:\d{2}$/ })).toBeVisible({ timeout: 90_000 });
   expect(publishedPages(cafe.hostingProject, "")).not.toContain("Laxsoppa");
   expect(publishedPages(cafe.hostingProject, "fi/")).not.toContain("Laxsoppa");
   await phone.close();
