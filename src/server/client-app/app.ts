@@ -521,7 +521,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (outcome.ok) return goTo(outcome.to);
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     if (outcome.reason === "invalid") return screen({ problems: outcome.contentProblems ?? [{ code: "shape" }] }, 422);
-    return goTo(`/app/products?refused=${outcome.reason}`);
+    // Refused (busy, switched off, failed): the form again with everything typed, as Offers and Lunch do.
+    return screen({ refused: outcome.reason }, 409);
   }
   if (lunchOn && (path === "lunch/edit" || path === "lunch/copy" || path === "lunch/preview" || path === "lunch/publish")) {
     let formValues = lunchFormFrom(form, written, today, state.lunch);

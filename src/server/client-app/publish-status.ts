@@ -43,6 +43,8 @@ const MS = /^[0-9]{1,15}$/;
  * database says (it closes such a publish only after ten minutes).
  */
 export const STOPPED_AFTER_MS = 330_000;
+/** How long after Publish was pressed a one-tap Try again is still offered (an hour). */
+const RETRY_WINDOW_MS = 3_600_000;
 
 /** What the status screen follows. Every part may come from a link, so each is checked and may be null. */
 export interface Follow {
@@ -169,10 +171,16 @@ function shareLink(follow: Follow): string | null {
 }
 
 /** Try again: the same request again, through the same checks. What was typed comes back from this phone (the script). */
-function retry(state: ClientAppState, p: PublishWords, follow: Follow): string {
+function retry(state: ClientAppState, p: PublishWords, follow: Follow, journey: Journey, now: Date): string {
   if (!state.publishingEnabled || !state.site) return "";
   const typed = !follow.from || TYPED.includes(follow.from);
   if (!typed) {
+    // A one-tap request (Undo, close today, remove, sold out) is repeated only for a publish this person just pressed:
+    // the time in the link is recent and no later than how it ended. A link made by someone else names no such thing,
+    // and "Try again" must never do what the person did not ask for.
+    const ended = journey.step === "failed" ? Date.parse(journey.change.at) : null;
+    const fresh = follow.startedAt !== null && now.getTime() - follow.startedAt <= RETRY_WINDOW_MS && (ended === null || (Number.isFinite(ended) && follow.startedAt <= ended && now.getTime() - ended <= RETRY_WINDOW_MS));
+    if (!fresh) return `<div class="retry"><a class="button quiet" href="/app">${e(p.redo)}</a></div>`;
     const id = follow.id && follow.from !== "undo" && !follow.from!.startsWith("hours") ? `<input type="hidden" name="id" value="${e(follow.id)}">` : "";
     return `<div class="retry"><form method="post" action="/app/${follow.from}" data-slow>${id}<button>${e(p.tryAgain)}</button></form></div>`;
   }
@@ -212,7 +220,7 @@ ${share ? `<a class="button quiet" href="${e(share)}">${e(OFFER_WORDS[locale].sh
     const failed = journey.step === "failed";
     const help = `<p>${e(p.failedWhat(state.studio))}${state.studioEmail ? ` <a class="tap" href="mailto:${e(state.studioEmail)}">${e(state.studioEmail)}</a>` : ""}</p>`;
     return `<section class="journey failed" aria-labelledby="journey-title">${head(failed ? p.failedTitle : p.stoppedTitle)}${steps(p, ["done", failed ? "stopped" : "unconfirmed", "todo"])}<p><strong>${e(failed ? p.failedText : p.stoppedText)}</strong></p>${failed ? help : `<p>${e(p.stoppedWhat)}</p><p>${siteLink(state, p, "tap")}</p>`}</section>
-${retry(state, p, follow)}`;
+${retry(state, p, follow, journey, input.now)}`;
   }
   return `<section class="journey" aria-labelledby="journey-title">${head(p.title)}<p>${e(p.noneText)}</p></section>`;
 }
