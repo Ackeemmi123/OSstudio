@@ -261,7 +261,8 @@ describe("a week's lunch, through the app's own request handler", () => {
     expect(await (await app("GET", "", { cookie })).text()).toContain('href="/app/lunch"');
     // A consulting firm has no Lunch screen, and posting to its address publishes nothing.
     expect((await app("GET", "lunch", { cookie: otherCookie })).status).toBe(404);
-    expect(await (await app("GET", "", { cookie: otherCookie })).text()).not.toContain("/app/lunch");
+    // No menu row to it (the page's script names /app/lunch/edit on every page, as where kept text goes back to).
+    expect(await (await app("GET", "", { cookie: otherCookie })).text()).not.toContain('href="/app/lunch"');
     expect((await app("POST", "lunch/publish", { cookie: otherCookie, form: { language: "fi", lunch: JSON.stringify({ days: { [today]: "Keitto" } }) } })).status).toBe(404);
     expect((await state(otherCookie.split("=")[1]))!.lunch).toBeNull();
     // Signed out: a post gets nowhere.

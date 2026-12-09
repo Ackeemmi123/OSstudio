@@ -196,7 +196,7 @@ test("a client adds an offer with a photo, sees the translation, publishes, shar
   await expect(app.getByLabel("Short text")).toHaveValue("Nybakade varje morgon.");
   expect(publishedPageOrEmpty(bakery.hostingProject, "index.html")).not.toContain("Lussekatter");
   // Gone from the phone once a signed-in screen has it, so Home will not offer it again. She goes on with the photo.
-  expect(await app.evaluate(() => localStorage.getItem("client-app-draft"))).toBeNull();
+  expect(await app.evaluate(() => localStorage.getItem("client-app-kept"))).toBeNull();
   await app.locator('input[type="file"]').setInputFiles({ name: "lussekatter.png", mimeType: "image/png", buffer: Buffer.from(pngImage(640, 480)) });
   await app.getByLabel("What does the photo show?").fill("Lussekatter på en plåt");
   await app.getByLabel("I have the right to use this photo, and the people in it agreed.").check();

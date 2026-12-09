@@ -9,12 +9,14 @@ vi.mock("server-only", () => ({}));
 
 import { handleClientApp, SESSION_COOKIE, type ClientAppDeps } from "./app";
 import type { ClientAppState, ClientAppStore } from "./contract";
-import { codePage, DRAFT_MS, DRAFT_TARGETS, homePage, SCRIPT, signInPage } from "./pages";
+import { codePage, DRAFT_MS, DRAFT_TARGETS, homePage, SCRIPT, shell, signInPage, whoOf } from "./pages";
 import { APP_LOCALES, WORDS } from "./words";
 
 const TOKEN = "b".repeat(64);
 const NOW = "2026-12-09T08:00:00Z";
-const KEY = "client-app-draft";
+const KEY = "client-app-kept";
+const RIITTA = whoOf("riitta@kahvila.example.test");
+const OTHER = whoOf("toinen@kahvila.example.test");
 
 const base = (more: Partial<ClientAppState> = {}): ClientAppState => ({
   user: { email: "omistaja@kahvila.example.test", role: "owner" },
@@ -120,18 +122,35 @@ describe("the pages", () => {
   });
 });
 
-/** Just enough of a page for the script: which forms it has, the draft elements, a phone's storage, and the submit listener. */
-function page(kind: "signed-in" | "signing-in" | "other") {
-  const storage = new Map<string, string>();
+describe("whose it is", () => {
+  it("the signed-in pages and the code page carry the same short value for one address, and never the address", () => {
+    const signed = shell({ locale: "fi", nonce: "n", title: "t", body: "", path: "/app", signedIn: "Riitta@Kahvila.example.test" });
+    const code = codePage({ locale: "fi", nonce: "n", email: "riitta@kahvila.example.test" });
+    expect(signed).toContain(`<form method="post" action="/app/sign-out" data-who="${RIITTA}">`);
+    expect(code).toContain(`<form method="post" action="/app/sign-in" novalidate data-who="${RIITTA}">`);
+    expect(RIITTA).toMatch(/^[0-9a-f]{16}$/);
+    expect(RIITTA).not.toBe(OTHER);
+    expect(signed.match(/data-who="[^"]*"/)![0]).not.toContain("kahvila");
+  });
+});
+
+/** Just enough of a page for the script: which forms it has (and whose), the draft elements, a phone's storage, and the submit listener. */
+function page(kind: "signed-in" | "sign-in" | "code", who = RIITTA, storage = new Map<string, string>()) {
   const localStorage = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => void storage.set(k, v), removeItem: (k: string) => void storage.delete(k) };
   const element = (id: string) => {
     const listeners: Record<string, () => void> = {};
     return { id, hidden: true, attrs: {} as Record<string, string>, children: [] as { name: string; value: string }[], setAttribute(name: string, value: string) { this.attrs[name] = value; }, appendChild(child: { name: string; value: string }) { this.children.push(child); }, addEventListener(type: string, fn: () => void) { listeners[type] = fn; }, click() { listeners.click?.(); } };
   };
   const elements = { draft: element("draft"), "draft-photo": element("draft-photo"), "draft-drop": element("draft-drop"), "draft-kept": element("draft-kept") };
+  const form = (attrs: Record<string, string>) => ({ getAttribute: (name: string) => attrs[name] ?? null });
+  const forms: Record<string, unknown> = {
+    'form[action="/app/sign-out"]': kind === "signed-in" ? form({ "data-who": who }) : null,
+    'form[action="/app/sign-in"]': kind === "code" ? form({ "data-who": who }) : null,
+    'form[action="/app/code"],form[action="/app/sign-in"]': kind === "signed-in" ? null : form({}),
+  };
   let submit: ((event: { target: unknown }) => void) | null = null;
   const document = {
-    querySelector: (selector: string) => (selector === 'form[action="/app/sign-out"]' ? (kind === "signed-in" ? {} : null) : selector.startsWith('form[action="/app/code"]') ? (kind === "signing-in" ? {} : null) : null),
+    querySelector: (selector: string) => forms[selector] ?? null,
     querySelectorAll: () => [],
     getElementById: (id: string) => (elements as Record<string, unknown>)[id] ?? null,
     addEventListener: (type: string, fn: (event: { target: unknown }) => void) => { if (type === "submit") submit = fn; },
@@ -139,15 +158,18 @@ function page(kind: "signed-in" | "signing-in" | "other") {
     documentElement: { classList: { add() {}, remove() {} } },
   };
   const window = { addEventListener() {}, matchMedia: () => ({ matches: false }), navigator: {} };
+  new Function("document", "window", "navigator", "localStorage", SCRIPT)(document, window, { onLine: true }, localStorage);
   return {
     storage,
     elements,
-    load: () => new Function("document", "window", "navigator", "localStorage", SCRIPT)(document, window, { onLine: true }, localStorage),
     send: (action: string, fields: { name: string; value?: string; type?: string; checked?: boolean; disabled?: boolean; files?: unknown[] }[], id = "") =>
       submit!({ target: { id, getAttribute: (name: string) => (name === "action" ? action : null), elements: fields.map((field) => ({ type: "text", value: "", ...field })) } }),
-    kept: () => JSON.parse(storage.get(KEY) ?? "null") as { to: string; fields: [string, string][]; photo: boolean; state: string; at: number } | null,
+    kept: () => JSON.parse(storage.get(KEY) ?? "null") as { to: string; who: string; fields: [string, string][]; photo: boolean; state: string; at: number } | null,
   };
 }
+
+/** A phone's storage holding kept text. */
+const holding = (draft: Record<string, unknown>) => new Map([[KEY, JSON.stringify({ v: 1, at: Date.parse(NOW), to: "/app/hours", who: RIITTA, fields: [], photo: false, state: "kept", ...draft })]]);
 
 describe("the page's script", () => {
   beforeEach(() => {
@@ -156,9 +178,8 @@ describe("the page's script", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("keeps what a signed-in edit screen sends, but no photo, no button and nothing unticked", () => {
+  it("keeps what a signed-in edit screen sends, with whose it is, but no photo, no button and nothing unticked", () => {
     const p = page("signed-in");
-    p.load();
     p.send("/app/offers/preview", [
       { name: "id", value: "44444444-4444-4444-8444-444444444444", type: "hidden" },
       { name: "title", value: "Joulupullat (TEST)" },
@@ -168,12 +189,18 @@ describe("the page's script", () => {
       { name: "go", value: "x", type: "submit" },
       { name: "off", value: "x", disabled: true },
     ]);
-    expect(p.kept()).toEqual({ v: 1, at: Date.parse(NOW), to: "/app/offers/edit", photo: true, state: "sent", fields: [["id", "44444444-4444-4444-8444-444444444444"], ["title", "Joulupullat (TEST)"], ["text", "Koko viikon"]] });
+    expect(p.kept()).toEqual({ v: 1, at: Date.parse(NOW), to: "/app/offers/edit", who: RIITTA, photo: true, state: "sent", fields: [["id", "44444444-4444-4444-8444-444444444444"], ["title", "Joulupullat (TEST)"], ["text", "Koko viikon"]] });
+  });
+
+  it("uses a key of its own: the publish journey's kept form is left alone", () => {
+    const p = page("signed-in", RIITTA, new Map([["client-app-draft", "{\"action\":\"/app/hours\"}"]]));
+    p.send("/app/hours", [{ name: "mon_open", value: "07:00" }]);
+    expect(p.storage.get("client-app-draft")).toBe("{\"action\":\"/app/hours\"}");
+    expect(p.kept()?.to).toBe("/app/hours");
   });
 
   it("sends each screen back to its own form: the hours to themselves, the others to their edit step", () => {
     const p = page("signed-in");
-    p.load();
     const cases: [string, string][] = [["/app/hours", "/app/hours"], ["/app/offers/publish", "/app/offers/edit"], ["/app/lunch/copy", "/app/lunch/edit"], ["/app/lunch/preview", "/app/lunch/edit"], ["/app/products/publish", "/app/products/edit"]];
     for (const [action, to] of cases) {
       p.send(action, [{ name: "x", value: "y" }]);
@@ -183,36 +210,30 @@ describe("the page's script", () => {
 
   it("keeps nothing for a form with nothing typed, for signing in, or on a page that is not signed in", () => {
     const signed = page("signed-in");
-    signed.load();
     for (const action of ["/app/undo", "/app/hours/closed-today", "/app/hours/open-today", "/app/offers/remove", "/app/products/sold-out", "/app/people/invite", "/app/language", "/app/code", "https://elsewhere.example.test/app/hours", "/app/offers/preview/x"]) {
       signed.send(action, [{ name: "x", value: "y" }]);
       expect(signed.kept(), action).toBeNull();
     }
-    const out = page("signing-in");
-    out.load();
+    const out = page("sign-in");
     out.send("/app/hours", [{ name: "mon_open", value: "07:00" }]);
     expect(out.kept()).toBeNull();
   });
 
-  it("the sign-in page marks it kept and says so; a code page after it says so too", () => {
+  it("the sign-in page right after the post marks it kept and says so; the code page says so to the same person only", () => {
     const p = page("signed-in");
-    p.load();
     p.send("/app/hours", [{ name: "mon_open", value: "07:00" }]);
-    const signIn = page("signing-in");
-    signIn.storage.set(KEY, p.storage.get(KEY)!);
-    signIn.load();
-    expect(JSON.parse(signIn.storage.get(KEY)!).state).toBe("kept");
+    const signIn = page("sign-in", RIITTA, p.storage);
+    expect(signIn.kept()?.state).toBe("kept");
     expect(signIn.elements["draft-kept"].hidden).toBe(false);
-    const code = page("signing-in");
-    code.storage.set(KEY, signIn.storage.get(KEY)!);
-    code.load();
-    expect(code.elements["draft-kept"].hidden).toBe(false);
+    expect(page("code", RIITTA, signIn.storage).elements["draft-kept"].hidden).toBe(false);
+    expect(page("code", OTHER, signIn.storage).elements["draft-kept"].hidden).toBe(true);
+    // A sign-in page opened later, by anyone, says nothing of it.
+    expect(page("sign-in", RIITTA, signIn.storage).elements["draft-kept"].hidden).toBe(true);
+    expect(signIn.kept()).not.toBeNull();
   });
 
   it("Home after signing in fills its form for the kept screen, says a photo must be chosen again, and can forget it", () => {
-    const home = page("signed-in");
-    home.storage.set(KEY, JSON.stringify({ v: 1, at: Date.parse(NOW) - 60_000, to: "/app/hours", fields: [["mon_open", "07:00"], ["mon_close", "15:00"]], photo: true, state: "kept" }));
-    home.load();
+    const home = page("signed-in", RIITTA, holding({ at: Date.parse(NOW) - 60_000, fields: [["mon_open", "07:00"], ["mon_close", "15:00"]], photo: true }));
     const box = home.elements.draft;
     expect(box.hidden).toBe(false);
     expect(box.attrs.action).toBe("/app/hours");
@@ -223,44 +244,37 @@ describe("the page's script", () => {
     expect(box.hidden).toBe(true);
   });
 
+  it("another person signing in on the phone never gets it: it is forgotten", () => {
+    const other = page("signed-in", OTHER, holding({ to: "/app/offers/edit", fields: [["title", "Joulupullat (TEST)"]] }));
+    expect(other.elements.draft.hidden).toBe(true);
+    expect(other.storage.has(KEY)).toBe(false);
+  });
+
   it("sending from Home keeps it until a signed-in screen answers, in case that sign-in has ended too", () => {
-    const home = page("signed-in");
-    home.storage.set(KEY, JSON.stringify({ v: 1, at: Date.parse(NOW), to: "/app/offers/edit", fields: [["title", "Joulupullat (TEST)"]], photo: false, state: "kept" }));
-    home.load();
+    const home = page("signed-in", RIITTA, holding({ to: "/app/offers/edit", fields: [["title", "Joulupullat (TEST)"]] }));
     expect(home.elements["draft-photo"].hidden).toBe(true);
     home.send("/app/offers/edit", [], "draft");
     expect(home.kept()?.state).toBe("sent");
     expect(home.kept()?.fields).toEqual([["title", "Joulupullat (TEST)"]]);
-    const answered = page("signed-in");
-    answered.storage.set(KEY, home.storage.get(KEY)!);
-    answered.load();
-    expect(answered.storage.has(KEY)).toBe(false);
+    expect(page("signed-in", RIITTA, home.storage).storage.has(KEY)).toBe(false);
   });
 
-  it("forgets it after an hour, when it points anywhere but a form of ours, and on signing out", () => {
-    const old = page("signed-in");
-    old.storage.set(KEY, JSON.stringify({ v: 1, at: Date.parse(NOW) - DRAFT_MS - 1, to: "/app/hours", fields: [], photo: false, state: "kept" }));
-    old.load();
+  it("forgets it after an hour, when it points anywhere but a form of ours or has no owner, and on signing out", () => {
+    const old = page("signed-in", RIITTA, holding({ at: Date.parse(NOW) - DRAFT_MS - 1 }));
     expect(old.storage.has(KEY)).toBe(false);
     expect(old.elements.draft.hidden).toBe(true);
-    for (const to of ["/app/offers/publish", "/app/undo", "https://elsewhere.example.test/app/hours", "javascript:alert(1)"]) {
-      const odd = page("signed-in");
-      odd.storage.set(KEY, JSON.stringify({ v: 1, at: Date.parse(NOW), to, fields: [["title", "x"]], photo: false, state: "kept" }));
-      odd.load();
-      expect(odd.storage.has(KEY), to).toBe(false);
-      expect(odd.elements.draft.hidden, to).toBe(true);
+    for (const odd of [{ to: "/app/offers/publish" }, { to: "/app/undo" }, { to: "https://elsewhere.example.test/app/hours" }, { to: "javascript:alert(1)" }, { who: null }]) {
+      const p = page("signed-in", RIITTA, holding({ fields: [["title", "x"]], ...odd }));
+      expect(p.storage.has(KEY), JSON.stringify(odd)).toBe(false);
+      expect(p.elements.draft.hidden, JSON.stringify(odd)).toBe(true);
     }
-    const out = page("signed-in");
-    out.storage.set(KEY, JSON.stringify({ v: 1, at: Date.parse(NOW), to: "/app/hours", fields: [], photo: false, state: "kept" }));
-    out.load();
+    const out = page("signed-in", RIITTA, holding({}));
     out.send("/app/sign-out", []);
     expect(out.storage.has(KEY)).toBe(false);
   });
 
   it("a signed-in screen that answered what was sent forgets it", () => {
-    const p = page("signed-in");
-    p.storage.set(KEY, JSON.stringify({ v: 1, at: Date.parse(NOW), to: "/app/lunch/edit", fields: [["x", "y"]], photo: false, state: "sent" }));
-    p.load();
+    const p = page("signed-in", RIITTA, holding({ to: "/app/lunch/edit", fields: [["x", "y"]], state: "sent" }));
     expect(p.storage.has(KEY)).toBe(false);
     expect(p.elements.draft.hidden).toBe(true);
   });

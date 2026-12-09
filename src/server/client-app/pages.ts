@@ -10,6 +10,7 @@
  * rem so enlarged text works, errors in words beside the field, no time
  * limits. Axivo's colours (docs/brand.md).
  */
+import { createHash } from "node:crypto";
 import { DAYS, drawnHours, exceptionText, hoursOn, isDate, rangeText, type ClientHours, type Day, type HoursProblem } from "@/lib/client-app/hours";
 import { lunchDayLabel } from "@/lib/client-app/lunch";
 import type { ClientAppState } from "./contract";
@@ -228,6 +229,15 @@ export const DRAFT_MS = 60 * 60 * 1000;
  */
 export const DRAFT_TARGETS = ["/app/hours", "/app/offers/edit", "/app/lunch/edit", "/app/products/edit"] as const;
 
+/**
+ * Whose kept text it is, without the address itself: the same short value on the signed-in pages (by Sign out) and on
+ * the code page (by the code's form), so the text is offered back only to the person who wrote it. Another person
+ * signing in on the same phone never gets it, as the publish journey's own kept form (publish-script.ts).
+ */
+export function whoOf(email: string): string {
+  return createHash("sha256").update(`client-app-kept:${email.trim().toLowerCase()}`).digest("hex").slice(0, 16);
+}
+
 /** The page's one script: comfort only. Everything it touches works without it. Exported for its tests. */
 export const SCRIPT = `
 (function(){
@@ -359,11 +369,13 @@ export const SCRIPT = `
   }
   window.addEventListener('offline',net);window.addEventListener('online',net);net();
   // Typed text sent after the sign-in had ended: kept on this phone for DRAFT_MS and offered back on Home after signing in
-  // again. Only an edit screen's own form (the hours, an offer, the lunch, a product), and it goes back to that screen's
-  // form to be looked at, never straight to a publish (DRAFT_TARGETS). A chosen photo is not kept. Signing out forgets it.
-  var KEY='client-app-draft',TARGETS=${JSON.stringify(DRAFT_TARGETS)};
-  var signedIn=!!document.querySelector('form[action="/app/sign-out"]'),signingIn=!signedIn&&!!document.querySelector('form[action="/app/code"],form[action="/app/sign-in"]');
-  function readDraft(){try{var d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.v===1&&d.at<=Date.now()&&Date.now()-d.at<${DRAFT_MS}&&TARGETS.indexOf(d.to)>=0&&Array.isArray(d.fields))return d;localStorage.removeItem(KEY);}catch(x){}return null;}
+  // again, to the same person only (whoOf). Only an edit screen's own form (the hours, an offer, the lunch, a product),
+  // and it goes back to that screen's form to be looked at, never straight to a publish (DRAFT_TARGETS). A chosen photo
+  // is not kept. Signing out, or another person signing in, forgets it. Its own key: the publish journey has another.
+  var KEY='client-app-kept',TARGETS=${JSON.stringify(DRAFT_TARGETS)};
+  var out=document.querySelector('form[action="/app/sign-out"]'),who=out?out.getAttribute('data-who'):null;
+  var codeForm=out?null:document.querySelector('form[action="/app/sign-in"]'),signingIn=!out&&!!document.querySelector('form[action="/app/code"],form[action="/app/sign-in"]');
+  function readDraft(){try{var d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.v===1&&d.at<=Date.now()&&Date.now()-d.at<${DRAFT_MS}&&TARGETS.indexOf(d.to)>=0&&typeof d.who==='string'&&Array.isArray(d.fields))return d;localStorage.removeItem(KEY);}catch(x){}return null;}
   function keepDraft(d){try{if(d)localStorage.setItem(KEY,JSON.stringify(d));else localStorage.removeItem(KEY);}catch(x){}}
   function draftTo(action){
     var p=action.split('/'),section=p[2],step=p[3];
@@ -376,7 +388,7 @@ export const SCRIPT = `
     if(action==='/app/sign-out'){keepDraft(null);return;}
     // Sent from Home: kept until a signed-in screen answers, in case this sign-in has ended too.
     if(form.id==='draft'){var again=readDraft();if(again){again.state='sent';keepDraft(again);}return;}
-    var to=signedIn?draftTo(action):null;if(!to)return;
+    var to=who?draftTo(action):null;if(!to)return;
     var fields=[],photo=false;
     Array.prototype.forEach.call(form.elements,function(el){
       if(!el.name||el.disabled||/^(submit|button|reset|image)$/.test(el.type))return;
@@ -384,16 +396,18 @@ export const SCRIPT = `
       if((el.type==='checkbox'||el.type==='radio')&&!el.checked)return;
       fields.push([el.name,el.value]);
     });
-    keepDraft({v:1,at:Date.now(),to:to,fields:fields,photo:photo,state:'sent'});
+    keepDraft({v:1,at:Date.now(),to:to,who:who,fields:fields,photo:photo,state:'sent'});
   },true);
-  // A signed-in screen answered what was sent: it was not stopped by the sign-in, so nothing is kept. The sign-in page
-  // instead: it was, and the text waits for Home.
-  var draft=readDraft();
+  // The sign-in page right after the post: the ended sign-in stopped it, so the text waits, and the page says so. Later,
+  // only the code page for the same person says so. A signed-in screen: one that answered what was sent forgets it;
+  // Home offers kept text back to the person who wrote it, and anyone else signing in makes it forgotten.
+  var draft=readDraft(),kept=document.getElementById('draft-kept');
   if(draft&&signingIn){
-    if(draft.state==='sent'){draft.state='kept';keepDraft(draft);}
-    var kept=document.getElementById('draft-kept');if(kept)kept.hidden=false;
-  }else if(draft&&signedIn){
-    if(draft.state!=='kept')keepDraft(null);
+    var fresh=draft.state==='sent';
+    if(fresh){draft.state='kept';keepDraft(draft);}
+    if(kept&&(fresh||(codeForm&&codeForm.getAttribute('data-who')===draft.who)))kept.hidden=false;
+  }else if(draft&&who){
+    if(draft.who!==who||draft.state!=='kept')keepDraft(null);
     else{var box=document.getElementById('draft');if(box){
       box.setAttribute('action',draft.to);
       draft.fields.concat(draft.to==='/app/hours'?[['do','keep']]:[]).forEach(function(pair){
@@ -445,7 +459,7 @@ export function shell({ locale, nonce, title, body, path, signedIn }: Shell): st
 <header class="top"><a class="mark" href="/app">${MARK}<span>${e(w.appName)}</span></a></header>
 <main id="main"><div id="offline" role="status" data-text="${e(bar ? w.offlineKept : w.offline)}"></div>${body}</main>
 <footer class="end">
-${signedIn ? `<p>${e(w.signedInAs(signedIn))}</p><form method="post" action="/app/sign-out"><button class="quiet">${e(w.signOut)}</button></form>` : ""}
+${signedIn ? `<p>${e(w.signedInAs(signedIn))}</p><form method="post" action="/app/sign-out" data-who="${whoOf(signedIn)}"><button class="quiet">${e(w.signOut)}</button></form>` : ""}
 <form method="post" action="/app/language" class="langs"><input type="hidden" name="back" value="${e(path)}">${languages}</form>
 </footer>
 <script nonce="${nonce}">${SCRIPT}${JOURNEY_SCRIPT}</script>
@@ -504,7 +518,7 @@ export function codePage(input: { locale: AppLocale; nonce: string; email: strin
   const body = `<h1>${e(w.codeTitle)}</h1>
 <p class="lead">${e(w.codeLead(input.email))}</p>
 ${draftKept(w)}
-<form method="post" action="/app/sign-in" novalidate>
+<form method="post" action="/app/sign-in" novalidate data-who="${whoOf(input.email)}">
 <input type="hidden" name="email" value="${e(input.email)}">
 <label for="code">${e(w.code)}</label>
 <input id="code" class="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required aria-describedby="code-hint${input.wrong ? " code-problem" : ""}"${input.wrong ? ' aria-invalid="true"' : ""}>
