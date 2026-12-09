@@ -178,6 +178,25 @@ test("a client adds an offer with a photo, sees the translation, publishes, shar
   await expect(app.getByText("Write in Swedish.")).toBeVisible();
   await app.getByLabel("Title").fill("Lussekatter hela veckan");
   await app.getByLabel("Short text").fill("Nybakade varje morgon.");
+  // Her sign-in ends before she sends it (here its cookie is gone). What she typed is kept on the phone, the sign-in
+  // page says so, and once she is signed in again Home takes her back to the form with it. Nothing is published.
+  const firstCode = lastMail(email)!.text.match(/\b\d{6}\b/)![0];
+  await phone.clearCookies();
+  await app.getByRole("button", { name: "Translate and preview" }).click();
+  await expect(app.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(app.getByText("Sign in again. What you wrote is kept on this phone.")).toBeVisible();
+  await app.getByLabel("E-mail").fill(email);
+  await app.getByRole("button", { name: "Send the code" }).click();
+  await expect(app.getByText("Sign in again. What you wrote is kept on this phone.")).toBeVisible();
+  await expect.poll(() => lastMail(email)?.text.match(/\b\d{6}\b/)?.[0]).not.toBe(firstCode);
+  await app.getByLabel("Code").fill(lastMail(email)!.text.match(/\b\d{6}\b/)![0]);
+  await expect(app.getByText("Your change is waiting")).toBeVisible();
+  await app.getByRole("button", { name: "Continue where you were" }).click();
+  await expect(app.getByLabel("Title")).toHaveValue("Lussekatter hela veckan");
+  await expect(app.getByLabel("Short text")).toHaveValue("Nybakade varje morgon.");
+  expect(publishedPageOrEmpty(bakery.hostingProject, "index.html")).not.toContain("Lussekatter");
+  // Gone from the phone once a signed-in screen has it, so Home will not offer it again. She goes on with the photo.
+  expect(await app.evaluate(() => localStorage.getItem("client-app-kept"))).toBeNull();
   await app.locator('input[type="file"]').setInputFiles({ name: "lussekatter.png", mimeType: "image/png", buffer: Buffer.from(pngImage(640, 480)) });
   await app.getByLabel("What does the photo show?").fill("Lussekatter på en plåt");
   await app.getByLabel("I have the right to use this photo, and the people in it agreed.").check();

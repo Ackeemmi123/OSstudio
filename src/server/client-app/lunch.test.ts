@@ -100,7 +100,8 @@ describe("who has the Lunch screen", () => {
 
   it("another kind of business does not: no button, and the address is not found", async () => {
     const other = store(state({}, { industry: "trades" }));
-    expect(await (await ask("GET", "", other.store)).text()).not.toContain("/app/lunch");
+    // No menu row to it (the page's script names /app/lunch/edit on every page, as where kept text goes back to).
+    expect(await (await ask("GET", "", other.store)).text()).not.toContain('href="/app/lunch"');
     expect((await ask("GET", "lunch", other.store)).status).toBe(404);
     expect((await ask("POST", "lunch/publish", other.store, { "day_2026-12-07": "Keitto" })).status).toBe(404);
     expect(other.made.started).toEqual([]);

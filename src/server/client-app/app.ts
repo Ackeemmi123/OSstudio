@@ -395,6 +395,8 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
       return hoursAgain(readHoursForm(formFromRequest(form)), fixed ? "fixed" : undefined);
     }
     const formValues = readHoursForm(formFromRequest(form));
+    // Text kept on the phone when a sign-in had ended (pages.ts DRAFT_TARGETS): the form comes back as typed, and nothing is published.
+    if (field("do") === "keep") return hoursAgain(formValues);
     if (field("do") === "copy_monday") return hoursAgain(copyMonday(formValues), "copied");
     // A time typed otherwise than "07:00" ("7", "7.30", "7-15") was read: the page shows how before anything is published.
     if (wasRead(formValues)) return hoursAgain(formValues);
@@ -487,10 +489,12 @@ async function route(request: Request, path: string, deps: ClientAppDeps, store:
     if (outcome.reason === "signed_out") return goTo("/app", sessionCookie(request, null));
     return goTo(`/app/products?refused=${outcome.reason}`);
   }
-  if (hasProducts && (path === "products/preview" || path === "products/publish")) {
+  if (hasProducts && (path === "products/edit" || path === "products/preview" || path === "products/publish")) {
     let formValues = productFormFrom(form, written);
     if (!products.some((product) => product.id === formValues.id)) return notFound();
     const screen = (more: Partial<Parameters<typeof productsPage>[0]>, status = 200) => html(productsPage({ locale, nonce, state, today, form: formValues, ...more }), nonce, status);
+    // The product's form open again with what was typed (text kept on the phone when a sign-in had ended): nothing read, translated or published.
+    if (path === "products/edit") return screen({});
     if (path === "products/preview") {
       if (field("nophoto") === "1") formValues = { ...formValues, photo: "" };
       const file = form.get("file");

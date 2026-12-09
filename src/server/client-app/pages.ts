@@ -10,6 +10,7 @@
  * rem so enlarged text works, errors in words beside the field, no time
  * limits. Axivo's colours (docs/brand.md).
  */
+import { createHash } from "node:crypto";
 import { DAYS, drawnHours, exceptionText, hoursOn, isDate, rangeText, type ClientHours, type Day, type HoursProblem } from "@/lib/client-app/hours";
 import { lunchDayLabel } from "@/lib/client-app/lunch";
 import type { ClientAppState } from "./contract";
@@ -219,8 +220,26 @@ export function backLink(back: string): string {
 
 const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="28" fill="#151922"/><g fill="none" stroke-width="13.6" stroke-linecap="round"><path d="M31.4 25.8a25.02 25.02 0 0 1 0 48.4" stroke="#F7F9FC"/><path d="M68.6 25.8a25.02 25.02 0 0 0 0 48.4" stroke="#879DC7"/></g></svg>`;
 
-/** The page's one script: comfort only. Everything it touches works without it. */
-const SCRIPT = `
+/** How long typed text that an ended sign-in stopped is kept on the phone (the words say "an hour"). */
+export const DRAFT_MS = 60 * 60 * 1000;
+
+/**
+ * Where kept text goes back to: each edit screen's form, shown again with the text in it, so that nothing is published
+ * before the person has looked. The hours form comes back with `do=keep` (app.ts); the others through their edit step.
+ */
+export const DRAFT_TARGETS = ["/app/hours", "/app/offers/edit", "/app/lunch/edit", "/app/products/edit"] as const;
+
+/**
+ * Whose kept text it is, without the address itself: the same short value on the signed-in pages (by Sign out) and on
+ * the code page (by the code's form), so the text is offered back only to the person who wrote it. Another person
+ * signing in on the same phone never gets it, as the publish journey's own kept form (publish-script.ts).
+ */
+export function whoOf(email: string): string {
+  return createHash("sha256").update(`client-app-kept:${email.trim().toLowerCase()}`).digest("hex").slice(0, 16);
+}
+
+/** The page's one script: comfort only. Everything it touches works without it. Exported for its tests. */
+export const SCRIPT = `
 (function(){
   function times(row){return row?row.querySelector('[data-times]'):null;}
   function sync(box){var t=times(box.closest('[data-row]'));if(t)t.hidden=box.checked;if(box.name==='mon_closed'){var copy=document.getElementById('copy');if(copy)copy.hidden=box.checked;}}
@@ -349,7 +368,59 @@ const SCRIPT = `
     if(!off)document.querySelectorAll('form[data-bar]').forEach(function(form){form.dispatchEvent(new Event('change'));});
   }
   window.addEventListener('offline',net);window.addEventListener('online',net);net();
+  // Typed text sent after the sign-in had ended: kept on this phone for DRAFT_MS and offered back on Home after signing in
+  // again, to the same person only (whoOf). Only an edit screen's own form (the hours, an offer, the lunch, a product),
+  // and it goes back to that screen's form to be looked at, never straight to a publish (DRAFT_TARGETS). A chosen photo
+  // is not kept. Signing out, or another person signing in, forgets it. Its own key: the publish journey has another.
+  var KEY='client-app-kept',TARGETS=${JSON.stringify(DRAFT_TARGETS)};
+  var out=document.querySelector('form[action="/app/sign-out"]'),who=out?out.getAttribute('data-who'):null;
+  var codeForm=out?null:document.querySelector('form[action="/app/sign-in"]'),signingIn=!out&&!!document.querySelector('form[action="/app/code"],form[action="/app/sign-in"]');
+  function readDraft(){try{var d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.v===1&&d.at<=Date.now()&&Date.now()-d.at<${DRAFT_MS}&&TARGETS.indexOf(d.to)>=0&&typeof d.who==='string'&&Array.isArray(d.fields))return d;localStorage.removeItem(KEY);}catch(x){}return null;}
+  function keepDraft(d){try{if(d)localStorage.setItem(KEY,JSON.stringify(d));else localStorage.removeItem(KEY);}catch(x){}}
+  function draftTo(action){
+    var p=action.split('/'),section=p[2],step=p[3];
+    if(p[0]!==''||p[1]!=='app'||p.length>4||['hours','offers','lunch','products'].indexOf(section)<0)return null;
+    if(section==='hours')return step===undefined?'/app/hours':null;
+    return ['preview','publish','edit','copy'].indexOf(step)<0?null:'/app/'+section+'/edit';
+  }
+  document.addEventListener('submit',function(event){
+    var form=event.target,action=form.getAttribute('action')||'';
+    if(action==='/app/sign-out'){keepDraft(null);return;}
+    // Sent from Home: kept until a signed-in screen answers, in case this sign-in has ended too.
+    if(form.id==='draft'){var again=readDraft();if(again){again.state='sent';keepDraft(again);}return;}
+    var to=who?draftTo(action):null;if(!to)return;
+    var fields=[],photo=false;
+    Array.prototype.forEach.call(form.elements,function(el){
+      if(!el.name||el.disabled||/^(submit|button|reset|image)$/.test(el.type))return;
+      if(el.type==='file'){if(el.files&&el.files.length)photo=true;return;}
+      if((el.type==='checkbox'||el.type==='radio')&&!el.checked)return;
+      fields.push([el.name,el.value]);
+    });
+    keepDraft({v:1,at:Date.now(),to:to,who:who,fields:fields,photo:photo,state:'sent'});
+  },true);
+  // The sign-in page right after the post: the ended sign-in stopped it, so the text waits, and the page says so. Later,
+  // only the code page for the same person says so. A signed-in screen: one that answered what was sent forgets it;
+  // Home offers kept text back to the person who wrote it, and anyone else signing in makes it forgotten.
+  var draft=readDraft(),kept=document.getElementById('draft-kept');
+  if(draft&&signingIn){
+    var fresh=draft.state==='sent';
+    if(fresh){draft.state='kept';keepDraft(draft);}
+    if(kept&&(fresh||(codeForm&&codeForm.getAttribute('data-who')===draft.who)))kept.hidden=false;
+  }else if(draft&&who){
+    if(draft.who!==who||draft.state!=='kept')keepDraft(null);
+    else{var box=document.getElementById('draft');if(box){
+      box.setAttribute('action',draft.to);
+      draft.fields.concat(draft.to==='/app/hours'?[['do','keep']]:[]).forEach(function(pair){
+        if(!Array.isArray(pair)||typeof pair[0]!=='string'||typeof pair[1]!=='string')return;
+        var input=document.createElement('input');input.type='hidden';input.name=pair[0];input.value=pair[1];box.appendChild(input);
+      });
+      var pic=document.getElementById('draft-photo');if(pic)pic.hidden=!draft.photo;
+      box.hidden=false;
+      var drop=document.getElementById('draft-drop');if(drop)drop.addEventListener('click',function(){keepDraft(null);box.hidden=true;});
+    }}
+  }
 })();`;
+
 
 interface Shell {
   locale: AppLocale;
@@ -388,7 +459,7 @@ export function shell({ locale, nonce, title, body, path, signedIn }: Shell): st
 <header class="top"><a class="mark" href="/app">${MARK}<span>${e(w.appName)}</span></a></header>
 <main id="main"><div id="offline" role="status" data-text="${e(bar ? w.offlineKept : w.offline)}"></div>${body}</main>
 <footer class="end">
-${signedIn ? `<p>${e(w.signedInAs(signedIn))}</p><form method="post" action="/app/sign-out"><button class="quiet">${e(w.signOut)}</button></form>` : ""}
+${signedIn ? `<p>${e(w.signedInAs(signedIn))}</p><form method="post" action="/app/sign-out" data-who="${whoOf(signedIn)}"><button class="quiet">${e(w.signOut)}</button></form>` : ""}
 <form method="post" action="/app/language" class="langs"><input type="hidden" name="back" value="${e(path)}">${languages}</form>
 </footer>
 <script nonce="${nonce}">${SCRIPT}${JOURNEY_SCRIPT}</script>
@@ -408,11 +479,25 @@ export function actionBar(input: { label: string; disabled?: boolean; working?: 
   return `<div class="bar">${input.working ? `<p class="note" data-working role="status" hidden>${e(input.working)}</p>` : ""}<button class="go"${input.disabled ? " disabled" : ""}${count}>${e(input.label)}</button></div>`;
 }
 
+/** On the sign-in and code pages: shown by the page's script when text sent after the sign-in ended is kept. */
+function draftKept(w: Words): string {
+  return `<p class="note" id="draft-kept" role="status" hidden>${e(w.draftKept)}</p>`;
+}
+
+/**
+ * On Home: the text that an ended sign-in stopped, offered back. The page's script fills the form from the phone and
+ * shows it; without the script, or with nothing kept, it stays hidden.
+ */
+function draftBox(w: Words): string {
+  return `<form method="post" id="draft" class="note" hidden aria-labelledby="draft-title"><strong id="draft-title">${e(w.draftTitle)}</strong>${e(w.draftText)}<p id="draft-photo" hidden>${e(w.draftPhoto)}</p><div class="buttons"><button>${e(w.draftOpen)}</button><button type="button" class="quiet" id="draft-drop">${e(w.draftDrop)}</button></div></form>`;
+}
+
 export function signInPage(input: { locale: AppLocale; nonce: string; email?: string; problem?: "email" | "limited" }): string {
   const w = WORDS[input.locale];
   const problem = input.problem === "email" ? (input.email ? w.notAnEmail : w.emailMissing) : input.problem === "limited" ? w.tooManyCodes : "";
   const body = `<h1>${e(w.signInTitle)}</h1>
 <p class="lead">${e(w.signInLead)}</p>
+${draftKept(w)}
 <form method="post" action="/app/code" novalidate>
 <label for="email">${e(w.email)}</label>
 <input id="email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" required value="${e(input.email ?? "")}"${problem ? ' aria-invalid="true" aria-describedby="email-problem"' : ""}>
@@ -432,7 +517,8 @@ export function codePage(input: { locale: AppLocale; nonce: string; email: strin
   const w = WORDS[input.locale];
   const body = `<h1>${e(w.codeTitle)}</h1>
 <p class="lead">${e(w.codeLead(input.email))}</p>
-<form method="post" action="/app/sign-in" novalidate>
+${draftKept(w)}
+<form method="post" action="/app/sign-in" novalidate data-who="${whoOf(input.email)}">
 <input type="hidden" name="email" value="${e(input.email)}">
 <label for="code">${e(w.code)}</label>
 <input id="code" class="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required aria-describedby="code-hint${input.wrong ? " code-problem" : ""}"${input.wrong ? ' aria-invalid="true"' : ""}>
@@ -493,6 +579,7 @@ ${input.done ? `<div class="note good" role="status"><strong>${e(done)}</strong>
 ${googleNote}
 ${input.done === "published" && !sendsToGoogle ? `<div class="note"><strong>${e(w.googleTitle)}</strong>${e(w.googleText)} <a class="tap" href="https://business.google.com/" rel="noopener noreferrer" target="_blank">${e(w.googleLink)}</a></div>` : ""}
 ${refused ? `<div class="note bad" role="alert"><strong>${e(refused)}</strong></div>` : ""}
+${draftBox(w)}
 ${!state.publishingEnabled ? `<div class="note bad" role="status"><strong>${e(w.publishingOff)}</strong></div>` : ""}
 <section class="sign ${todays === undefined ? "unknown" : todays ? "open" : "closed"}" aria-labelledby="today">
 <h2 id="today"><span class="sr">${e(w.today)}: </span>${e(lunchDayLabel(today, locale))}</h2>
