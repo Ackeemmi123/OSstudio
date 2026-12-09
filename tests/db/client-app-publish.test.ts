@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ClientHours } from "@/lib/client-app/hours";
 import { handleClientApp, SESSION_COOKIE } from "@/server/client-app/app";
+import { whoOf } from "@/server/client-app/pages";
 import { clientAppStore } from "@/server/client-app/store";
 import { admin, createStudio, createUser, type TestUser } from "./helpers";
 import { address, bakeryHours, clientOwner, clientStaff, lastMail, publishAsStudio, publishedClient, publishedPage, rows, type TestClient } from "./client-app-helpers";
@@ -396,7 +397,8 @@ describe("the whole way, through the app's own requests", () => {
     const unknown = await app("POST", "code", { form: { email: "nobody@client-app.test" } });
     expect(page.status).toBe(200);
     expect(unknown.status).toBe(200);
-    expect((await unknown.text()).replaceAll("nobody@client-app.test", email)).toBe(await page.text());
+    // The same page but for the address typed, and what is made from it alone (whoOf, for kept text): nothing says whether the address is known.
+    expect((await unknown.text()).replaceAll("nobody@client-app.test", email).replaceAll(whoOf("nobody@client-app.test"), whoOf(email))).toBe(await page.text());
     expect(lastMail("nobody@client-app.test")).toBeNull();
     const mail = lastMail(email)!;
     expect(mail.subject).toContain(mail.code);
