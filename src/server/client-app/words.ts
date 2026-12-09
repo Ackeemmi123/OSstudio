@@ -32,6 +32,15 @@ export interface Words {
   offline: string;
   /** The same on an edit screen, where the person may have typed something. */
   offlineKept: string;
+  /** On the sign-in and code pages, when a change was sent after the sign-in had run out: what was typed is kept. */
+  draftKept: string;
+  /** Home, after signing in again: the change that the ended sign-in stopped, offered back. */
+  draftTitle: string;
+  draftText: string;
+  /** Said too when a photo had been chosen: a photo is not kept, only the text. */
+  draftPhoto: string;
+  draftOpen: string;
+  draftDrop: string;
   wrongCode: string;
   tooManyCodes: string;
   /** Nothing was typed in an e-mail field. */
@@ -136,6 +145,12 @@ export const WORDS: Record<AppLocale, Words> = {
     noCode: "Eikö koodia kuulu? Katso myös roskapostikansio.",
     offline: "Ei verkkoyhteyttä. Voit julkaista, kun yhteys palaa.",
     offlineKept: "Ei verkkoyhteyttä. Muutoksesi pysyvät tällä sivulla. Julkaise ne, kun yhteys palaa.",
+    draftKept: "Kirjaudu uudelleen. Kirjoittamasi teksti on tallessa tässä puhelimessa.",
+    draftTitle: "Muutoksesi odottaa",
+    draftText: "Kirjautumisesi oli vanhentunut, joten mitään ei lähetetty. Kirjoittamasi teksti on tallessa tässä puhelimessa tunnin ajan.",
+    draftPhoto: "Valitse kuva uudelleen.",
+    draftOpen: "Jatka siitä, mihin jäit",
+    draftDrop: "Hylkää teksti",
     wrongCode: "Koodi ei ollut oikea tai se on vanhentunut. Tarkista koodi tai pyydä uusi.",
     tooManyCodes: "Koodeja on pyydetty liian monta. Yritä uudelleen tunnin kuluttua.",
     emailMissing: "Sähköpostiosoite puuttuu. Kirjoita se, esimerkiksi nimi@yritys.fi.",
@@ -253,6 +268,12 @@ export const WORDS: Record<AppLocale, Words> = {
     noCode: "Har koden inte kommit? Titta också i skräpposten.",
     offline: "Ingen nätanslutning. Du kan publicera när anslutningen är tillbaka.",
     offlineKept: "Ingen nätanslutning. Dina ändringar finns kvar på sidan. Publicera dem när anslutningen är tillbaka.",
+    draftKept: "Logga in igen. Det du skrev finns kvar i den här telefonen.",
+    draftTitle: "Din ändring väntar",
+    draftText: "Din inloggning hade gått ut, så inget skickades. Det du skrev finns kvar i den här telefonen i en timme.",
+    draftPhoto: "Välj bilden igen.",
+    draftOpen: "Fortsätt där du var",
+    draftDrop: "Släng texten",
     wrongCode: "Koden var inte rätt, eller så är den för gammal. Kontrollera koden eller be om en ny.",
     tooManyCodes: "För många koder har begärts. Försök igen om en timme.",
     emailMissing: "E-postadressen saknas. Skriv den, till exempel namn@foretag.fi.",
@@ -370,6 +391,12 @@ export const WORDS: Record<AppLocale, Words> = {
     noCode: "No code yet? Check your spam folder too.",
     offline: "No connection. You can publish when it is back.",
     offlineKept: "No connection. Your changes stay on this page. Publish them when the connection is back.",
+    draftKept: "Sign in again. What you wrote is kept on this phone.",
+    draftTitle: "Your change is waiting",
+    draftText: "Your sign-in had expired, so nothing was sent. What you wrote is kept on this phone for an hour.",
+    draftPhoto: "Choose the photo again.",
+    draftOpen: "Continue where you were",
+    draftDrop: "Discard it",
     wrongCode: "The code was not right, or it is too old. Check the code or ask for a new one.",
     tooManyCodes: "Too many codes have been asked for. Try again in an hour.",
     emailMissing: "The e-mail address is missing. Enter it, for example name@company.fi.",
