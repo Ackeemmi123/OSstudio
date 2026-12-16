@@ -1,11 +1,12 @@
 /**
- * The review link against a local Supabase stack: /s/<token>/ is served with
- * the service role, and it must tell a draft from an approved build, or the
+ * The review link against a local Supabase stack: /s/<token>/ and its approval are served with
+ * the service role, and they must tell a draft from an approved build, or the
  * client never gets the approval button. Every client and spec is invented.
  */
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { completeSpec } from "@/lib/site-spec/test-helpers";
+import { shownToken } from "@/server/site-builds/same-link-store";
 import { draftByToken } from "@/server/site-reviews/draft";
 import { admin, createStudio, createUser, repositoryFor, type TestUser } from "./helpers";
 
@@ -48,7 +49,7 @@ async function build(spec: { id: string; version: number }, clientId: string, pr
   return token;
 }
 
-describe("the review link, read with the service role", () => {
+describe("the review link, asked with the service role", () => {
   it("offers the approval on a build of an approved version", async () => {
     const { repository, client, project, spec } = await readySpec();
     const approved = await repository.approveSiteSpec(await repository.submitSiteSpec(spec));
@@ -65,10 +66,18 @@ describe("the review link, read with the service role", () => {
     await expect(draftByToken(admin, unapproved)).resolves.toBe(true);
   });
 
-  it("reads nothing more than that", async () => {
-    const { error: builds } = await admin.from("site_builds").select("checks").limit(1);
-    const { error: specs } = await admin.from("site_specs").select("spec").limit(1);
-    expect(builds?.message).toMatch(/permission denied/);
-    expect(specs?.message).toMatch(/permission denied/);
+  it("tells which build the link shows, so an approval can be taken", async () => {
+    const { repository, client, project, spec } = await readySpec();
+    const approved = await repository.approveSiteSpec(await repository.submitSiteSpec(spec));
+    const token = await build(approved, client.id, project.id);
+    await expect(shownToken(admin, token)).resolves.toBe(token);
+    await expect(draftByToken(admin, "x".repeat(40))).resolves.toBe(false);
+  });
+
+  it("keeps the tables closed, and the question to the server", async () => {
+    const { client, project, spec } = await readySpec();
+    const token = await build(spec, client.id, project.id);
+    expect((await admin.from("site_builds").select("created_at").limit(1)).error?.message).toMatch(/permission denied/);
+    expect((await owner.client.rpc("site_build_is_draft", { p_token: token })).error).not.toBeNull();
   });
 });
