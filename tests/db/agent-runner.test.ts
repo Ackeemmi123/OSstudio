@@ -27,6 +27,9 @@ const RUNNER_PRIVILEGES = [
   "agent_runs UPDATE (cache_read_tokens, cache_write_tokens, cost_micros, error, finished_at, input_tokens, output_tokens, outputs, result, served_by, status)",
   // The activity guard checks the client is in the same studio.
   "clients SELECT (id, studio_id)",
+  // The review link (/s/) tells a draft from an approved build (site-reviews/draft.ts).
+  "site_builds SELECT (created_at, share_token, spec_id)",
+  "site_specs SELECT (approved_at, id)",
 ];
 
 let owner: TestUser;
