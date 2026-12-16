@@ -23,10 +23,14 @@ export async function readPrivate(db: SupabaseClient, path: string): Promise<Uin
   throw error ?? new Error("The file could not be read.");
 }
 
-/** Which build a link shows now: its own token, or the newer build its pointer names. Throws when it cannot tell. */
+/**
+ * Which build a link shows now: its own token, or the newer build its pointer names. Throws when it cannot tell.
+ * With the service role, which cannot read site_builds itself: site_build_by_token answers for one link.
+ */
 export async function shownToken(db: SupabaseClient, token: string): Promise<string> {
-  const { data: build, error } = await db.from("site_builds").select("storage_prefix").eq("share_token", token).maybeSingle();
+  const { data, error } = await db.rpc("site_build_by_token", { p_token: token });
   if (error) throw error;
+  const build = (data as { storage_prefix: string }[] | null)?.[0];
   if (!build) return token;
   const pointer = parsePointer(await readPrivate(db, pointerPath(String(build.storage_prefix).split("/")[0], token)));
   return pointer && pointer.current !== token ? pointer.current : token;

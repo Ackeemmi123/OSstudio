@@ -8,9 +8,14 @@ const { readPrivate, sameLinkFor, shownToken } = await import("./same-link-store
 
 type Row = Record<string, unknown>;
 
-/** Just what the reads use: select, eq, in, maybeSingle; download from the bucket. */
+/** Just what the reads use: select, eq, in, maybeSingle; site_build_by_token; download from the bucket. */
 function fakeDb(tables: Record<string, Row[]>, files: Record<string, string> = {}, broken: string[] = []): SupabaseClient {
   return {
+    async rpc(name: string, args: { p_token: string }) {
+      if (name !== "site_build_by_token") return { data: null, error: { message: `no function ${name}` } };
+      const rows = (tables.site_builds ?? []).filter((row) => row.share_token === args.p_token);
+      return { data: rows.map((row) => ({ storage_prefix: row.storage_prefix, expires_at: row.expires_at, revoked_at: row.revoked_at })), error: null };
+    },
     from(table: string) {
       const filters: ((row: Row) => boolean)[] = [];
       const rows = () => (tables[table] ?? []).filter((row) => filters.every((keep) => keep(row)));
