@@ -43,7 +43,7 @@ import { DraftQuality } from "./draft-quality";
 import { WarmTextPanel } from "./warm-text-panel";
 import { TranslatePanel } from "./translate-panel";
 import { CompetitorPanel } from "./competitor-panel";
-import { SiteBuilds } from "./site-builds";
+import { ReplacedVersionLinks, SiteBuilds } from "./site-builds";
 import { SitePublish } from "./site-publish";
 import { SiteMaintenance } from "./site-maintenance";
 import { DeliveryNext, DeliveryTrack, useDeliveries } from "@/components/delivery/delivery";
@@ -494,9 +494,7 @@ export function SiteSpecEditor({
               <SiteBuilds record={record} draft={draft} editing={editing} flush={() => saver.flush()} />
             </>
           ) : (
-            <p className="rounded-[var(--radius-surface)] border border-dashed border-line-strong px-5 py-4 text-[13.5px] text-ink-subtle">
-              Version {record.version} is not approved yet. Once it is, it can be built and sent to the client from here.
-            </p>
+            <ReplacedVersionLinks key={record.id} record={record} />
           )}
         </div>
       ) : tab === "compare" ? (

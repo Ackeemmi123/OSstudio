@@ -219,6 +219,85 @@ export function SiteBuilds({ record, draft: specDraft, editing, flush }: { recor
   );
 }
 
+/**
+ * The links of a version that a newer one has replaced. They keep working until
+ * they expire, so they stay listed here to be opened, read and turned off.
+ * Nothing is built, sent or published from an old version.
+ */
+export function ReplacedVersionLinks({ record }: { record: SiteSpecRecord }) {
+  const store = useStudioStore();
+  const { run, pending, canEdit } = useStudioAction();
+  const [builds, setBuilds] = useState<SiteBuildRecord[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [now] = useState(() => Date.now());
+
+  useEffect(() => {
+    let active = true;
+    store
+      .read((r) => (r.listSiteBuilds ? r.listSiteBuilds(record.id) : Promise.resolve([])))
+      .then(
+        (list) => active && setBuilds(list),
+        () => active && setFailed(true),
+      );
+    return () => {
+      active = false;
+    };
+  }, [store, record.id]);
+
+  async function turnOff(target: SiteBuildRecord) {
+    const done = await run(async (r) => {
+      await r.revokeSiteBuild!(target);
+      return true;
+    }, "The link was not turned off.");
+    if (done) setBuilds((list) => (list ?? []).map((b) => (b.id === target.id ? { ...b, revokedAt: new Date().toISOString() } : b)));
+  }
+
+  const open = (builds ?? []).filter((b) => state(b, now) === "live");
+
+  return (
+    <section aria-labelledby="replaced-links" className="flex flex-col gap-3 rounded-[var(--radius-surface)] border border-line bg-surface p-4">
+      <div>
+        <h2 id="replaced-links" className="text-[15px] font-medium text-ink">
+          Links to version {record.version}
+        </h2>
+        <p className="max-w-2xl text-[13px] text-ink-subtle">
+          A newer version has replaced this one, but its links still open until they expire. Turn off those the client should no longer see.
+        </p>
+      </div>
+      {failed ? (
+        <p className="text-[13px] text-critical">The links could not be read. Reload the page to try again.</p>
+      ) : builds ? (
+        <>
+          {open.length ? (
+            <ul className="flex flex-col divide-y divide-line">
+              {open.map((b) => (
+                <li key={b.id} className="flex flex-wrap items-center gap-3 py-2 text-[13px]">
+                  <span className="text-ink">{DATE.format(new Date(b.createdAt))}</span>
+                  <span className="text-ink-subtle">by {b.createdBy}</span>
+                  <a href={b.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline underline-offset-2">
+                    Open the link <ExternalLink aria-hidden className="size-3.5" />
+                  </a>
+                  <span className="text-ink-subtle">until {DATE.format(new Date(b.expiresAt))}</span>
+                  {b.comments.length ? <span className="text-ink-subtle">{b.comments.length === 1 ? "1 comment" : `${b.comments.length} comments`}</span> : null}
+                  {b.approval ? <span className="font-medium text-positive">Approved by {b.approval.name}</span> : null}
+                  {canEdit ? (
+                    <Button variant="ghost" size="xs" onClick={() => turnOff(b)} disabled={pending} aria-label={`Turn off the link from ${DATE.format(new Date(b.createdAt))}`}>
+                      Turn off link
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[13px] text-ink-subtle">No open links to this version.</p>
+          )}
+          <EarlierLinks builds={builds.filter((b) => state(b, now) !== "live")} />
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 /** Links that were turned off or expired, folded away: only when they were made and what became of them. */
 function EarlierLinks({ builds }: { builds: SiteBuildRecord[] }) {
   if (!builds.length) return null;
