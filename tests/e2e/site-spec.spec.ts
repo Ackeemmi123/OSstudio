@@ -80,6 +80,16 @@ test("a website spec goes from the brief to an approved second version", async (
   await expect(versions.getByRole("button", { name: /v1/ })).toContainText("Replaced by a newer version");
   await expect(versions.getByRole("button", { name: /v2/ })).toContainText("Approved");
 
+  // The replaced version still lists its links, so they can be turned off; nothing is built from it.
+  await versions.getByRole("button", { name: /v1/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Website spec v1" })).toBeVisible();
+  await page.getByRole("button", { name: "Delivery", exact: true }).click();
+  const delivery = page.getByTestId("spec-delivery-tab");
+  await expect(delivery.getByRole("heading", { name: "Links to version 1" })).toBeVisible();
+  await expect(delivery.getByText("No open links to this version.")).toBeVisible();
+  await expect(delivery.getByText("is not approved yet")).toHaveCount(0);
+  await expect(delivery.getByRole("button", { name: "Build site" })).toHaveCount(0);
+
   // The viewer sees the spec but cannot change it.
   const viewer = await page.context().browser()!.newContext();
   const viewerPage = await viewer.newPage();
